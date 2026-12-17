@@ -57,6 +57,7 @@ class UIStateSP:
     self.active_runner_tinygrad: bool = False
     self.blindspot: bool = False
     self.fork_brake_glow: bool = False  # Camry fork
+    self.fork_heat_display: bool = False  # Camry fork
     self.chevron_metrics = None
     self.custom_interactive_timeout: int = 0
     self.developer_ui = None
@@ -182,6 +183,7 @@ class UIStateSP:
     self.chestnut_compiled = self.chestnut_compiled or self.model_runner_tinygrad
     self.blindspot = self.params.get_bool("BlindSpot")
     self.fork_brake_glow = self.params.get_bool("ForkBrakeGlow")
+    self.fork_heat_display = self.params.get_bool("ForkHeatDisplay")
     self.chevron_metrics = self.params.get("ChevronInfo")
     self.custom_interactive_timeout = self.params.get("InteractivityTimeout", return_default=True)
     self.developer_ui = self.params.get("DevUIInfo")

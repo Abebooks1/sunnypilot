@@ -164,6 +164,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkBrakeGlow", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkClassicCruise", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"ForkHeatDisplay", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkHumanFollowing", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkNudgeLaneKeep", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used with ForkClassicCruise
