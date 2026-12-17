@@ -181,6 +181,7 @@ def apply_fork_staged_timers(settings):
 class DriverMonitoring:
   def __init__(self, rhd_saved=False, settings=None, always_on=False, fork_staged=False):
     self.fork_staged = fork_staged
+    self.fork_mads_engaged = False  # fork: count MADS lane keeping as engaged (nudge-only lane keeping)
     if fork_staged:
       settings = apply_fork_staged_timers(settings if settings is not None else DRIVER_MONITOR_SETTINGS())
     # init policy settings
@@ -534,6 +535,10 @@ class DriverMonitoring:
     else:
       car_speed = sm['carState'].vEgo
       enabled = sm['selfdriveState'].enabled or sm['carControl'].latActive
+      if self.fork_mads_engaged and sm.valid.get('selfdriveStateSP', False):
+        # fork: with nudge-only lane keeping, steering is off between nudges, so watch the driver
+        # whenever MADS lane keeping is on, like full lane centring does
+        enabled = enabled or sm['selfdriveStateSP'].mads.active
       wrong_gear = sm['carState'].gearShifter not in (car.CarState.GearShifter.drive, car.CarState.GearShifter.low)
       lowspeed = car_speed < self.settings._ALERT_MIN_SPEED
       driver_engaged = sm['carState'].steeringPressed or (sm['selfdriveState'].enabled and sm['carState'].gasPressed)

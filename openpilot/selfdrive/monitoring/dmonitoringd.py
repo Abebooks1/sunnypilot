@@ -10,12 +10,14 @@ def dmonitoringd_thread():
 
   params = Params()
   pm = messaging.PubMaster(['driverMonitoringState'])
-  sm = messaging.SubMaster(['driverStateV2', 'extrinsicsCalibration', 'carState', 'selfdriveState', 'modelV2',
-                            'carControl'], poll='driverStateV2')
+  dm_services = ['driverStateV2', 'extrinsicsCalibration', 'carState', 'selfdriveState', 'modelV2', 'carControl']
+  # fork: selfdriveStateSP only feeds the nudge-only lane keeping check below, it never affects validity
+  sm = messaging.SubMaster(dm_services + ['selfdriveStateSP'], poll='driverStateV2')
 
   DM = DriverMonitoring(rhd_saved=params.get_bool("IsRhdDetected"), always_on=params.get_bool("AlwaysOnDM"),
                         fork_staged=params.get_bool("ForkStagedDM"))
   demo_mode=False
+  DM.fork_mads_engaged = params.get_bool("ForkNudgeLaneKeep")
 
   # 20Hz <- dmonitoringmodeld
   while True:
@@ -24,7 +26,7 @@ def dmonitoringd_thread():
       # iterate when model has new output
       continue
 
-    valid = sm.all_checks()
+    valid = sm.all_checks(service_list=dm_services)
     if demo_mode and sm.valid['driverStateV2']:
       DM.run_step(sm, demo=True)
     elif valid:
@@ -38,6 +40,7 @@ def dmonitoringd_thread():
     if sm['driverStateV2'].frameId % 40 == 1:
       DM.always_on = params.get_bool("AlwaysOnDM")
       demo_mode = params.get_bool("IsDriverViewEnabled")
+      DM.fork_mads_engaged = params.get_bool("ForkNudgeLaneKeep")
 
     # save rhd virtual toggle every 5 mins
     if (sm['driverStateV2'].frameId % 6000 == 0 and not demo_mode and
