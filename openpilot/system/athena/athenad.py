@@ -43,6 +43,7 @@ from openpilot.common.api import Api, get_key_pair
 from openpilot.common.basedir import BASEDIR
 from openpilot.common.utils import CallbackReader, get_upload_stream
 from openpilot.common.params import Params
+from openpilot.sunnypilot.fork import privacy as fork_privacy
 from openpilot.common.realtime import set_core_affinity
 from openpilot.common.hardware import HARDWARE, PC
 from openpilot.system.loggerd.config import CAMERA_FPS, SEGMENT_LENGTH
@@ -618,7 +619,7 @@ class VideoClips:
             continue
           with os.scandir(entry.path) as files:
             for camera in files:
-              if camera.is_file() and camera.name.endswith("camera.hevc"):
+              if camera.is_file() and camera.name.endswith("camera.hevc") and not fork_privacy.blocked(camera.name):
                 cameras.setdefault(camera.name, []).append(int(segment))
     except OSError:
       return {}
@@ -641,6 +642,7 @@ class VideoClips:
     camera = clip["camera"]
     filename = clip["filename"]
     assert camera == os.path.basename(camera) and camera.endswith("camera.hevc"), "invalid camera filename"
+    assert not fork_privacy.blocked(camera), "cabin camera stays on the device"
     assert filename == os.path.basename(filename), "invalid filename"
     request = self.Clip(route_name, camera, source_start_time, source_end_time, clip["bitrate"], clip["speedup"],
                         filename, datetime.now().timestamp())
@@ -710,6 +712,9 @@ def uploadFilesToUrls(files_data: list[UploadFileDict]) -> UploadFilesToUrlRespo
   items: list[UploadItemDict] = []
   failed: list[str] = []
   for file in files:
+    if fork_privacy.blocked(file.fn):  # Camry fork: cabin video stays on the device
+      failed.append(file.fn)
+      continue
     path_internal = os.path.join(Paths.log_root(), file.fn)
     path_external = os.path.join(Paths.log_root_external(), file.fn)
     if os.path.exists(path_internal) or os.path.exists(strip_zst_extension(path_internal)):

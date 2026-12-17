@@ -14,6 +14,7 @@ import openpilot.cereal.messaging as messaging
 from openpilot.common.api import Api
 from openpilot.common.utils import get_upload_stream
 from openpilot.common.params import Params
+from openpilot.sunnypilot.fork import privacy as fork_privacy
 from openpilot.common.realtime import set_core_affinity
 from openpilot.common.hardware.hw import Paths
 from openpilot.system.loggerd.xattr_cache import getxattr, setxattr
@@ -102,6 +103,8 @@ class Uploader:
       for name in sorted(names, key=lambda n: self.immediate_priority.get(n, 1000)):
         key = os.path.join(logdir, name)
         fn = os.path.join(path, name)
+        if fork_privacy.blocked(name, self.params):  # Camry fork: cabin video stays on the device
+          continue
         # skip files already uploaded
         try:
           ctime = os.path.getctime(fn)

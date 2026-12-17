@@ -162,6 +162,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     // --- Camry fork params (off by default unless noted) --- //
     {"ForkAccelProfile", {PERSISTENT | BACKUP, INT, "0"}},  // 0 stock, 1 eco, 2 normal, 3 sport
     {"ForkBrakeGlow", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"ForkCabinCamLocalOnly", {PERSISTENT | BACKUP, BOOL, "1"}},  // on: cabin video never uploaded
     {"ForkClassicCruise", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkHeatDisplay", {PERSISTENT | BACKUP, BOOL, "0"}},
