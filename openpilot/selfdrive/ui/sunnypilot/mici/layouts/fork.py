@@ -6,7 +6,7 @@ is a plain param; turning one off returns that part to stock sunnypilot.
 """
 import raylib_nb as rl
 
-from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl
+from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.sunnypilot.fork.thermal import heat_summary
 from openpilot.system.ui.lib.application import FontWeight
@@ -48,14 +48,45 @@ class HeatInfo(Widget):
 class ForkLayoutMici(NavScroller):
   def __init__(self):
     super().__init__()
+
+    def toggle(text, param, description, offroad_only=False):
+      control = BigParamControl(text, param, description=description)
+      if offroad_only:
+        # driving behaviour: only change while parked, so nothing switches mid-drive
+        control.set_enabled(lambda: not ui_state.started)
+      return control
+
     self._toggles: list[BigParamControl] = [
-      BigParamControl("temperature on driving screen", "ForkHeatDisplay",
-                      description="Shows the comma's hottest temperature in the bottom-left corner while driving.\n"
-                                  "White is normal, amber is warm, orange is hot, red is critical."),
+      toggle("staged driver monitoring", "ForkStagedDM",
+             "Alerts at about 8, 12 and 15 s of not watching the road, with no hands-on-wheel fallback.\n" +
+             "A steering press clears the alert. Applies from the next start.", offroad_only=True),
+      toggle("top speed 180 km/h", "ForkHighCruise",
+             "Raises the planning cap from 145 to 180 km/h. The model is untested above 145 km/h.", offroad_only=True),
+      toggle("classic cruise", "ForkClassicCruise",
+             "The set speed is the cruising speed. No Autospeed slowing for curves or traffic;\n" +
+             "the car ahead is still followed.", offroad_only=True),
+      toggle("red light stops", "ForkRedLightStops",
+             "With classic cruise, still stop for red lights and stop signs when no car is ahead.", offroad_only=True),
+      toggle("human-like following", "ForkHumanFollowing",
+             "Follows a little closer when the car ahead pulls away or traffic is slow.", offroad_only=True),
+      toggle("nudge-only lane keeping", "ForkNudgeLaneKeep",
+             "With cruise off and MADS on, steer only when drifting close to a lane line, above 30 km/h.", offroad_only=True),
+      toggle("speed limit chime", "ForkSpeedLimitChime", "Chime and show the new limit when the speed limit changes."),
+      toggle("brake glow", "ForkBrakeGlow", "Red glow along the bottom of the screen while braking."),
+      toggle("temperature on driving screen", "ForkHeatDisplay",
+             "Shows the comma's hottest temperature in the bottom-left corner while driving.\n" +
+             "White is normal, amber is warm, orange is hot, red is critical."),
+      toggle("keep cabin video on device", "ForkCabinCamLocalOnly",
+             "Driver camera video is never uploaded or sent as a clip, even when recorded."),
     ]
-    self._scroller.add_widgets([HeatInfo(), *self._toggles])
+    self._accel_profile = BigMultiParamToggle("acceleration profile", "ForkAccelProfile", ["stock", "eco", "normal", "sport"],
+                                              description="Caps how hard the car accelerates. Braking is not changed.")
+    self._accel_profile.set_enabled(lambda: not ui_state.started)
+
+    self._scroller.add_widgets([HeatInfo(), *self._toggles[:4], self._accel_profile, *self._toggles[4:]])
 
   def show_event(self):
     super().show_event()
-    for toggle in self._toggles:
-      toggle.refresh()
+    for control in self._toggles:
+      control.refresh()
+    self._accel_profile._load_value()
