@@ -16,7 +16,7 @@ import numpy as np
 
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import STOP_DISTANCE
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import COMFORT_BRAKE, STOP_DISTANCE
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
 # from FrogPilot
@@ -100,8 +100,30 @@ def ramp_off_near_set_speed(max_accel: float, v_cruise: float, v_ego: float) -> 
   return float(min(np.interp(v_cruise - v_ego, [0., 1., 5.], [0., 0.5, max_accel]), max_accel))
 
 
+# Human-like following (param ForkHumanFollowing), from FrogPilot's frogpilot_following.py
+MIN_T_FOLLOW_SLOWER_LEAD = 1.0  # s, fork floor so a slower lead never shrinks the gap below this
+
+
+def human_t_follow(t_follow: float, lead_distance: float, v_ego: float, v_lead: float) -> float:
+  # natural approach to a faster lead: pull away sooner at low speed
+  if v_lead > v_ego:
+    distance_factor = max(lead_distance - (v_ego * t_follow), 1)
+    accelerating_offset = float(np.clip(STOP_DISTANCE - v_ego, 1, distance_factor))
+    t_follow /= accelerating_offset
+
+  # natural approach to a slower lead: brake later and more gently while far away
+  if v_lead < v_ego:
+    distance_factor = max(lead_distance - (v_lead * t_follow), 1)
+    braking_offset = float(np.clip(min(v_ego - v_lead, v_lead) - COMFORT_BRAKE, 1, distance_factor))
+    if lead_distance >= 100:
+      braking_offset += max(lead_distance - (v_ego * t_follow) - STOP_DISTANCE, 0)
+    t_follow = max(t_follow / braking_offset, min(t_follow, MIN_T_FOLLOW_SLOWER_LEAD))
+
+  return float(t_follow)
+
+
 class ForkLongitudinal:
-  BOOL_KEYS = ("ForkClassicCruise", "ForkRedLightStops")
+  BOOL_KEYS = ("ForkClassicCruise", "ForkRedLightStops", "ForkHumanFollowing")
   INT_KEYS: tuple[str, ...] = ("ForkAccelProfile",)
 
   def __init__(self, fork_params, dt: float = DT_MDL):
@@ -118,6 +140,15 @@ class ForkLongitudinal:
     if max_accel is None or a_target <= 0.:
       return a_target
     return min(a_target, ramp_off_near_set_speed(max_accel, v_cruise, v_ego))
+
+  def t_follow(self, radar_state, v_ego: float, base_t_follow: float, long_active: bool) -> float | None:
+    """Following time for the MPC, or None to keep the personality's default."""
+    if not self.fork_params["ForkHumanFollowing"] or not long_active:
+      return None
+    lead = radar_state.leadOne
+    if not lead.status:
+      return None
+    return human_t_follow(base_t_follow, lead.dRel, v_ego, lead.vLead)
 
   def use_model_accel(self, sm, v_ego: float) -> bool:
     """Whether the model's own speed request (Autospeed) may take part in the planner's min()."""

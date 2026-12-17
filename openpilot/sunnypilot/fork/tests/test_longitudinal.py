@@ -3,7 +3,8 @@ from types import SimpleNamespace as NS
 import numpy as np
 
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.sunnypilot.fork.longitudinal import ForkLongitudinal, StopLightDetector, ACCEL_PROFILE_ECO, ACCEL_PROFILE_SPORT
+from openpilot.sunnypilot.fork.longitudinal import ForkLongitudinal, StopLightDetector, ACCEL_PROFILE_ECO, ACCEL_PROFILE_SPORT, \
+  MIN_T_FOLLOW_SLOWER_LEAD, human_t_follow
 
 T = np.array(ModelConstants.T_IDXS)
 NO_LEAD = NS(leadOne=NS(status=False, dRel=0., vLead=0., aLeadK=0.))
@@ -69,3 +70,16 @@ class TestAccelProfiles:
 
   def test_eases_off_at_set_speed(self):
     assert self._fl(ACCEL_PROFILE_SPORT).limit_accel(1.5, 29.9, 30.) < 0.1
+
+
+class TestHumanFollowing:
+  def test_same_speed_unchanged(self):
+    assert human_t_follow(1.45, 40., 20., 20.) == 1.45
+
+  def test_slower_lead_never_below_floor(self):
+    for d in (30., 80., 150.):
+      assert human_t_follow(1.45, d, 30., 15.) >= MIN_T_FOLLOW_SLOWER_LEAD
+
+  def test_off_returns_none(self):
+    fl = ForkLongitudinal({"ForkHumanFollowing": False})
+    assert fl.t_follow(NS(leadOne=NS(status=True, dRel=30., vLead=10.)), 20., 1.45, True) is None
