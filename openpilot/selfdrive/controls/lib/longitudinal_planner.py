@@ -17,6 +17,7 @@ from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
 
 from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
+from openpilot.sunnypilot.fork.cruise import v_cruise_max
 
 J_CRUISE_VALS = [1.6, 1.2, 0.8, 0.6]
 J_CRUISE_BP = [0., 10.0, 25., 40.]
@@ -57,7 +58,7 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
 
     v_ego = sm['carState'].vEgo
     personality = sm['selfdriveState'].personality
-    v_cruise_kph = min(sm['carState'].vCruise, V_CRUISE_MAX)
+    v_cruise_kph = min(sm['carState'].vCruise, max(V_CRUISE_MAX, v_cruise_max(self.fork_params['ForkHighCruise'])))
     v_cruise = v_cruise_kph * CV.KPH_TO_MS
     a_cruise_min = A_CRUISE_MIN
     if sm['controlsState'].forceDecel:

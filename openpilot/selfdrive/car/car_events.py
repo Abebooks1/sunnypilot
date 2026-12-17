@@ -6,6 +6,8 @@ from opendbc.car.interfaces import MAX_CTRL_SPEED
 from opendbc.car.toyota.values import ToyotaFlags
 
 from openpilot.selfdrive.selfdrived.events import Events
+from openpilot.sunnypilot.fork.cruise import max_ctrl_speed
+from openpilot.sunnypilot.fork.params import ForkParams
 
 ButtonType = structs.CarState.ButtonEvent.Type
 GearShifter = structs.CarState.GearShifter
@@ -16,6 +18,7 @@ NetworkLocation = structs.CarParams.NetworkLocation
 class CarEvents:
   def __init__(self, CP: structs.CarParams):
     self.CP = CP
+    self.fork_params = ForkParams(bool_keys=("ForkHighCruise",))
 
     self.steering_unpressed = 0
     self.low_speed_alert = False
@@ -126,7 +129,7 @@ class CarEvents:
       events.add(EventName.stockAeb)
     if CS.stockLkas:
       events.add(EventName.stockLkas)
-    if CS.vEgo > MAX_CTRL_SPEED:
+    if CS.vEgo > max(MAX_CTRL_SPEED, max_ctrl_speed(self.fork_params["ForkHighCruise"])):
       events.add(EventName.speedTooHigh)
     if CS.cruiseState.nonAdaptive:
       events.add(EventName.wrongCruiseMode)
