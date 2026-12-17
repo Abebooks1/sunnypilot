@@ -124,11 +124,12 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
 
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
 
-    candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
-                  (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
-    # fork: classic cruise drops Autospeed; the model only joins in for red-light/stop-sign stops
-    if self.fork_long.use_model_accel(sm, v_ego):
-      candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
+    # fork: smart cruise drops Autospeed (the model only joins in for red-light/stop-sign stops);
+    # classic cruise keeps only the set speed
+    candidates = self.fork_long.plan_candidates(sm, v_ego,
+                                                (output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
+                                                (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
+                                                (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)

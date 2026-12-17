@@ -71,6 +71,7 @@ struct SelfdriveStateSP @0x81c2f05a394cf4af {
   intelligentCruiseButtonManagement @1 :IntelligentCruiseButtonManagement;
   buttonsPressed @2 :UInt16;
   buttonsReleaseToggle @3 :UInt16;
+  forkClassicCruise @4 :Bool;  # Camry fork: constant-speed cruise active
 
   enum AudibleAlert {
     none @0;
@@ -361,6 +362,9 @@ struct OnroadEventSP @0xda96579883444c35 {
     laneChangeRoadEdge @24;
     bigModelReady @25;
     forkSpeedLimitChime @26;  # Camry fork
+    forkCruiseClassic @27;  # Camry fork
+    forkCruiseSmart @28;  # Camry fork
+    forkCruiseClassicUnavailable @29;  # Camry fork
   }
 }
 

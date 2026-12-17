@@ -40,22 +40,52 @@ class TestForkLongitudinal:
     return {'modelV2': _model(20., stop), 'radarState': NO_LEAD, 'carState': NS(standstill=False)}
 
   def test_stock_keeps_model(self):
-    fl = ForkLongitudinal({"ForkClassicCruise": False, "ForkRedLightStops": False, "ForkAccelProfile": 0})
+    fl = ForkLongitudinal({"ForkCruiseModes": False, "ForkRedLightStops": False, "ForkAccelProfile": 0})
     assert fl.use_model_accel(self._sm(False), 20.)
 
   def test_classic_drops_model(self):
-    fl = ForkLongitudinal({"ForkClassicCruise": True, "ForkRedLightStops": False})
+    fl = ForkLongitudinal({"ForkCruiseModes": True, "ForkRedLightStops": False})
     assert not any(fl.use_model_accel(self._sm(True), 20.) for _ in range(100))
 
   def test_classic_keeps_red_light_stops(self):
-    fl = ForkLongitudinal({"ForkClassicCruise": True, "ForkRedLightStops": True})
+    fl = ForkLongitudinal({"ForkCruiseModes": True, "ForkRedLightStops": True})
     assert not fl.use_model_accel(self._sm(False), 20.)
     assert [fl.use_model_accel(self._sm(True), 20.) for _ in range(100)][-1]
 
 
+class TestCruiseModes:
+  MPC, CRUISE, E2E = (-2.0, "lead0", True), (0.1, "cruise", False), (-1.0, "e2e", True)
+
+  def _sm(self, classic, stop=False):
+    return {'modelV2': _model(20., stop), 'radarState': NO_LEAD, 'carState': NS(standstill=False),
+            'selfdriveStateSP': NS(forkClassicCruise=classic)}
+
+  def _fl(self, modes=True, red_lights=True):
+    return ForkLongitudinal({"ForkCruiseModes": modes, "ForkRedLightStops": red_lights})
+
+  def test_smart_follows_lead_without_autospeed(self):
+    assert self._fl().plan_candidates(self._sm(False), 20., self.MPC, self.CRUISE, self.E2E) == [self.MPC, self.CRUISE]
+
+  def test_classic_keeps_set_speed_only(self):
+    fl = self._fl()
+    for _ in range(100):
+      out = fl.plan_candidates(self._sm(True, stop=True), 20., self.MPC, self.CRUISE, self.E2E)
+    assert out == [self.CRUISE]
+
+  def test_classic_ignored_when_toggle_off(self):
+    out = self._fl(modes=False).plan_candidates(self._sm(True), 20., self.MPC, self.CRUISE, self.E2E)
+    assert out == [self.MPC, self.CRUISE, self.E2E]
+
+  def test_smart_red_light_stop(self):
+    fl = self._fl()
+    for _ in range(100):
+      out = fl.plan_candidates(self._sm(False, stop=True), 20., self.MPC, self.CRUISE, self.E2E)
+    assert out == [self.MPC, self.CRUISE, self.E2E]
+
+
 class TestAccelProfiles:
   def _fl(self, profile):
-    return ForkLongitudinal({"ForkClassicCruise": False, "ForkRedLightStops": True, "ForkAccelProfile": profile})
+    return ForkLongitudinal({"ForkCruiseModes": False, "ForkRedLightStops": True, "ForkAccelProfile": profile})
 
   def test_stock_unchanged(self):
     assert self._fl(0).limit_accel(1.9, 5., 30.) == 1.9

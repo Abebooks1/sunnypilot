@@ -65,18 +65,20 @@ sections:
     description: Raises the planning cap from 145 to 180 km/h. The driving model is untested above 145 km/h.
     enablement:
     - $ref: '#/macros/offroad'
-  - key: ForkClassicCruise
+  - key: ForkCruiseModes
     widget: toggle
-    title: Classic Cruise (No Autospeed)
-    description: The set speed is the cruising speed. The driving model no longer slows for curves or traffic on its own; the
-      car ahead is still followed.
+    title: Smart and Classic Cruise (No Autospeed)
+    description: The set speed is the cruising speed and the driving model no longer slows for curves on its own. Each drive
+      starts in smart cruise, which slows for the car ahead. Hold the steering wheel distance button for 1 second to switch
+      to classic cruise, a steady speed where you handle traffic ahead while the comma keeps steering; hold it again to go
+      back. Classic cruise works above 30 km/h and returns to smart below 25 km/h.
     enablement:
     - $ref: '#/macros/offroad'
   - key: ForkRedLightStops
     widget: toggle
     title: Red Light and Stop Sign Stops
-    description: With Classic Cruise on, still stop when the driving model sees a red light or stop sign ahead and no car is
-      in front. On by default.
+    description: In smart cruise, still stop when the driving model sees a red light or stop sign ahead and no car is in front.
+      Classic cruise never stops for them. On by default.
     enablement:
     - $ref: '#/macros/offroad'
   - key: ForkAccelProfile

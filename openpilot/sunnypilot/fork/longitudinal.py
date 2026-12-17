@@ -1,11 +1,12 @@
 """
 Camry fork: longitudinal additions for the planner.
 
-Classic cruise (param ForkClassicCruise) turns off Autospeed: the driving model's own speed request
-(desiredAcceleration, with its curve slowdown and accel boost) is no longer a candidate, so the
-car follows the set speed and the lead car only.
+Smart and classic cruise (param ForkCruiseModes) turn off Autospeed: the driving model's own speed
+request (desiredAcceleration, with its curve slowdown and accel boost) is no longer a candidate.
+Smart cruise follows the set speed and the lead car. Classic cruise (picked by holding the distance
+button, see cruise_modes.py) follows the set speed only; the driver handles the car ahead.
 
-Red-light and stop-sign stops (param ForkRedLightStops) bring back the model's request only while
+In smart cruise, red-light and stop-sign stops (param ForkRedLightStops) bring back the model's request only while
 it is clearly planning to stop or slow sharply and no lead car explains it. The detection is
 adapted from FrogPilot's conditional_experimental_mode.py (stop_sign_and_light) and
 frogpilot_planner.py (is_lead_relevant); FrogPilot is MIT licensed, copyright (c) 2018 comma.ai.
@@ -123,7 +124,7 @@ def human_t_follow(t_follow: float, lead_distance: float, v_ego: float, v_lead: 
 
 
 class ForkLongitudinal:
-  BOOL_KEYS = ("ForkClassicCruise", "ForkRedLightStops", "ForkHumanFollowing")
+  BOOL_KEYS = ("ForkCruiseModes", "ForkRedLightStops", "ForkHumanFollowing")
   INT_KEYS: tuple[str, ...] = ("ForkAccelProfile",)
 
   def __init__(self, fork_params, dt: float = DT_MDL):
@@ -131,8 +132,17 @@ class ForkLongitudinal:
     self.stop_light = StopLightDetector(dt)
 
   @property
-  def classic_cruise(self) -> bool:
-    return bool(self.fork_params["ForkClassicCruise"])
+  def cruise_modes(self) -> bool:
+    return bool(self.fork_params["ForkCruiseModes"])
+
+  def classic_active(self, sm) -> bool:
+    """Classic (constant-speed) cruise, as chosen with the distance button and published by selfdrived."""
+    if not self.cruise_modes:
+      return False
+    try:
+      return bool(sm['selfdriveStateSP'].forkClassicCruise)
+    except (KeyError, AttributeError):
+      return False
 
   def limit_accel(self, a_target: float, v_ego: float, v_cruise: float) -> float:
     """Cap positive acceleration to the chosen profile. Braking is never limited."""
@@ -152,10 +162,24 @@ class ForkLongitudinal:
 
   def use_model_accel(self, sm, v_ego: float) -> bool:
     """Whether the model's own speed request (Autospeed) may take part in the planner's min()."""
-    if not self.classic_cruise:
+    if not self.cruise_modes:
       self.stop_light.reset()
       return True
-    if not self.fork_params["ForkRedLightStops"]:
+    if self.classic_active(sm) or not self.fork_params["ForkRedLightStops"]:
       self.stop_light.reset()
       return False
     return self.stop_light.update(sm['modelV2'], sm['radarState'], v_ego, sm['carState'].standstill)
+
+  def plan_candidates(self, sm, v_ego: float, mpc, cruise, e2e) -> list:
+    """The planner's (accel, source, should_stop) candidates for this frame.
+
+    Classic cruise keeps only the set-speed law: the lead car no longer slows or stops the car.
+    The MPC still runs every frame, so the forward collision warning keeps sounding.
+    """
+    if self.classic_active(sm):
+      self.stop_light.reset()
+      return [cruise]
+    candidates = [mpc, cruise]
+    if self.use_model_accel(sm, v_ego):
+      candidates.append(e2e)
+    return candidates

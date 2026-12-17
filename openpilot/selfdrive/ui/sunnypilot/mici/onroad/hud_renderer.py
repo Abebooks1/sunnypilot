@@ -10,6 +10,7 @@ from openpilot.selfdrive.ui.mici.onroad.hud_renderer import HudRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.blind_spot_indicators import BlindSpotIndicators
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.brake_glow import BrakeGlow
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.heat_readout import HeatReadout
+from openpilot.selfdrive.ui.sunnypilot.mici.onroad.cruise_mode_label import CruiseModeLabel
 from openpilot.selfdrive.ui.ui_state import ui_state
 
 
@@ -19,6 +20,7 @@ class HudRendererSP(HudRenderer):
     self.blind_spot_indicators = BlindSpotIndicators()
     self.brake_glow = BrakeGlow()  # Camry fork
     self.heat_readout = HeatReadout()  # Camry fork
+    self.cruise_mode_label = CruiseModeLabel()  # Camry fork
     self._sp_engaged: bool = False
 
   def _update_state(self) -> None:
@@ -26,6 +28,7 @@ class HudRendererSP(HudRenderer):
     self.blind_spot_indicators.update()
     self.brake_glow.update()
     self.heat_readout.update()
+    self.cruise_mode_label.update()
 
     sp_engaged = ui_state.engaged
     if sp_engaged != self._sp_engaged:
@@ -37,3 +40,4 @@ class HudRendererSP(HudRenderer):
     super()._render(rect)
     self.blind_spot_indicators.render(rect)
     self.heat_readout.render(rect)
+    self.cruise_mode_label.render(rect)

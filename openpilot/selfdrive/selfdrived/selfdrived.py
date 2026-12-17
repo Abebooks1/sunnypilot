@@ -32,6 +32,8 @@ from openpilot.sunnypilot.selfdrive.car.car_specific import CarSpecificEventsSP
 from openpilot.sunnypilot.selfdrive.car.intelligent_cruise_button_management.controller import IntelligentCruiseButtonManagement
 from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import ButtonStateTracker
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
+from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, SWITCHED_CLASSIC, SWITCHED_SMART, CLASSIC_UNAVAILABLE
+from openpilot.sunnypilot.fork.params import ForkParams
 
 REPLAY = "REPLAY" in os.environ
 SIMULATION = "SIMULATION" in os.environ
@@ -183,6 +185,10 @@ class SelfdriveD:
     self.car_events_sp = CarSpecificEventsSP(self.CP, self.CP_SP)
 
     self.button_state_tracker = ButtonStateTracker()
+
+    # Camry fork: smart / classic cruise on the distance button (resets to smart at every start)
+    self.fork_params = ForkParams(bool_keys=("ForkCruiseModes",))
+    self.fork_cruise_modes = CruiseModes()
 
   def update_events(self, CS):
     """Compute onroadEvents from carState"""
@@ -524,8 +530,21 @@ class SelfdriveD:
     if CS.gearShifter == car.CarState.GearShifter.park and self.mads.enabled:
       self.events.remove(EventName.canBusMissing)
 
+    # Camry fork: holding the distance button switches smart / classic cruise
+    fork_release_used = False
+    if self.fork_params["ForkCruiseModes"] or self.fork_cruise_modes.classic:
+      gap_presses = [be.pressed for be in CS.buttonEvents if be.type == ButtonType.gapAdjustCruise]
+      fork_active = self.fork_params["ForkCruiseModes"] and self.enabled and self.CP.openpilotLongitudinalControl
+      change, fork_release_used = self.fork_cruise_modes.update(gap_presses, CS.vEgo, self.sm.frame * DT_CTRL, fork_active)
+      if change == SWITCHED_CLASSIC:
+        self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassic)
+      elif change == SWITCHED_SMART:
+        self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseSmart)
+      elif change == CLASSIC_UNAVAILABLE:
+        self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassicUnavailable)
+
     # Decrement personality on distance button press
-    if self.CP.openpilotLongitudinalControl:
+    if self.CP.openpilotLongitudinalControl and not fork_release_used:
       if any(not be.pressed and be.type == ButtonType.gapAdjustCruise for be in CS.buttonEvents):
         self.personality = (self.personality - 1) % 3
         self.params.put('LongitudinalPersonality', self.personality)
@@ -642,6 +661,7 @@ class SelfdriveD:
     icbm.vTarget = self.icbm.v_target
 
     self.button_state_tracker.publish(ss_sp)
+    ss_sp.forkClassicCruise = self.fork_cruise_modes.classic
 
     self.pm.send('selfdriveStateSP', ss_sp_msg)
 

@@ -62,11 +62,11 @@ class ForkLayoutMici(NavScroller):
              "A steering press clears the alert. Applies from the next start.", offroad_only=True),
       toggle("top speed 180 km/h", "ForkHighCruise",
              "Raises the planning cap from 145 to 180 km/h. The model is untested above 145 km/h.", offroad_only=True),
-      toggle("classic cruise", "ForkClassicCruise",
-             "The set speed is the cruising speed. No Autospeed slowing for curves or traffic;\n" +
-             "the car ahead is still followed.", offroad_only=True),
+      toggle("smart and classic cruise", "ForkCruiseModes",
+             "No Autospeed. Starts in smart cruise, which slows for the car ahead.\n" +
+             "Hold the distance button 1 s for classic cruise: steady speed, you handle traffic ahead.", offroad_only=True),
       toggle("red light stops", "ForkRedLightStops",
-             "With classic cruise, still stop for red lights and stop signs when no car is ahead.", offroad_only=True),
+             "In smart cruise, still stop for red lights and stop signs when no car is ahead.", offroad_only=True),
       toggle("human-like following", "ForkHumanFollowing",
              "Follows a little closer when the car ahead pulls away or traffic is slow.", offroad_only=True),
       toggle("nudge-only lane keeping", "ForkNudgeLaneKeep",
