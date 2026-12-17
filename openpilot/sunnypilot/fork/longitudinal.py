@@ -74,9 +74,35 @@ class StopLightDetector:
     return self.detected
 
 
+# Acceleration profiles (param ForkAccelProfile), tables from FrogPilot's frogpilot_acceleration.py.
+ACCEL_PROFILE_STOCK, ACCEL_PROFILE_ECO, ACCEL_PROFILE_NORMAL, ACCEL_PROFILE_SPORT = 0, 1, 2, 3
+                         # km/h = 0    18   36   54   72   90  144
+A_CRUISE_MAX_BP_CUSTOM =  [0.0,  5., 10., 15., 20., 25., 40.]
+A_CRUISE_MAX_VALS_ECO =   [1.4, 1.3, 1.0, 0.7, 0.6, 0.5, 0.4]
+A_CRUISE_MAX_VALS_SPORT = [3.0, 2.5, 2.0, 1.5, 1.0, 0.8, 0.6]
+# "normal" is openpilot's classic cruise table from before 1.0
+A_CRUISE_MAX_BP_NORMAL = [0., 10.0, 25., 40.]
+A_CRUISE_MAX_VALS_NORMAL = [1.6, 1.2, 0.8, 0.6]
+
+
+def get_profile_max_accel(profile: int, v_ego: float) -> float | None:
+  if profile == ACCEL_PROFILE_ECO:
+    return float(np.interp(v_ego, A_CRUISE_MAX_BP_CUSTOM, A_CRUISE_MAX_VALS_ECO))
+  if profile == ACCEL_PROFILE_NORMAL:
+    return float(np.interp(v_ego, A_CRUISE_MAX_BP_NORMAL, A_CRUISE_MAX_VALS_NORMAL))
+  if profile == ACCEL_PROFILE_SPORT:
+    return float(np.interp(v_ego, A_CRUISE_MAX_BP_CUSTOM, A_CRUISE_MAX_VALS_SPORT))
+  return None  # stock: no extra cap
+
+
+def ramp_off_near_set_speed(max_accel: float, v_cruise: float, v_ego: float) -> float:
+  # FrogPilot "human acceleration": ease off as the car closes in on the set speed
+  return float(min(np.interp(v_cruise - v_ego, [0., 1., 5.], [0., 0.5, max_accel]), max_accel))
+
+
 class ForkLongitudinal:
   BOOL_KEYS = ("ForkClassicCruise", "ForkRedLightStops")
-  INT_KEYS: tuple[str, ...] = ()
+  INT_KEYS: tuple[str, ...] = ("ForkAccelProfile",)
 
   def __init__(self, fork_params, dt: float = DT_MDL):
     self.fork_params = fork_params
@@ -85,6 +111,13 @@ class ForkLongitudinal:
   @property
   def classic_cruise(self) -> bool:
     return bool(self.fork_params["ForkClassicCruise"])
+
+  def limit_accel(self, a_target: float, v_ego: float, v_cruise: float) -> float:
+    """Cap positive acceleration to the chosen profile. Braking is never limited."""
+    max_accel = get_profile_max_accel(int(self.fork_params["ForkAccelProfile"]), v_ego)
+    if max_accel is None or a_target <= 0.:
+      return a_target
+    return min(a_target, ramp_off_near_set_speed(max_accel, v_cruise, v_ego))
 
   def use_model_accel(self, sm, v_ego: float) -> bool:
     """Whether the model's own speed request (Autospeed) may take part in the planner's min()."""

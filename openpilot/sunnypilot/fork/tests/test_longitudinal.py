@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.sunnypilot.fork.longitudinal import ForkLongitudinal, StopLightDetector
+from openpilot.sunnypilot.fork.longitudinal import ForkLongitudinal, StopLightDetector, ACCEL_PROFILE_ECO, ACCEL_PROFILE_SPORT
 
 T = np.array(ModelConstants.T_IDXS)
 NO_LEAD = NS(leadOne=NS(status=False, dRel=0., vLead=0., aLeadK=0.))
@@ -39,7 +39,7 @@ class TestForkLongitudinal:
     return {'modelV2': _model(20., stop), 'radarState': NO_LEAD, 'carState': NS(standstill=False)}
 
   def test_stock_keeps_model(self):
-    fl = ForkLongitudinal({"ForkClassicCruise": False, "ForkRedLightStops": False})
+    fl = ForkLongitudinal({"ForkClassicCruise": False, "ForkRedLightStops": False, "ForkAccelProfile": 0})
     assert fl.use_model_accel(self._sm(False), 20.)
 
   def test_classic_drops_model(self):
@@ -50,3 +50,22 @@ class TestForkLongitudinal:
     fl = ForkLongitudinal({"ForkClassicCruise": True, "ForkRedLightStops": True})
     assert not fl.use_model_accel(self._sm(False), 20.)
     assert [fl.use_model_accel(self._sm(True), 20.) for _ in range(100)][-1]
+
+
+class TestAccelProfiles:
+  def _fl(self, profile):
+    return ForkLongitudinal({"ForkClassicCruise": False, "ForkRedLightStops": True, "ForkAccelProfile": profile})
+
+  def test_stock_unchanged(self):
+    assert self._fl(0).limit_accel(1.9, 5., 30.) == 1.9
+
+  def test_eco_softer_than_sport(self):
+    eco = self._fl(ACCEL_PROFILE_ECO).limit_accel(2.0, 10., 30.)
+    sport = self._fl(ACCEL_PROFILE_SPORT).limit_accel(2.0, 10., 30.)
+    assert eco < sport <= 2.0
+
+  def test_braking_never_limited(self):
+    assert self._fl(ACCEL_PROFILE_ECO).limit_accel(-3.0, 10., 30.) == -3.0
+
+  def test_eases_off_at_set_speed(self):
+    assert self._fl(ACCEL_PROFILE_SPORT).limit_accel(1.5, 29.9, 30.) < 0.1
