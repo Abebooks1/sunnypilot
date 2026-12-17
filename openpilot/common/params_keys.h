@@ -159,8 +159,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CarList", {PERSISTENT, JSON}},
     {"CarParamsSP", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BYTES}},
 
-    // --- Camry fork params (all default off) --- //
+    // --- Camry fork params (off by default unless noted) --- //
+    {"ForkClassicCruise", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used with ForkClassicCruise
     {"ForkStagedDM", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"CarParamsSPCache", {CLEAR_ON_MANAGER_START, BYTES}},
     {"CarParamsSPPersistent", {PERSISTENT, BYTES}},

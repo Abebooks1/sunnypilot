@@ -10,6 +10,7 @@ from opendbc.car import structs
 from openpilot.common.constants import CV
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.sunnypilot.fork.cruise import v_cruise_max
+from openpilot.sunnypilot.fork.longitudinal import ForkLongitudinal
 from openpilot.sunnypilot.fork.params import ForkParams
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
@@ -35,7 +36,8 @@ class LongitudinalPlannerSP:
   dt: float
 
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, mpc):
-    self.fork_params = ForkParams(bool_keys=("ForkHighCruise",))
+    self.fork_params = ForkParams(bool_keys=("ForkHighCruise",) + ForkLongitudinal.BOOL_KEYS, int_keys=ForkLongitudinal.INT_KEYS)
+    self.fork_long = ForkLongitudinal(self.fork_params)
     self.events_sp = EventsSP()
     self.resolver = SpeedLimitResolver()
     self.scc = SmartCruiseControl()

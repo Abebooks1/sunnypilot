@@ -1,0 +1,52 @@
+from types import SimpleNamespace as NS
+
+import numpy as np
+
+from openpilot.selfdrive.modeld.constants import ModelConstants
+from openpilot.sunnypilot.fork.longitudinal import ForkLongitudinal, StopLightDetector
+
+T = np.array(ModelConstants.T_IDXS)
+NO_LEAD = NS(leadOne=NS(status=False, dRel=0., vLead=0., aLeadK=0.))
+STOPPED_LEAD = NS(leadOne=NS(status=True, dRel=20., vLead=0., aLeadK=0.))
+
+
+def _model(v0, stop):
+  v = np.maximum(v0 - 2.0 * T, 0) if stop else np.full_like(T, v0)
+  x = np.concatenate([[0.], np.cumsum((v[1:] + v[:-1]) / 2 * np.diff(T))])
+  return NS(velocity=NS(t=T.tolist(), x=v.tolist()), position=NS(x=x.tolist()))
+
+
+def _run(model, radar, frames=100):
+  d = StopLightDetector()
+  return [d.update(model, radar, 20., False) for _ in range(frames)]
+
+
+class TestStopLightDetector:
+  def test_no_detection_while_cruising(self):
+    assert not any(_run(_model(20., False), NO_LEAD))
+
+  def test_detects_model_stop_without_lead(self):
+    out = _run(_model(20., True), NO_LEAD)
+    assert out[-1]
+    assert not out[5]  # filtered, needs about a second
+
+  def test_lead_explains_stop(self):
+    assert not any(_run(_model(20., True), STOPPED_LEAD))
+
+
+class TestForkLongitudinal:
+  def _sm(self, stop):
+    return {'modelV2': _model(20., stop), 'radarState': NO_LEAD, 'carState': NS(standstill=False)}
+
+  def test_stock_keeps_model(self):
+    fl = ForkLongitudinal({"ForkClassicCruise": False, "ForkRedLightStops": False})
+    assert fl.use_model_accel(self._sm(False), 20.)
+
+  def test_classic_drops_model(self):
+    fl = ForkLongitudinal({"ForkClassicCruise": True, "ForkRedLightStops": False})
+    assert not any(fl.use_model_accel(self._sm(True), 20.) for _ in range(100))
+
+  def test_classic_keeps_red_light_stops(self):
+    fl = ForkLongitudinal({"ForkClassicCruise": True, "ForkRedLightStops": True})
+    assert not fl.use_model_accel(self._sm(False), 20.)
+    assert [fl.use_model_accel(self._sm(True), 20.) for _ in range(100)][-1]
