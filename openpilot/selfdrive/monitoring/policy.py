@@ -165,8 +165,24 @@ def face_orientation_from_model(orient_model, pos_model, rpy_calib):
   return pitch, yaw
 
 
+# Camry fork: staged driver monitoring (param ForkStagedDM).
+# Vision alerts at about 8, 12 and 15 s, no fallback to the hands-on-wheel check when the face
+# isn't seen (the timer keeps counting to the disengage alert), and a steering press clears
+# the timer while it is above zero. The red disengage alert still needs a disengagement.
+FORK_VISION_ALERT_TIMEOUTS = (8., 12., 15.)
+
+
+def apply_fork_staged_timers(settings):
+  settings._VISION_POLICY_ALERT_1_TIMEOUT, settings._VISION_POLICY_ALERT_2_TIMEOUT, \
+    settings._VISION_POLICY_ALERT_3_TIMEOUT = FORK_VISION_ALERT_TIMEOUTS
+  return settings
+
+
 class DriverMonitoring:
-  def __init__(self, rhd_saved=False, settings=None, always_on=False):
+  def __init__(self, rhd_saved=False, settings=None, always_on=False, fork_staged=False):
+    self.fork_staged = fork_staged
+    if fork_staged:
+      settings = apply_fork_staged_timers(settings if settings is not None else DRIVER_MONITOR_SETTINGS())
     # init policy settings
     self.settings = settings if settings is not None else DRIVER_MONITOR_SETTINGS()
     self.always_on_sleep_filter = AlwaysOnSleepFilter(self.settings)
@@ -351,7 +367,11 @@ class DriverMonitoring:
           self.dcam_uncertain_cnt = 0
 
     self.is_model_uncertain = self.hi_stds >= self.settings._HI_STD_FALLBACK_TIME
-    self._set_policy(MonitoringPolicy.vision if self.face_detected and not self.is_model_uncertain else MonitoringPolicy.wheeltouch)
+    if self.fork_staged:
+      # fork: never fall back to the hands-on-wheel check; face not seen keeps counting down
+      self._set_policy(MonitoringPolicy.vision)
+    else:
+      self._set_policy(MonitoringPolicy.vision if self.face_detected and not self.is_model_uncertain else MonitoringPolicy.wheeltouch)
     if self.face_detected:
       if self.pose.low_std:
         self.hi_stds = 0
@@ -394,6 +414,11 @@ class DriverMonitoring:
        (not always_on_valid and not op_engaged) or \
        (always_on_valid and not op_engaged and self.awareness <= 0):
       # always reset on disengage with normal mode; disengage resets only on red if always on
+      self._reset_awareness()
+      return
+
+    if self.fork_staged and self.driver_interacting and self.awareness > 0:
+      # fork: a steering press (or gas while engaged) clears the timer, until the red alert
       self._reset_awareness()
       return
 
