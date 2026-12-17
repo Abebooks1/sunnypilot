@@ -166,6 +166,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkHumanFollowing", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkNudgeLaneKeep", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used with ForkClassicCruise
+    {"ForkSpeedLimitChime", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"ForkStagedDM", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"CarParamsSPCache", {CLEAR_ON_MANAGER_START, BYTES}},
     {"CarParamsSPPersistent", {PERSISTENT, BYTES}},
