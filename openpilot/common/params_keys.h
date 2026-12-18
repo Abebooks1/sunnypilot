@@ -159,18 +159,18 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CarList", {PERSISTENT, JSON}},
     {"CarParamsSP", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BYTES}},
 
-    // --- Camry fork params (off by default unless noted) --- //
-    {"ForkAccelProfile", {PERSISTENT | BACKUP, INT, "0"}},  // 0 stock, 1 eco, 2 normal, 3 sport
-    {"ForkBrakeGlow", {PERSISTENT | BACKUP, BOOL, "0"}},
+    // --- Camry fork params (all on by default; each can be turned off in the camry fork settings) --- //
+    {"ForkAccelProfile", {PERSISTENT | BACKUP, INT, "2"}},  // 0 stock, 1 eco, 2 normal (default), 3 sport
+    {"ForkBrakeGlow", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkCabinCamLocalOnly", {PERSISTENT | BACKUP, BOOL, "1"}},  // on: cabin video never uploaded
-    {"ForkCruiseModes", {PERSISTENT | BACKUP, BOOL, "0"}},  // smart/classic cruise, no Autospeed
-    {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "0"}},
-    {"ForkHeatDisplay", {PERSISTENT | BACKUP, BOOL, "0"}},
-    {"ForkHumanFollowing", {PERSISTENT | BACKUP, BOOL, "0"}},
-    {"ForkNudgeLaneKeep", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"ForkCruiseModes", {PERSISTENT | BACKUP, BOOL, "1"}},  // smart/classic cruise, no Autospeed
+    {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"ForkHeatDisplay", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"ForkHumanFollowing", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"ForkNudgeLaneKeep", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used in smart cruise (ForkCruiseModes)
-    {"ForkSpeedLimitChime", {PERSISTENT | BACKUP, BOOL, "0"}},
-    {"ForkStagedDM", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"ForkSpeedLimitChime", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"ForkStagedDM", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"CarParamsSPCache", {CLEAR_ON_MANAGER_START, BYTES}},
     {"CarParamsSPPersistent", {PERSISTENT, BYTES}},
     {"CarPlatformBundle", {PERSISTENT | BACKUP, JSON}},

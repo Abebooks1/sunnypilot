@@ -1604,7 +1604,7 @@
         {
           "id": "camry_fork",
           "title": "Camry Fork",
-          "description": "Custom features of this fork. Each one is off unless noted; turning it off returns that part to stock.",
+          "description": "Custom features of this fork. All are on by default; turning one off returns that part to stock.",
           "items": [
             {
               "key": "ForkStagedDM",
@@ -1644,7 +1644,7 @@
               "key": "ForkRedLightStops",
               "widget": "toggle",
               "title": "Red Light and Stop Sign Stops",
-              "description": "In smart cruise, still stop when the driving model sees a red light or stop sign ahead and no car is in front. Classic cruise never stops for them. On by default.",
+              "description": "In smart cruise, still stop when the driving model sees a red light or stop sign ahead and no car is in front. Classic cruise never stops for them.",
               "enablement": [
                 {
                   "type": "offroad_only"
@@ -1724,7 +1724,7 @@
               "key": "ForkCabinCamLocalOnly",
               "widget": "toggle",
               "title": "Keep Cabin Video on Device",
-              "description": "Driver camera video is never uploaded or sent as a clip, even when recorded. On by default."
+              "description": "Driver camera video is never uploaded or sent as a clip, even when recorded."
             }
           ]
         }
