@@ -60,7 +60,8 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     personality = sm['selfdriveState'].personality
     v_cruise_kph = min(sm['carState'].vCruise, max(V_CRUISE_MAX, v_cruise_max(self.fork_params['ForkHighCruise'])))
     v_cruise = v_cruise_kph * CV.KPH_TO_MS
-    a_cruise_min = A_CRUISE_MIN
+    # fork: Eco/Eco+ braking for the set-speed law (the forced slowdown below keeps stock braking)
+    a_cruise_min = self.fork_long.cruise_min_accel(sm, A_CRUISE_MIN)
     if sm['controlsState'].forceDecel:
       v_cruise = 0.0
       a_cruise_min = A_FORCE_DECEL_MIN
@@ -91,10 +92,13 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     v_cruise, self.output_a_target = LongitudinalPlannerSP.update_targets(self, sm, self.v_desired_filter.x, self.output_a_target, v_cruise)
 
     self.mpc.set_weights(prev_accel_constraint, personality=personality)
+    coast_t_follow = None
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
       t_follow = self.fork_long.t_follow(sm['radarState'], v_ego, get_T_FOLLOW(personality), not reset_state)
       self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality, t_follow=t_follow)
+      if not reset_state:
+        coast_t_follow = t_follow if t_follow is not None else get_T_FOLLOW(personality)
     else:
       self.mpc.set_cur_state(v_ego, sm['carState'].aEgo)
       self.mpc.update(None, sm['radarState'], personality=personality)
@@ -125,11 +129,12 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
 
     # fork: smart cruise drops Autospeed (the model only joins in for red-light/stop-sign stops);
-    # classic cruise keeps only the set speed
+    # classic cruise keeps only the set speed; early coasting may soften the lead-following candidate
     candidates = self.fork_long.plan_candidates(sm, v_ego,
                                                 (output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                                                 (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
-                                                (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
+                                                (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e),
+                                                t_follow=coast_t_follow, crash_cnt=self.mpc.crash_cnt, prev_a_target=float(a_prev))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)

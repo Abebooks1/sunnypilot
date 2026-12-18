@@ -163,7 +163,9 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkAccelProfile", {PERSISTENT | BACKUP, INT, "2"}},  // 0 stock, 1 eco, 2 normal (default), 3 sport
     {"ForkBrakeGlow", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkCabinCamLocalOnly", {PERSISTENT | BACKUP, BOOL, "1"}},  // on: cabin video never uploaded
+    {"ForkCoastLeadTime", {PERSISTENT | BACKUP, INT, "6"}},  // s, early coasting starts this long before the follow gap (2-15)
     {"ForkCruiseModes", {PERSISTENT | BACKUP, BOOL, "1"}},  // smart/classic cruise, no Autospeed
+    {"ForkDecelProfile", {PERSISTENT | BACKUP, INT, "1"}},  // set-speed braking: 0 stock, 1 eco (default), 2 eco+ coasting
     {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkHeatDisplay", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkHumanFollowing", {PERSISTENT | BACKUP, BOOL, "1"}},
@@ -171,6 +173,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used in smart cruise (ForkCruiseModes)
     {"ForkSpeedLimitChime", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkStagedDM", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"ForkTrafficCoast", {PERSISTENT | BACKUP, BOOL, "1"}},  // early coasting and gentle braking for traffic ahead
     {"CarParamsSPCache", {CLEAR_ON_MANAGER_START, BYTES}},
     {"CarParamsSPPersistent", {PERSISTENT, BYTES}},
     {"CarPlatformBundle", {PERSISTENT | BACKUP, JSON}},

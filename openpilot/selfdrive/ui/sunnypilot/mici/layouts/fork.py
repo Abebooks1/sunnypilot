@@ -6,8 +6,10 @@ is a plain param; turning one off returns that part to stock sunnypilot.
 """
 import raylib_nb as rl
 
-from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle
+from openpilot.common.params import Params
+from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigParamControl, BigMultiParamToggle
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.sunnypilot.fork.longitudinal import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
 from openpilot.sunnypilot.fork.thermal import heat_summary
 from openpilot.system.ui.lib.application import FontWeight
 from openpilot.system.ui.widgets import Widget
@@ -45,6 +47,35 @@ class HeatInfo(Widget):
     self._detail.render()
 
 
+class StepParamButton(BigButton):
+  """A number setting: each tap moves one step up, and past the top it wraps to the bottom (like a slider in steps)."""
+  def __init__(self, text: str, param: str, low: int, high: int, step: int, default: int, unit: str, *, description: str = ""):
+    super().__init__(text, "", description=description)
+    self._param = param
+    self._low, self._high, self._step, self._default = low, high, step, default
+    self._unit = unit
+    self._params = Params()
+    self._load_value()
+
+  def _read(self) -> int:
+    try:
+      value = int(self._params.get(self._param))
+    except (TypeError, ValueError):
+      value = self._default
+    return min(max(value, self._low), self._high)
+
+  def _load_value(self):
+    self.set_value(f"{self._read()} {self._unit}")
+
+  def _handle_mouse_release(self, mouse_pos):
+    super()._handle_mouse_release(mouse_pos)
+    value = self._read() + self._step
+    if value > self._high:
+      value = self._low
+    self._params.put(self._param, value)
+    self.set_value(f"{value} {self._unit}")
+
+
 class ForkLayoutMici(NavScroller):
   def __init__(self):
     super().__init__()
@@ -69,6 +100,10 @@ class ForkLayoutMici(NavScroller):
              "In smart cruise, still stop for red lights and stop signs when no car is ahead.", offroad_only=True),
       toggle("human-like following", "ForkHumanFollowing",
              "Follows a little closer when the car ahead pulls away or traffic is slow.", offroad_only=True),
+      toggle("early coasting for traffic", "ForkTrafficCoast",
+             "Lets off the gas early when traffic ahead is slower, then brakes gently and evenly.\n" +
+             "After a cut-in it rolls with no gas until the gap is back. Stock braking takes over when it gets tight.",
+             offroad_only=True),
       toggle("nudge-only lane keeping", "ForkNudgeLaneKeep",
              "With cruise off and MADS on, steer only when drifting close to a lane line, above 30 km/h.", offroad_only=True),
       toggle("speed limit chime", "ForkSpeedLimitChime", "Chime and show the new limit when the speed limit changes."),
@@ -82,11 +117,23 @@ class ForkLayoutMici(NavScroller):
     self._accel_profile = BigMultiParamToggle("acceleration profile", "ForkAccelProfile", ["stock", "eco", "normal", "sport"],
                                               description="Caps how hard the car accelerates. Braking is not changed.")
     self._accel_profile.set_enabled(lambda: not ui_state.started)
+    self._decel_profile = BigMultiParamToggle("braking profile", "ForkDecelProfile", ["stock", "eco", "eco+ coast"],
+                                              description="How hard the car slows when you lower the set speed and nothing is ahead.\n" +
+                                                          "eco brakes gently, eco+ mostly coasts. Cars ahead keep normal braking.")
+    self._decel_profile.set_enabled(lambda: not ui_state.started)
+    self._coast_lead_time = StepParamButton("coasting starts", "ForkCoastLeadTime", COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX, 1,
+                                            COAST_LEAD_TIME_DEFAULT, "s early",
+                                            description="How long before reaching the normal gap to a slower car the gas comes off.\n" +
+                                                        "Higher starts coasting further back. Tap to step up, it wraps after 15.")
+    self._coast_lead_time.set_enabled(lambda: not ui_state.started)
 
-    self._scroller.add_widgets([HeatInfo(), *self._toggles[:4], self._accel_profile, *self._toggles[4:]])
+    self._scroller.add_widgets([HeatInfo(), *self._toggles[:4], self._accel_profile, self._decel_profile, *self._toggles[4:6],
+                                self._coast_lead_time, *self._toggles[6:]])
 
   def show_event(self):
     super().show_event()
     for control in self._toggles:
       control.refresh()
     self._accel_profile._load_value()
+    self._decel_profile._load_value()
+    self._coast_lead_time._load_value()

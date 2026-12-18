@@ -113,3 +113,116 @@ class TestHumanFollowing:
   def test_off_returns_none(self):
     fl = ForkLongitudinal({"ForkHumanFollowing": False})
     assert fl.t_follow(NS(leadOne=NS(status=True, dRel=30., vLead=10.)), 20., 1.45, True) is None
+
+
+# --- Eco braking, early coasting, adaptive following ---
+from openpilot.sunnypilot.fork.longitudinal import (
+  TrafficCoast, cruise_min_accel, get_coast_accel, DECEL_PROFILE_ECO, DECEL_PROFILE_ECO_PLUS,
+  DECEL_PROFILE_STOCK, A_CRUISE_MIN_ECO, COAST_MIN_DECEL, COAST_MIN_GAP, COAST_MIN_HEADWAY)
+
+KPH = 1 / 3.6
+
+
+def _lead(d, v, a=0., status=True):
+  return NS(status=status, dRel=d, vLead=v, aLeadK=a)
+
+
+class TestDecelProfile:
+  def test_stock_unchanged(self):
+    assert cruise_min_accel(DECEL_PROFILE_STOCK, 0., -0.5) == -0.5
+
+  def test_eco_gentler(self):
+    assert cruise_min_accel(DECEL_PROFILE_ECO, 0., -0.5) == A_CRUISE_MIN_ECO > -0.5
+
+  def test_eco_plus_coasts_on_the_flat(self):
+    assert cruise_min_accel(DECEL_PROFILE_ECO_PLUS, 0., -0.5) == get_coast_accel(0.)
+
+  def test_eco_plus_downhill_still_slows(self):
+    assert cruise_min_accel(DECEL_PROFILE_ECO_PLUS, -0.1, -0.5) == COAST_MIN_DECEL
+
+  def test_eco_plus_never_harder_than_stock_uphill(self):
+    assert cruise_min_accel(DECEL_PROFILE_ECO_PLUS, 0.3, -0.5) == -0.5
+
+
+class TestTrafficCoast:
+  def _update(self, lead, v_ego, t_follow=1.45, lead_time=6., prev=0., crash=0.):
+    return TrafficCoast().update(lead, v_ego, t_follow, lead_time, 0., crash, prev)
+
+  def test_no_lead(self):
+    assert self._update(_lead(50, 20, status=False), 20) is None
+
+  def test_far_slower_lead_left_to_stock(self):
+    # 150 m back, 5 m/s closing: normal gap is ~24 s away, beyond the 6 s slider
+    assert self._update(_lead(150, 20), 25) is None
+
+  def test_slider_starts_coasting_earlier(self):
+    lead = _lead(80, 22)  # 3 m/s closing, normal gap ~38 m -> ~14 s away
+    assert self._update(lead, 25, lead_time=6.) is None
+    floor, cap = self._update(lead, 25, lead_time=15., prev=-1.)
+    assert cap == floor == get_coast_accel(0.)  # coasting: no gas, no extra braking
+
+  def test_gentle_braking_when_rolling_is_not_enough(self):
+    tc = TrafficCoast()
+    floor, cap = tc.update(_lead(45, 19), 25, 1.45, 6., 0., 0., -2.)
+    assert tc.phase == "brake"
+    assert -1.2 < floor < get_coast_accel(0.)
+    assert cap == floor
+
+  def test_cut_in_rolls_without_braking(self):
+    tc = TrafficCoast()
+    floor, cap = tc.update(_lead(25, 25.5), 25, 1.45, 6., 0., 0., -1.)  # 1 s gap, lead same speed
+    assert tc.phase == "cut-in"
+    assert floor == cap == get_coast_accel(0.)
+
+  def test_resumes_when_lead_pulls_away_or_gap_back(self):
+    assert self._update(_lead(25, 27), 25) is None   # lead clearly faster
+    assert self._update(_lead(45, 25), 25) is None   # gap back to normal
+
+  def test_stock_when_tight(self):
+    assert self._update(_lead(30, 15), 25) is None                       # TTC 3 s
+    assert self._update(_lead(60, 20, a=-1.5), 25) is None               # lead braking hard
+    assert self._update(_lead(COAST_MIN_GAP + COAST_MIN_HEADWAY * 25 - 1, 25), 25) is None  # below gap floor
+    assert self._update(_lead(40, 0.5), 15) is None                      # lead stopped
+    assert self._update(_lead(40, 20), 25, crash=1.) is None             # collision warning building
+    assert self._update(_lead(20, 3), 4) is None                         # below 20 km/h
+    assert self._update(_lead(50, 15), 25) is None                       # would need more than gentle braking
+
+  def test_gas_comes_off_smoothly(self):
+    floor, cap = self._update(_lead(25, 25.5), 25, prev=0.8)
+    assert cap > floor and cap >= 0.8 - 0.06
+
+  def test_simulated_cut_in_and_slower_lead_stay_clear(self):
+    # point-mass check of the coasting law alone: the plan never closes in below its own floor
+    for d0, v_lead, v0 in [(22., 24., 27.), (60., 18., 25.), (30., 25., 25.), (70., 15., 22.)]:
+      d, v, a_prev = d0, v0, 0.
+      tc = TrafficCoast()
+      for _ in range(400):
+        res = tc.update(_lead(d, v_lead), v, 1.45, 15., 0., 0., a_prev)
+        if res is None:
+          break  # stock takes over from here
+        a = res[1]
+        assert a <= 0. and a >= -1.2
+        v = max(v + a * 0.05, 0.)
+        d += (v_lead - v) * 0.05
+        a_prev = a
+        assert d > COAST_MIN_GAP + COAST_MIN_HEADWAY * v
+
+
+class TestCandidates:
+  def test_coast_only_softens_lead_candidate(self):
+    fl = ForkLongitudinal({"ForkCruiseModes": True, "ForkRedLightStops": False, "ForkTrafficCoast": True, "ForkCoastLeadTime": 6})
+    sm = {'modelV2': _model(25., False), 'radarState': NS(leadOne=_lead(45, 19)), 'carState': NS(standstill=False),
+          'selfdriveStateSP': NS(forkClassicCruise=False), 'carControl': NS(orientationNED=[0., 0., 0.])}
+    cands = fl.plan_candidates(sm, 25., (-2.0, "lead0", False), (0.3, "cruise", False), (-3.0, "e2e", True),
+                               t_follow=1.45, crash_cnt=0., prev_a_target=-1.)
+    accels = [c[0] for c in cands]
+    assert accels[1] == 0.3          # set-speed law untouched
+    assert -1.2 < accels[0] < -0.3   # MPC's late hard braking softened to the gentle plan
+    assert min(accels) < 0.
+
+  def test_off_is_stock(self):
+    fl = ForkLongitudinal({"ForkCruiseModes": True, "ForkRedLightStops": False, "ForkTrafficCoast": False, "ForkCoastLeadTime": 6})
+    sm = {'modelV2': _model(25., False), 'radarState': NS(leadOne=_lead(45, 19)), 'carState': NS(standstill=False),
+          'selfdriveStateSP': NS(forkClassicCruise=False)}
+    assert fl.plan_candidates(sm, 25., (-2.0, "lead0", False), (0.3, "cruise", False), (-3.0, "e2e", True),
+                              t_follow=1.45) == [(-2.0, "lead0", False), (0.3, "cruise", False)]
