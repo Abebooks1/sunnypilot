@@ -178,6 +178,7 @@ const canHls = !!document.createElement("video").canPlayType("application/vnd.ap
 
 // ---------- helpers ----------
 function fmtBytes(n) {
+  if (!(n > 0)) return "0 MB";
   if (n >= 1e9) return (n / 1e9).toFixed(n >= 1e10 ? 0 : 1) + " GB";
   if (n >= 1e6) return Math.round(n / 1e6) + " MB";
   return Math.max(1, Math.round(n / 1e3)) + " kB";
@@ -367,7 +368,8 @@ function renderCamToggle() {
 function switchCam(c) {
   const v = $("video");
   const idx = Math.max(0, state.playing);
-  const offset = state.hls ? 0 : (v.currentTime || 0);
+  // keep the same moment: the whole-drive preview counts from the drive's start, a minute from its own start
+  const offset = Math.max(0, (v.currentTime || 0) - (state.hls ? hlsOffset(idx) : 0));
   state.cam = c;
   renderCamToggle();
   loadPlayer(idx, offset, !v.paused);
@@ -388,11 +390,8 @@ function loadPlayer(idx, offset, autoplay) {
     if (v.dataset.src !== src) {
       v.dataset.src = src;
       v.src = src;
-      v.addEventListener("loadedmetadata", () => { v.currentTime = seekTo; if (autoplay) v.play().catch(() => {}); }, { once: true });
-    } else {
-      v.currentTime = seekTo;
-      if (autoplay) v.play().catch(() => {});
     }
+    seekWhenReady(v, seekTo, autoplay);
     setPlaying(idx);
     return;
   }
@@ -405,15 +404,22 @@ function loadPlayer(idx, offset, autoplay) {
   if (v.dataset.src !== src) {
     v.dataset.src = src;
     v.src = src;
-    v.addEventListener("loadedmetadata", () => {
-      if (offset > 0 && offset < v.duration) v.currentTime = offset;
-      if (autoplay) v.play().catch(() => {});
-    }, { once: true });
-  } else {
-    v.currentTime = offset;
-    if (autoplay) v.play().catch(() => {});
   }
+  seekWhenReady(v, offset, autoplay);
   setPlaying(i);
+}
+// seek (and play) once the video knows its length; a seek before that is ignored by Safari
+function seekWhenReady(v, t, autoplay) {
+  const go = () => {
+    if (t > 0 && (!isFinite(v.duration) || t < v.duration)) v.currentTime = t;
+    else if (t === 0 && v.currentTime > 0) v.currentTime = 0;
+    if (autoplay) v.play().catch(() => {});
+  };
+  if (v._pendingSeek) v.removeEventListener("loadedmetadata", v._pendingSeek);
+  v._pendingSeek = null;
+  if (v.readyState >= 1) { go(); return; }
+  v._pendingSeek = () => { v._pendingSeek = null; go(); };
+  v.addEventListener("loadedmetadata", v._pendingSeek, { once: true });
 }
 function playMinute(idx, offset) { loadPlayer(idx, offset || 0, true); window.scrollTo({ top: 0, behavior: "smooth" }); }
 function setPlaying(i) {
@@ -483,7 +489,7 @@ function renderSelection() {
   paintSelection();
   const r = state.selecting ? selRange() : null;
   const bar = $("actionbar");
-  if (!r) { bar.classList.add("hidden"); return; }
+  if (!r) { bar.classList.add("hidden"); $("drive").style.paddingBottom = ""; return; }
   const segs = state.drive.segments.slice(r[0], r[1] + 1);
   const mins = segs.length;
   const dur = segs.reduce((a, s) => a + s.duration, 0);
@@ -499,6 +505,7 @@ function renderSelection() {
   $("keepBtn").disabled = kept === mins;
   $("unkeepBtn").disabled = kept === 0;
   bar.classList.remove("hidden");
+  $("drive").style.paddingBottom = `${bar.offsetHeight + 24}px`;  // keep the last minutes reachable above the bar
 }
 $("selectBtn").addEventListener("click", () => {
   state.selecting = !state.selecting;
@@ -518,6 +525,11 @@ function download(cam, segs) {
   link.click();
   link.remove();
   toast("Download started. On iPhone, open it from the Downloads arrow, then Share > Save Video.");
+  // ask (after starting, so the tap still counts as the reason for the download) whether a minute was unreadable
+  fetch(url.replace("dl=1&", ""), { method: "HEAD", credentials: "same-origin" }).then((r) => {
+    const n = Number(r.headers.get("X-Footage-Skipped") || 0);
+    if (n > 0) toast(`${n} minute${n > 1 ? "s" : ""} couldn't be read and ${n > 1 ? "were" : "was"} left out of this video.`);
+  }).catch(() => {});
 }
 async function changeKeep(keep) {
   const r = selRange();

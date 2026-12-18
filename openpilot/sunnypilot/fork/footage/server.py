@@ -104,7 +104,9 @@ class FootageApp:
     return out
 
   def drive_json(self, d: Drive, with_segments: bool = False) -> dict:
-    thumb_seg = d.segments[min(1, len(d.segments) - 1)]
+    # a picture from about a minute in; fall back to any minute that has a drive log
+    order = d.segments[1:2] + d.segments[:1] + d.segments[2:]
+    thumb_seg = next((s for s in order if any(fn.startswith("qlog") for fn in s.files)), order[0])
     out = {
       "route": d.route, "start": d.start_time, "end": d.end_time, "duration": round(d.duration, 1), "size": d.size,
       "minutes": len(d.segments), "first": d.segments[0].num, "last": d.segments[-1].num,
@@ -146,7 +148,10 @@ class FootageApp:
         if len(segs) > MAX_JOIN_MINUTES:
           raise ValueError(f"pick at most {MAX_JOIN_MINUTES} minutes at a time")
         sig = tuple((s.name, s.files.get(media.CAMERA_FILES[cam], 0)) for s in segs)
-        return sig, media.build_video([s.path for s in segs], cam, segs[0].start_time)
+        skipped: list[str] = []
+        vf = media.build_video([s.path for s in segs], cam, segs[0].start_time, skipped)
+        vf.skipped = len(skipped)
+        return sig, vf
       sig, vf = self._video_cache.get(key, make)
       # rebuild if the files changed (deleted minutes, a minute still being written)
       d = self.library.drive(route)
@@ -170,6 +175,7 @@ def make_handler(app: FootageApp):
 
     # ---- plumbing ----
     def _send(self, status: int, body: bytes = b"", ctype: str = "application/json", headers: dict | None = None):
+      self._started = True
       self.send_response(status)
       self.send_header("Content-Type", ctype)
       self.send_header("Content-Length", str(len(body)))
@@ -236,6 +242,7 @@ def make_handler(app: FootageApp):
 
     def _send_stream(self, size: int, chunks, ctype: str, extra: dict, rng: tuple[int, int] | None):
       start, end = rng if rng else (0, size)
+      self._started = True
       self.send_response(HTTPStatus.PARTIAL_CONTENT if rng else HTTPStatus.OK)
       self.send_header("Content-Type", ctype)
       self.send_header("Accept-Ranges", "bytes")
@@ -248,19 +255,22 @@ def make_handler(app: FootageApp):
       self.end_headers()
       if self.command == "HEAD":
         return
-      sent = 0
+      sent, next_check = 0, 32 << 20
       for piece in chunks(start, end):
         self.wfile.write(piece)
         sent += len(piece)
-        if sent > (64 << 20) and _onroad(app.params):
-          self.close_connection = True  # car started: stop sending
-          return
+        if sent >= next_check:
+          next_check += 32 << 20
+          if _onroad(app.params):
+            self.close_connection = True  # car started: stop sending
+            return
 
     # ---- routes ----
     def do_HEAD(self):
       self.do_GET()
 
     def do_GET(self):
+      self._started = False
       try:
         self._get()
       except (BrokenPipeError, ConnectionResetError):
@@ -273,6 +283,7 @@ def make_handler(app: FootageApp):
         self._safe_error(HTTPStatus.INTERNAL_SERVER_ERROR, f"something went wrong: {type(e).__name__}")
 
     def do_POST(self):
+      self._started = False
       try:
         self._body = self._read_body()
         self._post()
@@ -284,6 +295,9 @@ def make_handler(app: FootageApp):
         self._safe_error(HTTPStatus.INTERNAL_SERVER_ERROR, f"something went wrong: {type(e).__name__}")
 
     def _safe_error(self, status, message):
+      if getattr(self, "_started", False):
+        self.close_connection = True  # the answer was already under way: just end the connection
+        return
       try:
         self._error(status, message)
       except OSError:
@@ -385,7 +399,7 @@ def make_handler(app: FootageApp):
         except ValueError:
           self._send(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE, b"", "text/plain", {"Content-Range": f"bytes */{vf.size}"})
           return
-        extra = {}
+        extra = {"X-Footage-Skipped": str(getattr(vf, "skipped", 0))}
         if "dl" in query:
           name = SAFE_NAME.sub("", query.get("name", [f"{route} {a}-{b} {cam}"])[0])[:80].strip() or "footage"
           extra["Content-Disposition"] = f'attachment; filename="{name}.mp4"'
@@ -476,7 +490,11 @@ def serve(log_root: str | None = None, host: str = "0.0.0.0", port: int = net.PO
     from openpilot.common.hardware.hw import Paths
     log_root = Paths.log_root()
   app = FootageApp(log_root, params)
-  auth.ensure_pin(app.params)
+  try:
+    auth.ensure_pin(app.params)
+  except Exception:
+    pass  # disk full: the settings page makes one later
+
   return FootageServer((host, port), make_handler(app))
 
 

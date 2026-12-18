@@ -220,3 +220,43 @@ def test_library_skips_other_folders(tmp_path):
   lib = Library(str(tmp_path))
   assert [d.route for d in lib.drives()] == [ROUTE]
   assert lib.segment_path("../etc--1") is None and lib.segment_path(f"{ROUTE}--0") is not None
+
+
+def test_starts_with_storage_full(tmp_path):
+  class FullParams(FakeParams):
+    def put(self, k, v):
+      raise OSError(28, "No space left on device")
+  srv = server.serve(log_root=str(tmp_path), host="127.0.0.1", port=0, params=FullParams())
+  srv.server_close()
+
+
+def test_drive_order_and_empty_folders(tmp_path):
+  fx.make_segment(str(tmp_path), "0000000a--1111111111--0", frames=20, seed=1)
+  fx.make_segment(str(tmp_path), "0000000b--2222222222--0", frames=20, seed=2)
+  os.utime(tmp_path / "0000000b--2222222222--0" / "fcamera.hevc", (1000, 1000))  # clock was wrong at start-up
+  os.makedirs(tmp_path / "0000000c--3333333333--0")  # empty minute folder
+  drives = Library(str(tmp_path)).drives()
+  assert [d.route for d in drives] == ["0000000b--2222222222", "0000000a--1111111111"]
+
+
+def test_road_picture_from_log(tmp_path):
+  import bz2
+  from openpilot.sunnypilot.fork.footage import thumbs
+  rng = __import__("random").Random(3)
+  jpg = (b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x02\x00\x00\x01\x00\x01\x00\x00" + b"\xff\xdb\x00\x43\x00" + bytes(64) +
+         b"\xff\xc0\x00\x11\x08\x00\x10\x00\x10\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01" + b"\xff\xda\x00\x0c\x03\x01\x00\x02\x11\x03\x11\x00\x3f\x00" +
+         bytes(rng.randrange(1, 0xFF) for _ in range(2000)) + b"\xff\xd9")
+  noise = bytes(rng.randrange(256) for _ in range(300000)).replace(b"\xff\xd8\xff", b"\xff\xd8\x00")
+  log = noise[:500] + b"\xff\xd8\xff\xe0\x00\x10JFIF" + noise[500:150000] + jpg + noise[150000:]
+  seg = tmp_path / "r--0"
+  seg.mkdir()
+  (seg / "qlog.bz2").write_bytes(bz2.compress(log))
+  assert thumbs.segment_thumbnail(str(seg)) == jpg
+  old = thumbs.CHUNK
+  try:
+    thumbs.CHUNK = 777  # the picture is split across many pieces
+    assert thumbs.qlog_thumbnail(str(seg / "qlog.bz2")) == jpg
+  finally:
+    thumbs.CHUNK = old
+  (seg / "qlog.bz2").write_bytes(b"not a log")
+  assert thumbs.qlog_thumbnail(str(seg / "qlog.bz2")) is None

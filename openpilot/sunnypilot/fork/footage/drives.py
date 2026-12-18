@@ -21,6 +21,16 @@ def split_name(name: str) -> tuple[str, int] | None:
   return route, int(seg)
 
 
+ROUTE_COUNTER_RE = re.compile(r"^([0-9a-f]{8})--[0-9a-f]+$")
+
+
+def drive_order(d) -> tuple:
+  """Newest first. Current openpilot names drives <counter>--<random>; the counter keeps counting even when the
+  clock was wrong at start-up, so it orders drives better than file times."""
+  m = ROUTE_COUNTER_RE.match(d.route)
+  return (1, int(m.group(1), 16), d.end_time) if m else (0, 0, d.end_time)
+
+
 @dataclass
 class Segment:
   name: str
@@ -131,29 +141,37 @@ class Library:
     by_route: dict[str, Drive] = {}
     for name in names:
       seg = self._segment(name)
-      if seg is None:
-        continue
+      if seg is None or seg.size == 0:
+        continue  # not a minute of a drive, or an empty folder
       by_route.setdefault(seg.route, Drive(seg.route)).segments.append(seg)
     drives = list(by_route.values())
     for d in drives:
       d.segments.sort(key=lambda s: s.num)
       self._estimate_last_duration(d)
-    drives.sort(key=lambda d: d.end_time, reverse=True)
+    drives.sort(key=drive_order, reverse=True)
     return drives
 
   def _estimate_last_duration(self, d: Drive) -> None:
+    """Every minute but the last is a full minute. The last one is measured from its preview's timestamps,
+    or else estimated from its size next to the full minutes."""
     last = d.segments[-1]
-    q = last.files.get("qcamera.ts", 0)
-    if q > 0:
+    if last.files.get("qcamera.ts", 0) > 0:
       try:
-        last.duration = min(SEGMENT_SECONDS, ts_timing(os.path.join(last.path, "qcamera.ts"))[0])
-        return
+        dur, first, _ = ts_timing(os.path.join(last.path, "qcamera.ts"))
+        if first is not None:
+          last.duration = min(SEGMENT_SECONDS, dur)
+          return
       except Exception:
         pass
-    full = [s.files.get("fcamera.hevc", 0) for s in d.segments[:-1] if s.files.get("fcamera.hevc", 0) > 0]
-    if full and last.files.get("fcamera.hevc", 0) > 0:
-      ratio = last.files["fcamera.hevc"] / statistics.median(full)
-      last.duration = max(1., min(SEGMENT_SECONDS, ratio * SEGMENT_SECONDS))
+    for fn, per_minute in (("fcamera.hevc", None), ("qcamera.ts", 256_000 / 8 * 60)):
+      size = last.files.get(fn, 0)
+      if size <= 0:
+        continue
+      full = [s.files.get(fn, 0) for s in d.segments[:-1] if s.files.get(fn, 0) > 0]
+      ref = statistics.median(full) if full else per_minute
+      if ref:
+        last.duration = max(1., min(SEGMENT_SECONDS, size / ref * SEGMENT_SECONDS))
+        return
 
   def drive(self, route: str) -> Drive | None:
     if not NAME_RE.match(route):

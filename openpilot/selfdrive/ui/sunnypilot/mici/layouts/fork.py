@@ -73,7 +73,10 @@ class FootageInfo(Widget):
       if not self._params.get_bool("ForkFootagePage"):
         self._lines = ("turned off", "toggle is below")
       else:
-        pin = footage_auth.ensure_pin(self._params)
+        try:
+          pin = footage_auth.ensure_pin(self._params)
+        except Exception:
+          pin = "not set (storage full?)"
         url = page_url()
         main = url.removeprefix("http://") if url else "join Wi-Fi or a hotspot"
         self._lines = (main, f"PIN {pin}")
@@ -195,7 +198,10 @@ class ForkLayoutMici(NavScroller):
                                 *self._toggles[14:]])
 
   def _make_new_pin(self):
-    footage_auth.reset_pin(Params())
+    try:
+      footage_auth.reset_pin(Params())
+    except Exception:
+      pass
     self._footage_info.refresh()
 
   def show_event(self):
