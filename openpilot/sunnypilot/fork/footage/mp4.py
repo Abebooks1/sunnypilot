@@ -7,6 +7,7 @@ to play video) work on any part of it.
 import bisect
 import struct
 from collections.abc import Callable, Iterator
+from typing import BinaryIO
 from dataclasses import dataclass, field
 
 MP4_EPOCH_OFFSET = 2082844800  # seconds from 1904-01-01 to 1970-01-01
@@ -93,7 +94,7 @@ class VirtualFile:
     end = min(end, self.size)
     if start >= end:
       return
-    files: dict[str, object] = {}
+    files: dict[str, BinaryIO] = {}
     out = bytearray()
     try:
       i = bisect.bisect_right(self.starts, start) - 1
@@ -175,7 +176,7 @@ def build_mp4(tracks: list[Track], creation_unix: float = 0, blob_source=None) -
       stsd = fullbox(b"stsd", 0, 0, struct.pack(">I", 1), t.sample_entry)
       stts_runs = _run_length(s.duration for s in t.samples)
       stts = fullbox(b"stts", 0, 0, struct.pack(">I", len(stts_runs)), b"".join(struct.pack(">II", c, v) for c, v in stts_runs))
-      stsc_entries = []
+      stsc_entries: list[tuple[int, int]] = []
       for k, (_, n) in enumerate(mine):
         if not stsc_entries or stsc_entries[-1][1] != n:
           stsc_entries.append((k + 1, n))

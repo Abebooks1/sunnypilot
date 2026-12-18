@@ -90,6 +90,7 @@ class Library:
       return None
     with self._lock:
       hit = self._files_cache.get(name)
+    locked: bool
     if hit is not None and hit[0] == st.st_mtime_ns and not hit[3]:
       files, end_time, locked = hit[1], hit[2], hit[3]
     else:

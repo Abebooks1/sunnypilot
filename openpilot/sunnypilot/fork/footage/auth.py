@@ -48,7 +48,9 @@ def token_for(pin: str) -> str:
 
 
 def token_ok(token: str | None, pin: str | None) -> bool:
-  return bool(token) and pin is not None and hmac.compare_digest(token, token_for(pin))
+  if not token or pin is None:
+    return False
+  return hmac.compare_digest(token, token_for(pin))
 
 
 class LoginGuard:

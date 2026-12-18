@@ -40,13 +40,13 @@ def track_tables(data: bytes, trak_index: int = 0):
   traks = [(a, b) for typ, a, b in boxes(data, *find(data, [b"moov"])) if typ == b"trak"]
   a, b = traks[trak_index]
   stbl = find(data, [b"mdia", b"minf", b"stbl"], a, b)
-  sa, sb = find(data, [b"stsz"], *stbl)
+  sa, _sb = find(data, [b"stsz"], *stbl)
   count = struct.unpack(">I", data[sa + 8:sa + 12])[0]
   sizes = struct.unpack(f">{count}I", data[sa + 12:sa + 12 + 4 * count])
-  ca, cb = find(data, [b"co64"], *stbl)
+  ca, _cb = find(data, [b"co64"], *stbl)
   n = struct.unpack(">I", data[ca + 4:ca + 8])[0]
   offsets = struct.unpack(f">{n}Q", data[ca + 8:ca + 8 + 8 * n])
-  qa, qb = find(data, [b"stsc"], *stbl)
+  qa, _qb = find(data, [b"stsc"], *stbl)
   m = struct.unpack(">I", data[qa + 4:qa + 8])[0]
   stsc = [struct.unpack(">III", data[qa + 8 + 12 * k:qa + 20 + 12 * k]) for k in range(m)]
   stss = find(data, [b"stss"], *stbl)

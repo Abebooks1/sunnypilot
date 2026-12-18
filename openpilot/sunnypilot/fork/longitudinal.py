@@ -422,7 +422,7 @@ class ForkLongitudinal:
     if max_accel is None or a_target <= 0.:
       return a_target
     limit = ramp_off_near_set_speed(max_accel, v_cruise, v_ego)
-    if self.no_lead_coast.active:
+    if self.no_lead_coast.active and self.no_lead_coast.prev_out is not None:
       # coasting on a clear road: the profile's ease-off at the set speed would ask for 0 and hold the speed on a
       # downhill with the brakes, so let the roll-on request (already capped at NO_LEAD_COAST_MAX_ACCEL) through
       limit = max(limit, self.no_lead_coast.prev_out)

@@ -1,4 +1,5 @@
 """Turn recorded segment files into MP4 videos (full quality HEVC or the small preview) and HLS playlists."""
+import itertools
 import mmap
 import os
 import statistics
@@ -77,7 +78,7 @@ def hevc_track(paths: list[str]) -> mp4.Track:
     elif (idx.vps, idx.sps, idx.pps) != (first.vps, first.sps, first.pps):
       raise ValueError("these minutes were recorded with different video settings and can't be joined")
     for keyframe, nals in idx.samples:
-      parts = []
+      parts: list[mp4.Part] = []
       size = 0
       for off, length in nals:
         parts.append(("b", length.to_bytes(4, "big")))
@@ -140,7 +141,7 @@ def _ts_payload(path: str):
     keys.pop(0)
     pts.pop(0)
   durations = []
-  for a, b in zip(pts, pts[1:], strict=False):
+  for a, b in itertools.pairwise(pts):
     d = (b - a) % (1 << 33) if a is not None and b is not None else 0
     durations.append(d if 0 < d < mpegts.PTS_HZ else FRAME_TICKS)
   if frames:
@@ -193,6 +194,7 @@ def preview_tracks(paths: list[str]) -> list[mp4.Track]:
   with_audio = len(configs) == 1 and first.audio_config is not None
   audio = None
   if with_audio:
+    assert first.audio_config is not None
     otype, sri, ch = first.audio_config
     adts = mpegts.AdtsInfo(otype, sri, ch)
     audio = mp4.Track(b"soun", adts.sample_rate, mp4.aac_sample_entry(ch, adts.sample_rate, adts.audio_specific_config()))
@@ -244,7 +246,7 @@ def ts_timing(path: str) -> tuple[float, int | None, int | None]:
 
 
 def _pts(data: bytes) -> list[int]:
-  out = []
+  out: list[int] = []
   try:
     start = mpegts._first_sync(data)
   except ValueError:
@@ -263,8 +265,8 @@ def _pts(data: bytes) -> list[int]:
 def hls_playlist(entries: list[tuple[int, str, str]]) -> tuple[str, list[float]]:
   """entries: (segment number, path to qcamera.ts, url). Returns the playlist and each entry's duration."""
   lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-MEDIA-SEQUENCE:0"]
-  body = []
-  durations = []
+  body: list[str] = []
+  durations: list[float] = []
   prev_num = prev_last = None
   for num, path, url in entries:
     dur, first, last = ts_timing(path)
