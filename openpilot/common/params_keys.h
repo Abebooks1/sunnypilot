@@ -167,6 +167,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkCoastLeadTime", {PERSISTENT | BACKUP, INT, "6"}},  // s, early coasting starts this long before the follow gap (2-15)
     {"ForkCruiseModes", {PERSISTENT | BACKUP, BOOL, "1"}},  // smart/classic cruise, no Autospeed
     {"ForkDecelProfile", {PERSISTENT | BACKUP, INT, "1"}},  // set-speed braking: 0 stock, 1 eco (default), 2 eco+ coasting
+    {"ForkFootagePage", {PERSISTENT | BACKUP, BOOL, "1"}},  // footage page on the local network, port 5050, car off only
+    {"ForkFootagePin", {PERSISTENT | DONT_LOG, STRING}},  // 6-digit PIN for the footage page, shown on the camry fork page
     {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkHeatDisplay", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkHumanFollowing", {PERSISTENT | BACKUP, BOOL, "1"}},

@@ -75,6 +75,10 @@ def fork_phone_view(started: bool, params: Params, CP: car.CarParams) -> bool:
   # camry fork: phone driving view keeps webrtcd up while driving; the stream encoder still follows IsLiveStreaming
   return started and params.get_bool("ForkPhoneView")
 
+def fork_footage_page(started: bool, params: Params, CP: car.CarParams) -> bool:
+  # camry fork: footage page on the local network, only while the car is off
+  return not started and params.get_bool("ForkFootagePage")
+
 def use_copyparty(started, params, CP: car.CarParams) -> bool:
   return bool(params.get_bool("EnableCopyparty"))
 
@@ -161,6 +165,7 @@ procs = [
   PythonProcess("updated", "openpilot.system.updated.updated", only_offroad, enabled=not PC),
   PythonProcess("uploader", "openpilot.system.loggerd.uploader", uploader_ready),
   PythonProcess("statsd", "openpilot.sunnypilot.system.statsd", always_run),
+  PythonProcess("fork_footage", "openpilot.sunnypilot.fork.footage.server", fork_footage_page),
 
   # debug procs
   PythonProcess("webrtcd", "openpilot.system.webrtc.webrtcd", or_(livestream, or_(notcar, fork_phone_view))),

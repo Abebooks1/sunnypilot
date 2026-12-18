@@ -1,0 +1,498 @@
+#!/usr/bin/env python3
+"""
+Camry fork footage page: http://<comma's address>:5050 on the same Wi-Fi or hotspot, while the car is off.
+
+Protection: answers only devices on the local network, refuses outside web names (DNS rebinding), asks for
+the PIN shown on the comma (Settings > camry fork) and slows down guessing. Nothing is uploaded anywhere.
+With ForkCabinCamLocalOnly on, cabin (driver camera) video is not offered or served by this page at all.
+"""
+import hmac
+import json
+import os
+import re
+import threading
+import time
+from http import HTTPStatus
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from openpilot.common.params import Params
+from openpilot.sunnypilot.fork.footage import auth, keep, media, net, thumbs
+from openpilot.sunnypilot.fork.footage.drives import Drive, Library, Segment
+
+PARAM = "ForkFootagePage"
+PAGE = Path(__file__).with_name("index.html")
+CLEANER_MIN_BYTES = 5 * 1024 ** 3  # system/loggerd/deleter.py MIN_BYTES
+CLEANER_MIN_PERCENT = 10
+MAX_JOIN_MINUTES = 90
+SAFE_NAME = re.compile(r"[^A-Za-z0-9 ._()-]+")
+CSP = "; ".join([
+  "default-src 'self'", "img-src 'self' data:", "media-src 'self' blob:", "style-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'",
+])
+
+
+def _cabin_allowed(params) -> bool:
+  try:
+    return not params.get_bool("ForkCabinCamLocalOnly")
+  except Exception:
+    return False
+
+
+def _onroad(params) -> bool:
+  try:
+    return params.get_bool("IsOnroad")
+  except Exception:
+    return False
+
+
+def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
+  """(start, end exclusive) for a single 'bytes=' range, None for no/unsupported header. Raises ValueError if unsatisfiable."""
+  if not header:
+    return None
+  m = re.fullmatch(r"\s*bytes=(\d*)-(\d*)\s*", header)
+  if not m or (not m.group(1) and not m.group(2)):
+    return None
+  a, b = m.groups()
+  if a == "":
+    n = int(b)
+    if n == 0:
+      raise ValueError("empty suffix range")
+    return max(0, size - n), size
+  start = int(a)
+  end = min(size, int(b) + 1) if b else size
+  if start >= size or end <= start:
+    raise ValueError("range not satisfiable")
+  return start, end
+
+
+class FootageApp:
+  def __init__(self, log_root: str, params=None):
+    self.params = params if params is not None else Params()
+    self.library = Library(log_root)
+    self.guard = auth.LoginGuard()
+    self._video_cache = media.LRU(3)
+    self._video_locks: dict[tuple, threading.Lock] = {}
+    self._locks_lock = threading.Lock()
+    self._pin_cache: tuple[float, str | None] = (-1e9, None)
+
+  def pin(self) -> str | None:
+    now = time.monotonic()
+    if now - self._pin_cache[0] > 3:
+      self._pin_cache = (now, auth.read_pin(self.params))
+    return self._pin_cache[1]
+
+  def cameras_for(self, seg: Segment) -> list[str]:
+    cams = seg.cameras()
+    if not _cabin_allowed(self.params):
+      cams = [c for c in cams if c != "cabin"]
+    return cams
+
+  def segment_json(self, s: Segment) -> dict:
+    cams = self.cameras_for(s)
+    out = {"n": s.num, "name": s.name, "start": s.start_time, "duration": round(s.duration, 2), "size": s.size,
+           "cams": cams, "sizes": {c: s.files.get(media.CAMERA_FILES[c], 0) for c in cams},
+           "bookmarked": s.bookmarked, "kept": s.kept, "recording": s.locked,
+           "thumb": any(fn.startswith("qlog") for fn in s.files)}
+    if "preview" in cams:
+      try:
+        out["pd"] = round(media.ts_timing(os.path.join(s.path, "qcamera.ts"))[0], 3)
+      except Exception:
+        out["pd"] = 60.0
+    return out
+
+  def drive_json(self, d: Drive, with_segments: bool = False) -> dict:
+    thumb_seg = d.segments[min(1, len(d.segments) - 1)]
+    out = {
+      "route": d.route, "start": d.start_time, "end": d.end_time, "duration": round(d.duration, 1), "size": d.size,
+      "minutes": len(d.segments), "first": d.segments[0].num, "last": d.segments[-1].num,
+      "bookmarks": sum(s.bookmarked for s in d.segments), "kept": sum(s.kept for s in d.segments),
+      "kept_size": sum(s.size for s in d.segments if s.kept), "recording": any(s.locked for s in d.segments),
+      "thumb": thumb_seg.name, "cams": sorted({c for s in d.segments for c in self.cameras_for(s)}),
+    }
+    if with_segments:
+      out["segments"] = [self.segment_json(s) for s in d.segments]
+    return out
+
+  def overview(self) -> dict:
+    drives = self.library.drives()
+    disk = self.library.disk()
+    footage = sum(d.size for d in drives)
+    kept_size = sum(s.size for d in drives for s in d.segments if s.kept)
+    cleaner_at = max(CLEANER_MIN_BYTES, disk["total"] * CLEANER_MIN_PERCENT // 100)
+    return {
+      "drives": [self.drive_json(d) for d in drives],
+      "disk": {**disk, "footage": footage, "kept": kept_size, "cleaner_at": cleaner_at},
+      "cabin_allowed": _cabin_allowed(self.params), "onroad": _onroad(self.params),
+    }
+
+  def segments_in(self, d: Drive, a: int, b: int) -> list[Segment]:
+    return [s for s in d.segments if a <= s.num <= b]
+
+  def video(self, route: str, a: int, b: int, cam: str):
+    key = (route, a, b, cam)
+    with self._locks_lock:
+      lock = self._video_locks.setdefault(key, threading.Lock())
+    with lock:
+      def make():
+        d = self.library.drive(route)
+        if d is None:
+          raise FileNotFoundError("drive not found")
+        segs = [s for s in self.segments_in(d, a, b) if cam in self.cameras_for(s)]
+        if not segs:
+          raise FileNotFoundError(f"no {cam} video in this stretch")
+        if len(segs) > MAX_JOIN_MINUTES:
+          raise ValueError(f"pick at most {MAX_JOIN_MINUTES} minutes at a time")
+        sig = tuple((s.name, s.files.get(media.CAMERA_FILES[cam], 0)) for s in segs)
+        return sig, media.build_video([s.path for s in segs], cam, segs[0].start_time)
+      sig, vf = self._video_cache.get(key, make)
+      # rebuild if the files changed (deleted minutes, a minute still being written)
+      d = self.library.drive(route)
+      now_sig = tuple((s.name, s.files.get(media.CAMERA_FILES[cam], 0)) for s in self.segments_in(d, a, b)
+                      if cam in self.cameras_for(s)) if d else ()
+      if now_sig != sig:
+        with self._video_cache.lock:
+          self._video_cache.data.pop(key, None)
+        _, vf = self._video_cache.get(key, make)
+      return vf
+
+
+def make_handler(app: FootageApp):
+  class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "CamryFootage/1"
+    sys_version = ""
+
+    def log_message(self, format, *args):  # noqa: A002
+      pass
+
+    # ---- plumbing ----
+    def _send(self, status: int, body: bytes = b"", ctype: str = "application/json", headers: dict | None = None):
+      self.send_response(status)
+      self.send_header("Content-Type", ctype)
+      self.send_header("Content-Length", str(len(body)))
+      self._common_headers()
+      for k, v in (headers or {}).items():
+        self.send_header(k, v)
+      self.end_headers()
+      if self.command != "HEAD":
+        self.wfile.write(body)
+
+    def _common_headers(self):
+      self.send_header("X-Content-Type-Options", "nosniff")
+      self.send_header("X-Frame-Options", "DENY")
+      self.send_header("Referrer-Policy", "no-referrer")
+      self.send_header("Cache-Control", "no-store")
+
+    def _json(self, obj, status: int = 200, headers: dict | None = None):
+      self._send(status, json.dumps(obj).encode(), "application/json", headers)
+
+    def _error(self, status: int, message: str):
+      self._json({"error": message}, status)
+
+    def _token(self, query: dict) -> str | None:
+      if "k" in query:
+        return query["k"][0]
+      cookie = SimpleCookie(self.headers.get("Cookie", ""))
+      return cookie[auth.COOKIE].value if auth.COOKIE in cookie else None
+
+    def _authed(self, query: dict) -> bool:
+      return auth.token_ok(self._token(query), app.pin())
+
+    def _read_body(self) -> bytes:
+      """Always read the request body first, so an early answer doesn't leave it in the connection."""
+      n = int(self.headers.get("Content-Length") or 0)
+      if n > 4096:
+        self.close_connection = True
+        raise ValueError("request too large")
+      return self.rfile.read(n) if n > 0 else b""
+
+    def _read_json(self) -> dict:
+      data = json.loads(self._body or b"{}")
+      if not isinstance(data, dict):
+        raise ValueError("bad request")
+      return data
+
+    def _gate(self) -> bool:
+      if not net.client_allowed(self.client_address[0]):
+        self._error(HTTPStatus.FORBIDDEN, "only devices on the local network can open this page")
+        return False
+      if not net.host_allowed(self.headers.get("Host")):
+        self._error(HTTPStatus.MISDIRECTED_REQUEST, "open the page by the comma's address")
+        return False
+      return True
+
+    def _post_allowed(self) -> bool:
+      if self.headers.get("X-Footage") != "1":
+        self._error(HTTPStatus.FORBIDDEN, "missing request header")
+        return False
+      origin = self.headers.get("Origin")
+      if origin and urlparse(origin).netloc != self.headers.get("Host"):
+        self._error(HTTPStatus.FORBIDDEN, "cross-site request refused")
+        return False
+      return True
+
+    def _send_stream(self, size: int, chunks, ctype: str, extra: dict, rng: tuple[int, int] | None):
+      start, end = rng if rng else (0, size)
+      self.send_response(HTTPStatus.PARTIAL_CONTENT if rng else HTTPStatus.OK)
+      self.send_header("Content-Type", ctype)
+      self.send_header("Accept-Ranges", "bytes")
+      self.send_header("Content-Length", str(end - start))
+      if rng:
+        self.send_header("Content-Range", f"bytes {start}-{end - 1}/{size}")
+      self._common_headers()
+      for k, v in extra.items():
+        self.send_header(k, v)
+      self.end_headers()
+      if self.command == "HEAD":
+        return
+      sent = 0
+      for piece in chunks(start, end):
+        self.wfile.write(piece)
+        sent += len(piece)
+        if sent > (64 << 20) and _onroad(app.params):
+          self.close_connection = True  # car started: stop sending
+          return
+
+    # ---- routes ----
+    def do_HEAD(self):
+      self.do_GET()
+
+    def do_GET(self):
+      try:
+        self._get()
+      except (BrokenPipeError, ConnectionResetError):
+        self.close_connection = True
+      except FileNotFoundError as e:
+        self._safe_error(HTTPStatus.NOT_FOUND, str(e) or "not found")
+      except ValueError as e:
+        self._safe_error(HTTPStatus.BAD_REQUEST, str(e))
+      except Exception as e:
+        self._safe_error(HTTPStatus.INTERNAL_SERVER_ERROR, f"something went wrong: {type(e).__name__}")
+
+    def do_POST(self):
+      try:
+        self._body = self._read_body()
+        self._post()
+      except (BrokenPipeError, ConnectionResetError):
+        self.close_connection = True
+      except (ValueError, json.JSONDecodeError) as e:
+        self._safe_error(HTTPStatus.BAD_REQUEST, str(e))
+      except Exception as e:
+        self._safe_error(HTTPStatus.INTERNAL_SERVER_ERROR, f"something went wrong: {type(e).__name__}")
+
+    def _safe_error(self, status, message):
+      try:
+        self._error(status, message)
+      except OSError:
+        self.close_connection = True
+
+    def _get(self):
+      if not self._gate():
+        return
+      url = urlparse(self.path)
+      path, query = url.path, parse_qs(url.query)
+
+      if path in ("/", "/index.html"):
+        self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8", {"Content-Security-Policy": CSP})
+        return
+      if path == "/api/session":
+        ok = self._authed(query)
+        self._json({"authed": ok, "token": self._token(query) if ok else None,
+                    "wait": round(app.guard.wait_seconds(self.client_address[0]))})
+        return
+
+      if not self._authed(query):
+        self._error(HTTPStatus.UNAUTHORIZED, "enter the PIN shown on the comma")
+        return
+
+      if path == "/api/drives":
+        self._json(app.overview())
+        return
+      m = re.fullmatch(r"/api/drives/([0-9A-Za-z_-]+)", path)
+      if m:
+        d = app.library.drive(m.group(1))
+        if d is None:
+          raise FileNotFoundError("drive not found")
+        self._json(app.drive_json(d, with_segments=True))
+        return
+
+      m = re.fullmatch(r"/thumb/([0-9A-Za-z_-]+)\.jpg", path)
+      if m:
+        seg_path = app.library.segment_path(m.group(1))
+        jpg = thumbs.segment_thumbnail(seg_path) if seg_path else None
+        if jpg is None:
+          raise FileNotFoundError("no picture")
+        self._send(200, jpg, "image/jpeg", {"Cache-Control": "private, max-age=86400"})
+        return
+
+      m = re.fullmatch(r"/hls/([0-9A-Za-z_-]+)\.m3u8", path)
+      if m:
+        d = app.library.drive(m.group(1))
+        if d is None:
+          raise FileNotFoundError("drive not found")
+        token = self._token(query)
+        entries = [(s.num, os.path.join(s.path, "qcamera.ts"), f"/ts/{s.name}.ts?k={token}")
+                   for s in d.segments if s.files.get("qcamera.ts", 0) > 0]
+        if not entries:
+          raise FileNotFoundError("no preview video")
+        playlist, _ = media.hls_playlist(entries)
+        self._send(200, playlist.encode(), "application/vnd.apple.mpegurl")
+        return
+
+      m = re.fullmatch(r"/ts/([0-9A-Za-z_-]+)\.ts", path)
+      if m:
+        seg_path = app.library.segment_path(m.group(1))
+        fn = os.path.join(seg_path, "qcamera.ts") if seg_path else None
+        if not fn or not os.path.isfile(fn):
+          raise FileNotFoundError("no preview video")
+        size = os.path.getsize(fn)
+        try:
+          rng = parse_range(self.headers.get("Range"), size)
+        except ValueError:
+          self._send(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE, b"", "text/plain", {"Content-Range": f"bytes */{size}"})
+          return
+
+        def file_chunks(start, end, fn=fn):
+          with open(fn, "rb") as f:
+            f.seek(start)
+            left = end - start
+            while left > 0:
+              piece = f.read(min(left, 1 << 18))
+              if not piece:
+                break
+              left -= len(piece)
+              yield piece
+        self._send_stream(size, file_chunks, "video/mp2t", {}, rng)
+        return
+
+      m = re.fullmatch(r"/video/([0-9A-Za-z_-]+)/(\d+)-(\d+)/(road|wide|cabin|preview)\.mp4", path)
+      if m:
+        route, a, b, cam = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
+        if cam == "cabin" and not _cabin_allowed(app.params):
+          self._error(HTTPStatus.FORBIDDEN, "cabin video stays on the comma (Settings > camry fork)")
+          return
+        if b < a:
+          a, b = b, a
+        if _onroad(app.params):
+          self._error(HTTPStatus.CONFLICT, "the car is on; footage opens when it is off")
+          return
+        vf = app.video(route, a, b, cam)
+        try:
+          rng = parse_range(self.headers.get("Range"), vf.size)
+        except ValueError:
+          self._send(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE, b"", "text/plain", {"Content-Range": f"bytes */{vf.size}"})
+          return
+        extra = {}
+        if "dl" in query:
+          name = SAFE_NAME.sub("", query.get("name", [f"{route} {a}-{b} {cam}"])[0])[:80].strip() or "footage"
+          extra["Content-Disposition"] = f'attachment; filename="{name}.mp4"'
+        self._send_stream(vf.size, vf.iter_range, "video/mp4", extra, rng)
+        return
+
+      self._error(HTTPStatus.NOT_FOUND, "not found")
+
+    def _post(self):
+      if not self._gate() or not self._post_allowed():
+        return
+      path = urlparse(self.path).path
+      ip = self.client_address[0]
+
+      if path == "/api/login":
+        wait = app.guard.wait_seconds(ip)
+        if wait > 0:
+          self._json({"ok": False, "wait": round(wait)}, HTTPStatus.TOO_MANY_REQUESTS)
+          return
+        pin = str(self._read_json().get("pin", "")).strip()
+        current = app.pin()
+        ok = current is not None and hmac.compare_digest(pin.encode(), current.encode())
+        app.guard.record(ip, ok)
+        if not ok:
+          self._json({"ok": False, "wait": round(app.guard.wait_seconds(ip))}, HTTPStatus.UNAUTHORIZED)
+          return
+        token = auth.token_for(current)
+        cookie = f"{auth.COOKIE}={token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict"
+        self._json({"ok": True, "token": token}, headers={"Set-Cookie": cookie})
+        return
+      if path == "/api/logout":
+        self._json({"ok": True}, headers={"Set-Cookie": f"{auth.COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"})
+        return
+
+      if not self._authed({}):
+        self._error(HTTPStatus.UNAUTHORIZED, "enter the PIN shown on the comma")
+        return
+      if _onroad(app.params):
+        self._error(HTTPStatus.CONFLICT, "the car is on; changes wait until it is off")
+        return
+
+      body = self._read_json()
+      route = str(body.get("route", ""))
+      d = app.library.drive(route)
+      if d is None:
+        self._error(HTTPStatus.NOT_FOUND, "drive not found")
+        return
+      a = int(body.get("from", d.segments[0].num))
+      b = int(body.get("to", d.segments[-1].num))
+      if b < a:
+        a, b = b, a
+      segs = app.segments_in(d, a, b)
+
+      if path == "/api/keep":
+        want = bool(body.get("keep", True))
+        changed = 0
+        for s in segs:
+          if s.kept != want:
+            keep.set_kept(s.path, want)
+            changed += 1
+        keep.forget_cache()
+        app.library.invalidate()
+        self._json({"ok": True, "changed": changed})
+        return
+      if path == "/api/delete":
+        removed, skipped = app.library.delete_segments(segs)
+        self._json({"ok": True, "removed": removed, "skipped": skipped})
+        return
+      self._error(HTTPStatus.NOT_FOUND, "not found")
+
+  return Handler
+
+
+class FootageServer(ThreadingHTTPServer):
+  daemon_threads = True
+  allow_reuse_address = True
+  request_queue_size = 16
+
+  def handle_error(self, request, client_address):
+    import sys
+    if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, TimeoutError)):
+      return  # the browser went away (common when a video player seeks)
+    super().handle_error(request, client_address)
+
+
+def serve(log_root: str | None = None, host: str = "0.0.0.0", port: int = net.PORT, params=None) -> FootageServer:
+  if log_root is None:
+    from openpilot.common.hardware.hw import Paths
+    log_root = Paths.log_root()
+  app = FootageApp(log_root, params)
+  auth.ensure_pin(app.params)
+  return FootageServer((host, port), make_handler(app))
+
+
+def main():
+  try:
+    os.nice(10)  # never compete with anything else on the comma
+  except OSError:
+    pass
+  server = serve()
+  try:
+    server.serve_forever(poll_interval=1.0)
+  except KeyboardInterrupt:
+    pass
+  finally:
+    server.server_close()
+
+
+if __name__ == "__main__":
+  main()

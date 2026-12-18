@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Camry footage">
+<title>Camry footage</title>
+<style>
+  :root {
+    --bg: #0e0f11; --panel: #17191c; --panel2: #1f2226; --line: #2b2f34; --text: #f2f3f5; --muted: #9aa1aa;
+    --accent: #4f9dff; --keep: #3ccf7a; --star: #ffcc4d; --danger: #ff5c5c; --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  button, select, input { font: inherit; color: inherit; }
+  button { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.keep { border-color: var(--keep); color: var(--keep); }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  button.link { background: none; border: none; color: var(--accent); padding: 6px 4px; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 14px 14px 120px; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  header h1 { font-size: 22px; margin: 0; flex: 1; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .hidden { display: none !important; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+  /* login */
+  #login { min-height: 80vh; display: flex; align-items: center; justify-content: center; }
+  #login .card { width: 100%; max-width: 380px; text-align: center; }
+  #pin { width: 100%; text-align: center; letter-spacing: 10px; font-size: 30px; padding: 12px; margin: 16px 0 12px;
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; }
+  #loginMsg { min-height: 22px; color: var(--danger); font-size: 14px; }
+  /* storage */
+  .bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: var(--panel2); margin: 10px 0 8px; }
+  .bar span { display: block; height: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  .chips { display: flex; gap: 8px; margin: 16px 0 4px; overflow-x: auto; }
+  .chip { border-radius: 20px; padding: 6px 14px; white-space: nowrap; }
+  .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  /* drive list */
+  h2.day { font-size: 15px; color: var(--muted); font-weight: 600; margin: 22px 2px 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .drive { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; cursor: pointer; }
+  .thumb { position: relative; aspect-ratio: 16 / 10; background: linear-gradient(135deg, #1d2430, #121418); overflow: hidden; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .dur { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.7); border-radius: 6px; padding: 1px 7px; font-size: 13px; }
+  .drive .info { padding: 10px 12px 12px; }
+  .drive .when { font-weight: 600; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .badge { font-size: 12px; border-radius: 6px; padding: 1px 7px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.star { color: var(--star); border-color: rgba(255,204,77,.4); }
+  .badge.kept { color: var(--keep); border-color: rgba(60,207,122,.4); }
+  .badge.rec { color: var(--danger); border-color: rgba(255,92,92,.4); }
+  .empty { text-align: center; padding: 50px 10px; color: var(--muted); }
+  /* drive view */
+  .player { background: #000; border-radius: var(--radius); overflow: hidden; position: relative; }
+  video { width: 100%; max-height: 62vh; display: block; background: #000; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .between { justify-content: space-between; }
+  .controls { margin: 12px 0; }
+  .seg-toggle { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg-toggle button { border: none; border-radius: 0; background: none; padding: 8px 12px; }
+  .seg-toggle button.on { background: var(--accent); color: #fff; }
+  .now { font-size: 14px; color: var(--muted); }
+  .timeline { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin-top: 12px; }
+  .tile { position: relative; border-radius: 9px; overflow: hidden; border: 2px solid transparent; background: var(--panel2); cursor: pointer; }
+  .tile .pic { aspect-ratio: 16 / 10; background: linear-gradient(135deg, #1d2430, #121418); }
+  .tile .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .lbl { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 6px; font-size: 12px;
+    background: linear-gradient(transparent, rgba(0,0,0,.85)); display: flex; justify-content: space-between; }
+  .tile .marks { position: absolute; top: 3px; right: 5px; font-size: 13px; text-shadow: 0 0 3px #000; }
+  .tile.playing { border-color: var(--accent); }
+  .tile.sel { border-color: var(--text); }
+  .tile.sel::after { content: ""; position: absolute; inset: 0; background: rgba(255,255,255,.12); }
+  .tile.nofile { opacity: .45; }
+  .star { color: var(--star); }
+  .keptc { color: var(--keep); }
+  .actionbar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(23,25,28,.97); border-top: 1px solid var(--line);
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .actionbar .inner { max-width: 1100px; margin: 0 auto; }
+  .actionbar .title { font-weight: 600; margin-bottom: 8px; }
+  .dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .dl button { text-align: left; }
+  .dl small { display: block; color: var(--muted); font-size: 12px; }
+  #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; background: var(--text); color: var(--bg);
+    padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 50; max-width: 90vw; }
+  .danger-zone { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .help { font-size: 13px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<section id="login" class="hidden">
+  <div class="card">
+    <h1 style="margin:0 0 6px;font-size:24px">Camry footage</h1>
+    <div class="muted">Enter the PIN shown on your comma under Settings &gt; camry fork.</div>
+    <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="••••••" aria-label="PIN">
+    <button id="loginBtn" class="primary" style="width:100%">Open footage</button>
+    <div id="loginMsg"></div>
+  </div>
+</section>
+
+<section id="list" class="wrap hidden">
+  <header>
+    <h1>Camry footage</h1>
+    <button class="link" id="refreshBtn">Refresh</button>
+    <button class="link" id="logoutBtn">Sign out</button>
+  </header>
+  <div class="card" id="storage"></div>
+  <div class="chips" id="filters">
+    <button class="chip on" data-f="all">All drives</button>
+    <button class="chip" data-f="star">Bookmarked</button>
+    <button class="chip" data-f="kept">Kept</button>
+  </div>
+  <div id="drives"></div>
+</section>
+
+<section id="drive" class="wrap hidden">
+  <header>
+    <button class="link" id="backBtn">&#8249; Drives</button>
+    <h1 id="driveTitle"></h1>
+  </header>
+  <div class="player"><video id="video" controls playsinline preload="metadata"></video></div>
+  <div class="row between controls">
+    <div class="seg-toggle" id="camToggle"></div>
+    <div class="now" id="nowLabel"></div>
+  </div>
+  <div class="row" id="driveFacts"></div>
+  <div class="help" id="modeHelp"></div>
+  <div class="row between" style="margin-top:18px">
+    <div class="muted small" id="selHint">Tap a minute to jump there. Long stretch? Tap Select, then the first and last minute.</div>
+    <button id="selectBtn">Select</button>
+  </div>
+  <div class="timeline" id="timeline"></div>
+  <div class="danger-zone">
+    <button class="danger" id="deleteDriveBtn">Delete this drive</button>
+    <div class="help">Removes the whole drive from the comma. Minutes still being recorded are skipped.</div>
+  </div>
+</section>
+
+<div class="actionbar hidden" id="actionbar">
+  <div class="inner">
+    <div class="row between">
+      <div class="title" id="selTitle"></div>
+      <button class="link" id="clearSelBtn">Clear</button>
+    </div>
+    <div class="dl" id="dlButtons"></div>
+    <div class="row">
+      <button class="keep" id="keepBtn">Keep</button>
+      <button id="unkeepBtn">Stop keeping</button>
+      <button class="danger" id="deleteSelBtn">Delete</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script>
+"use strict";
+const CAM_NAMES = { preview: "Preview", road: "Road", wide: "Wide", cabin: "Cabin" };
+const CAM_HELP = {
+  preview: "Small video of the road camera, plays the whole drive. Smallest download.",
+  road: "Full quality road camera, one minute after another.",
+  wide: "Full quality wide-angle camera, one minute after another.",
+  cabin: "Full quality cabin camera, one minute after another.",
+};
+const state = { token: null, overview: null, filter: "all", drive: null, cam: "preview", playing: -1,
+                selecting: false, selA: null, selB: null, hls: false };
+const $ = (id) => document.getElementById(id);
+const canHls = !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
+
+// ---------- helpers ----------
+function fmtBytes(n) {
+  if (n >= 1e9) return (n / 1e9).toFixed(n >= 1e10 ? 0 : 1) + " GB";
+  if (n >= 1e6) return Math.round(n / 1e6) + " MB";
+  return Math.max(1, Math.round(n / 1e3)) + " kB";
+}
+function fmtDur(s) {
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h) return `${h} h ${m} min`;
+  if (m) return `${m} min`;
+  return `${s} s`;
+}
+function timeKnown(t) { return t > 1577836800; }  // after 2020-01-01
+function fmtTime(t) {
+  return timeKnown(t) ? new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "time unknown";
+}
+function dayLabel(t) {
+  if (!timeKnown(t)) return "Date unknown";
+  const d = new Date(t * 1000), today = new Date();
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(today) - start(d)) / 86400000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long",
+                                    year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+function fileStamp(t) {
+  if (!timeKnown(t)) return "";
+  const d = new Date(t * 1000), p = (x) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`;
+}
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+}
+let toastTimer = null;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add("hidden"), 3500);
+}
+function q(path) { return `${path}${path.includes("?") ? "&" : "?"}k=${encodeURIComponent(state.token)}`; }
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Footage": "1" }, body: JSON.stringify(body) };
+  const r = await fetch(path, { credentials: "same-origin", ...opts });
+  let data = {};
+  try { data = await r.json(); } catch (e) { /* not json */ }
+  if (r.status === 401 && !path.startsWith("/api/login")) { showLogin(); throw new Error(data.error || "signed out"); }
+  if (!r.ok && !path.startsWith("/api/login")) throw new Error(data.error || `error ${r.status}`);
+  return { status: r.status, data };
+}
+function show(id) {
+  for (const s of ["login", "list", "drive"]) $(s).classList.toggle("hidden", s !== id);
+  if (id !== "drive") $("actionbar").classList.add("hidden");
+}
+
+// ---------- sign in ----------
+function showLogin(msg) {
+  show("login");
+  $("loginMsg").textContent = msg || "";
+  setTimeout(() => $("pin").focus(), 50);
+}
+async function login() {
+  if ($("loginBtn").disabled) return;
+  const pin = $("pin").value.trim();
+  if (!/^\d{6}$/.test(pin)) { $("loginMsg").textContent = "The PIN has 6 digits."; return; }
+  $("loginBtn").disabled = true;
+  try {
+    const { data } = await api("/api/login", { pin });
+    if (data.ok) { state.token = data.token; $("pin").value = ""; route(); return; }
+    $("loginMsg").textContent = data.wait > 0 ? `Too many tries. Try again in ${fmtDur(data.wait)}.` : "That PIN doesn't match the comma's screen.";
+  } catch (e) {
+    $("loginMsg").textContent = "Couldn't reach the comma.";
+  } finally {
+    $("loginBtn").disabled = false;
+  }
+}
+$("loginBtn").addEventListener("click", login);
+$("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+$("pin").addEventListener("input", (e) => { if (/^\d{6}$/.test(e.target.value)) login(); });
+$("logoutBtn").addEventListener("click", async () => { await api("/api/logout", {}); state.token = null; showLogin(); });
+
+// ---------- drive list ----------
+async function loadList() {
+  const { data } = await api("/api/drives");
+  state.overview = data;
+  renderList();
+}
+function renderStorage(disk) {
+  const total = disk.total || 1;
+  const other = Math.max(0, total - disk.free - disk.footage);
+  const pct = (x) => `${(100 * x / total).toFixed(2)}%`;
+  $("storage").replaceChildren(
+    el("div", { class: "row between" }, el("strong", {}, `${fmtBytes(disk.free)} free`),
+       el("span", { class: "muted small" }, `of ${fmtBytes(disk.total)}`)),
+    el("div", { class: "bar" },
+       el("span", { style: `width:${pct(disk.footage - disk.kept)};background:var(--accent)` }),
+       el("span", { style: `width:${pct(disk.kept)};background:var(--keep)` }),
+       el("span", { style: `width:${pct(other)};background:#555` })),
+    el("div", { class: "legend" },
+       el("span", {}, el("i", { class: "dot", style: "background:var(--accent)" }), `Drives ${fmtBytes(disk.footage - disk.kept)}`),
+       el("span", {}, el("i", { class: "dot", style: "background:var(--keep)" }), `Kept ${fmtBytes(disk.kept)}`),
+       el("span", {}, el("i", { class: "dot", style: "background:#555" }), `System ${fmtBytes(other)}`)),
+    el("div", { class: "help" }, `When free space drops under ${fmtBytes(disk.cleaner_at)}, the comma removes the oldest drives first. ` +
+       "Kept minutes go last, only if nothing else is left."));
+}
+function renderList() {
+  const o = state.overview;
+  renderStorage(o.disk);
+  let drives = o.drives;
+  if (state.filter === "star") drives = drives.filter((d) => d.bookmarks > 0);
+  if (state.filter === "kept") drives = drives.filter((d) => d.kept > 0);
+  const box = $("drives");
+  box.replaceChildren();
+  if (!drives.length) {
+    box.append(el("div", { class: "empty" }, o.drives.length ? "No drives match this filter." : "No drives on the comma yet."));
+    return;
+  }
+  let lastDay = null, grid = null;
+  for (const d of drives) {
+    const day = dayLabel(d.start);
+    if (day !== lastDay) {
+      box.append(el("h2", { class: "day" }, day));
+      grid = el("div", { class: "grid" });
+      box.append(grid);
+      lastDay = day;
+    }
+    const img = el("img", { loading: "lazy", alt: "", src: q(`/thumb/${d.thumb}.jpg`), onerror: (e) => e.target.remove() });
+    grid.append(el("div", { class: "drive", onclick: () => { location.hash = `#/drive/${d.route}`; } },
+      el("div", { class: "thumb" }, img, el("span", { class: "dur" }, fmtDur(d.duration))),
+      el("div", { class: "info" },
+        el("div", { class: "when" }, timeKnown(d.start) ? `${fmtTime(d.start)} – ${fmtTime(d.end)}` : "Time unknown"),
+        el("div", { class: "muted small" }, `${d.minutes} min recorded · ${fmtBytes(d.size)}`),
+        el("div", { class: "badges" },
+          d.bookmarks ? el("span", { class: "badge star" }, `★ ${d.bookmarks} bookmark${d.bookmarks > 1 ? "s" : ""}`) : null,
+          d.kept ? el("span", { class: "badge kept" }, `Kept ${d.kept} min`) : null,
+          d.recording ? el("span", { class: "badge rec" }, "Still saving") : null))));
+  }
+}
+for (const b of $("filters").querySelectorAll(".chip")) {
+  b.addEventListener("click", () => {
+    state.filter = b.dataset.f;
+    for (const x of $("filters").querySelectorAll(".chip")) x.classList.toggle("on", x === b);
+    renderList();
+  });
+}
+$("refreshBtn").addEventListener("click", () => loadList().catch((e) => toast(e.message)));
+
+// ---------- drive view ----------
+async function openDrive(routeName) {
+  const { data } = await api(`/api/drives/${encodeURIComponent(routeName)}`);
+  const sameDrive = state.drive && state.drive.route === data.route;
+  state.drive = data;
+  if (!sameDrive) {
+    state.selecting = false; state.selA = state.selB = null; state.playing = -1;
+    if (!data.cams.includes(state.cam)) state.cam = data.cams.includes("preview") ? "preview" : (data.cams[0] || "preview");
+  }
+  show("drive");
+  $("driveTitle").textContent = timeKnown(data.start) ? `${dayLabel(data.start)}, ${fmtTime(data.start)}` : `Drive ${data.route}`;
+  $("driveFacts").replaceChildren(
+    el("span", { class: "badge" }, fmtDur(data.duration)),
+    el("span", { class: "badge" }, fmtBytes(data.size)),
+    data.bookmarks ? el("span", { class: "badge star" }, `★ ${data.bookmarks}`) : null,
+    data.kept ? el("span", { class: "badge kept" }, `Kept ${data.kept} min`) : null,
+    ...data.segments.filter((s) => s.bookmarked).map((s) =>
+      el("button", { class: "link small", onclick: () => playMinute(data.segments.indexOf(s), 0) }, `★ ${fmtTime(s.start)}`)));
+  renderCamToggle();
+  renderTimeline();
+  renderSelection();
+  if (!sameDrive) loadPlayer(0, 0, false);
+}
+function renderCamToggle() {
+  const cams = ["preview", "road", "wide", "cabin"].filter((c) => state.drive.cams.includes(c));
+  $("camToggle").replaceChildren(...cams.map((c) => el("button", {
+    class: c === state.cam ? "on" : "", onclick: () => switchCam(c) }, CAM_NAMES[c])));
+  const extra = state.overview && !state.overview.cabin_allowed ? " Cabin video stays on the comma." : "";
+  $("modeHelp").textContent = CAM_HELP[state.cam] + extra;
+}
+function switchCam(c) {
+  const v = $("video");
+  const idx = Math.max(0, state.playing);
+  const offset = state.hls ? 0 : (v.currentTime || 0);
+  state.cam = c;
+  renderCamToggle();
+  loadPlayer(idx, offset, !v.paused);
+}
+function segsWith(cam) { return state.drive.segments.map((s, i) => [s, i]).filter(([s]) => s.cams.includes(cam)); }
+function hlsOffset(idx) {
+  let t = 0;
+  for (const [s, i] of segsWith("preview")) { if (i >= idx) break; t += s.pd || s.duration; }
+  return t;
+}
+function loadPlayer(idx, offset, autoplay) {
+  const v = $("video");
+  const d = state.drive;
+  state.hls = state.cam === "preview" && canHls;
+  if (state.hls) {
+    const src = q(`/hls/${d.route}.m3u8`);
+    const seekTo = hlsOffset(idx) + offset;
+    if (v.dataset.src !== src) {
+      v.dataset.src = src;
+      v.src = src;
+      v.addEventListener("loadedmetadata", () => { v.currentTime = seekTo; if (autoplay) v.play().catch(() => {}); }, { once: true });
+    } else {
+      v.currentTime = seekTo;
+      if (autoplay) v.play().catch(() => {});
+    }
+    setPlaying(idx);
+    return;
+  }
+  // one minute at a time; skip minutes that don't have this camera
+  let i = idx;
+  while (i < d.segments.length && !d.segments[i].cams.includes(state.cam)) i++;
+  if (i >= d.segments.length) { toast(`No ${CAM_NAMES[state.cam].toLowerCase()} video from here on.`); return; }
+  const s = d.segments[i];
+  const src = q(`/video/${d.route}/${s.n}-${s.n}/${state.cam}.mp4`);
+  if (v.dataset.src !== src) {
+    v.dataset.src = src;
+    v.src = src;
+    v.addEventListener("loadedmetadata", () => {
+      if (offset > 0 && offset < v.duration) v.currentTime = offset;
+      if (autoplay) v.play().catch(() => {});
+    }, { once: true });
+  } else {
+    v.currentTime = offset;
+    if (autoplay) v.play().catch(() => {});
+  }
+  setPlaying(i);
+}
+function playMinute(idx, offset) { loadPlayer(idx, offset || 0, true); window.scrollTo({ top: 0, behavior: "smooth" }); }
+function setPlaying(i) {
+  if (state.playing === i) return;
+  state.playing = i;
+  for (const t of $("timeline").children) t.classList.toggle("playing", Number(t.dataset.i) === i);
+  const s = state.drive.segments[i];
+  $("nowLabel").textContent = s ? `Minute ${i + 1} of ${state.drive.segments.length} · ${fmtTime(s.start)}` : "";
+}
+$("video").addEventListener("timeupdate", () => {
+  if (!state.hls || !state.drive) return;
+  const t = $("video").currentTime;
+  let acc = 0, cur = 0;
+  for (const [s, i] of segsWith("preview")) { cur = i; acc += s.pd || s.duration; if (t < acc) break; }
+  setPlaying(cur);
+});
+$("video").addEventListener("ended", () => {
+  if (state.hls || !state.drive) return;
+  const next = state.playing + 1;
+  if (next < state.drive.segments.length) loadPlayer(next, 0, true);
+});
+$("video").addEventListener("error", () => {
+  const v = $("video");
+  if (!v.getAttribute("src")) return;
+  const hint = state.cam === "preview" ? "" : " Full quality video needs a browser that plays HEVC (Safari, or Chrome on a Mac).";
+  toast("This video didn't play." + hint);
+});
+
+function renderTimeline() {
+  const d = state.drive;
+  const box = $("timeline");
+  box.replaceChildren(...d.segments.map((s, i) => {
+    const has = s.cams.includes(state.cam);
+    const pic = el("div", { class: "pic" });
+    if (s.thumb) pic.append(el("img", { loading: "lazy", alt: "", src: q(`/thumb/${s.name}.jpg`), onerror: (e) => e.target.remove() }));
+    return el("div", { class: `tile${has ? "" : " nofile"}${i === state.playing ? " playing" : ""}`, "data-i": i,
+                       onclick: () => tileTap(i) }, pic,
+      el("div", { class: "marks" }, s.bookmarked ? el("span", { class: "star" }, "★") : null, s.kept ? el("span", { class: "keptc" }, " ●") : null),
+      el("div", { class: "lbl" }, el("span", {}, timeKnown(s.start) ? fmtTime(s.start) : `#${s.n}`),
+         el("span", { class: "muted" }, s.recording ? "saving" : "")));
+  }));
+  paintSelection();
+}
+function tileTap(i) {
+  if (!state.selecting) { playMinute(i, 0); return; }
+  if (state.selA === null || state.selB !== null) { state.selA = i; state.selB = null; }
+  else { state.selB = i; }
+  renderSelection();
+}
+function selRange() {
+  if (state.selA === null) return null;
+  const b = state.selB === null ? state.selA : state.selB;
+  return [Math.min(state.selA, b), Math.max(state.selA, b)];
+}
+function paintSelection() {
+  const r = state.selecting ? selRange() : null;
+  for (const t of $("timeline").children) {
+    const i = Number(t.dataset.i);
+    t.classList.toggle("sel", !!r && i >= r[0] && i <= r[1]);
+  }
+}
+function renderSelection() {
+  $("selectBtn").textContent = state.selecting ? "Done" : "Select";
+  $("selHint").textContent = state.selecting
+    ? (state.selA === null ? "Tap the first minute." : state.selB === null ? "Now tap the last minute (or use just this one)." : "Selection ready.")
+    : "Tap a minute to jump there. To save or keep a stretch, tap Select, then the first and last minute.";
+  paintSelection();
+  const r = state.selecting ? selRange() : null;
+  const bar = $("actionbar");
+  if (!r) { bar.classList.add("hidden"); return; }
+  const segs = state.drive.segments.slice(r[0], r[1] + 1);
+  const mins = segs.length;
+  const dur = segs.reduce((a, s) => a + s.duration, 0);
+  $("selTitle").textContent = `${mins} minute${mins > 1 ? "s" : ""} selected · ${fmtTime(segs[0].start)} – ${fmtTime(segs[segs.length - 1].end || (segs[segs.length - 1].start + segs[segs.length - 1].duration))}`;
+  const cams = ["road", "wide", "preview", "cabin"].filter((c) => state.drive.cams.includes(c));
+  $("dlButtons").replaceChildren(...cams.map((c) => {
+    const size = segs.reduce((a, s) => a + ((s.sizes || {})[c] || 0), 0);
+    const avail = segs.some((s) => s.cams.includes(c));
+    return el("button", { disabled: !avail || mins > 90, onclick: () => download(c, segs) },
+      `Save ${CAM_NAMES[c].toLowerCase()} video`, el("small", {}, mins > 90 ? "90 minutes at most" : `${fmtBytes(size)} · ${fmtDur(dur)}`));
+  }));
+  const kept = segs.filter((s) => s.kept).length;
+  $("keepBtn").disabled = kept === mins;
+  $("unkeepBtn").disabled = kept === 0;
+  bar.classList.remove("hidden");
+}
+$("selectBtn").addEventListener("click", () => {
+  state.selecting = !state.selecting;
+  if (!state.selecting) { state.selA = state.selB = null; }
+  renderSelection();
+});
+$("clearSelBtn").addEventListener("click", () => { state.selA = state.selB = null; renderSelection(); });
+
+function download(cam, segs) {
+  const d = state.drive;
+  const a = segs[0].n, b = segs[segs.length - 1].n;
+  const stamp = fileStamp(segs[0].start);
+  const name = `Camry ${stamp || d.route} ${CAM_NAMES[cam].toLowerCase()}`.trim();
+  const url = q(`/video/${d.route}/${a}-${b}/${cam}.mp4?dl=1&name=${encodeURIComponent(name)}`);
+  const link = el("a", { href: url, download: `${name}.mp4` });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  toast("Download started. On iPhone, open it from the Downloads arrow, then Share > Save Video.");
+}
+async function changeKeep(keep) {
+  const r = selRange();
+  if (!r) return;
+  const segs = state.drive.segments.slice(r[0], r[1] + 1);
+  try {
+    await api("/api/keep", { route: state.drive.route, from: segs[0].n, to: segs[segs.length - 1].n, keep });
+    toast(keep ? `Keeping ${segs.length} minute${segs.length > 1 ? "s" : ""}.` : "These minutes are no longer kept.");
+    await openDrive(state.drive.route);
+  } catch (e) { toast(e.message); }
+}
+$("keepBtn").addEventListener("click", () => changeKeep(true));
+$("unkeepBtn").addEventListener("click", () => changeKeep(false));
+
+async function deleteMinutes(fromN, toN, what) {
+  try {
+    const { data } = await api("/api/delete", { route: state.drive.route, from: fromN, to: toN });
+    toast(data.skipped ? `Deleted ${data.removed} minutes. ${data.skipped} still saving, left in place.` : `Deleted ${what}.`);
+    state.selA = state.selB = null;
+    state.selecting = false;
+    if (data.removed === state.drive.segments.length) { location.hash = "#/"; return; }
+    state.drive = null;
+    $("video").removeAttribute("src");
+    $("video").dataset.src = "";
+    await openDrive(location.hash.split("/")[2]);
+  } catch (e) { toast(e.message); }
+}
+$("deleteSelBtn").addEventListener("click", () => {
+  const r = selRange();
+  if (!r) return;
+  const segs = state.drive.segments.slice(r[0], r[1] + 1);
+  const kept = segs.filter((s) => s.kept).length;
+  const msg = `Delete ${segs.length} minute${segs.length > 1 ? "s" : ""} from the comma?` +
+              (kept ? ` ${kept} kept minute${kept > 1 ? "s are" : " is"} included.` : "") + " This can't be undone.";
+  if (confirm(msg)) deleteMinutes(segs[0].n, segs[segs.length - 1].n, `${segs.length} minute${segs.length > 1 ? "s" : ""}`);
+});
+$("deleteDriveBtn").addEventListener("click", () => {
+  const d = state.drive;
+  const msg = `Delete this whole drive (${fmtDur(d.duration)}, ${fmtBytes(d.size)}) from the comma?` +
+              (d.kept ? ` ${d.kept} kept minute${d.kept > 1 ? "s" : ""} will be deleted too.` : "") + " This can't be undone.";
+  if (confirm(msg)) deleteMinutes(d.first, d.last, "the drive");
+});
+$("backBtn").addEventListener("click", () => { location.hash = "#/"; });
+
+// ---------- routing ----------
+async function route() {
+  try {
+    if (!state.token) {
+      const { data } = await api("/api/session");
+      if (!data.authed) { showLogin(data.wait > 0 ? `Too many tries. Try again in ${fmtDur(data.wait)}.` : ""); return; }
+      state.token = data.token;
+    }
+    const m = location.hash.match(/^#\/drive\/([0-9A-Za-z_-]+)$/);
+    if (m) {
+      if (!state.overview) loadList().catch(() => {});
+      await openDrive(m[1]);
+    } else {
+      const v = $("video");
+      v.pause();
+      v.removeAttribute("src");
+      v.dataset.src = "";
+      v.load();
+      state.drive = null;
+      show("list");
+      await loadList();
+    }
+  } catch (e) {
+    if (!$("login").classList.contains("hidden")) return;
+    toast(e.message === "Failed to fetch" ? "Couldn't reach the comma. Is the car off and on the same Wi-Fi?" : e.message);
+  }
+}
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

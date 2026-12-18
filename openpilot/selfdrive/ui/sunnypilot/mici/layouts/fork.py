@@ -4,11 +4,15 @@ Camry fork settings page for the comma four screen.
 Holds the device heat panel and the fork's own toggles. Every toggle here
 is a plain param; turning one off returns that part to stock sunnypilot.
 """
+import time
+
 import raylib_nb as rl
 
 from openpilot.common.params import Params
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigParamControl, BigMultiParamToggle
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.sunnypilot.fork.footage import auth as footage_auth
+from openpilot.sunnypilot.fork.footage.net import page_url
 from openpilot.sunnypilot.fork.longitudinal import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
 from openpilot.sunnypilot.fork.thermal import heat_summary
 from openpilot.system.ui.lib.application import FontWeight
@@ -37,6 +41,46 @@ class HeatInfo(Widget):
                               font_weight=FontWeight.SEMI_BOLD)
     self._detail = UnifiedLabel(lambda: _heat_lines()[1], 28, max_width=max_width, text_color=sub_color,
                                 font_weight=FontWeight.ROMAN)
+
+  def _render(self, _):
+    self._header.set_position(self._rect.x + 20, self._rect.y - 10)
+    self._header.render()
+    self._main.set_position(self._rect.x + 20, self._rect.y + 60)
+    self._main.render()
+    self._detail.set_position(self._rect.x + 20, self._rect.y + 120)
+    self._detail.render()
+
+
+class FootageInfo(Widget):
+  """Where to open the footage page ("ForkFootagePage") and its PIN ("ForkFootagePin")."""
+  def __init__(self):
+    super().__init__()
+    self.set_rect(rl.Rectangle(0, 0, 420, 180))
+    self._params = Params()
+    self._lines = ("", "")
+    self._read_at = -1e9
+    header_color = rl.Color(255, 255, 255, int(255 * 0.9))
+    sub_color = rl.Color(255, 255, 255, int(255 * 0.9 * 0.65))
+    max_width = int(self._rect.width - 20)
+    self._header = UnifiedLabel("footage page", 48, max_width=max_width, text_color=header_color, font_weight=FontWeight.DISPLAY)
+    self._main = UnifiedLabel(lambda: self._read()[0], 34, max_width=max_width, text_color=header_color, font_weight=FontWeight.SEMI_BOLD)
+    self._detail = UnifiedLabel(lambda: self._read()[1], 34, max_width=max_width, text_color=sub_color, font_weight=FontWeight.SEMI_BOLD)
+
+  def _read(self) -> tuple[str, str]:
+    now = time.monotonic()
+    if now - self._read_at > 2:
+      self._read_at = now
+      if not self._params.get_bool("ForkFootagePage"):
+        self._lines = ("turned off", "toggle is below")
+      else:
+        pin = footage_auth.ensure_pin(self._params)
+        url = page_url()
+        main = url.removeprefix("http://") if url else "join Wi-Fi or a hotspot"
+        self._lines = (main, f"PIN {pin}")
+    return self._lines
+
+  def refresh(self):
+    self._read_at = -1e9
 
   def _render(self, _):
     self._header.set_position(self._rect.x + 20, self._rect.y - 10)
@@ -121,9 +165,17 @@ class ForkLayoutMici(NavScroller):
              "Lets the opview app on a phone on the same Wi-Fi or hotspot show the road camera and driving overlay.\n" +
              "View only: no driver camera, no microphone, nothing can be sent to the car. Adds some heat while a phone watches.",
              offroad_only=True),
+      toggle("footage page", "ForkFootagePage",
+             "While the car is off, open the address shown above on a phone or computer on the same Wi-Fi or hotspot\n" +
+             "to watch drives, save clips as MP4, keep clips from being cleaned up, and delete drives. Asks for the PIN."),
       toggle("keep cabin video on device", "ForkCabinCamLocalOnly",
-             "Driver camera video is never uploaded or sent as a clip, even when recorded."),
+             "Driver camera video is never uploaded or sent as a clip, even when recorded.\n" +
+             "The footage page doesn't show it either while this is on."),
     ]
+    self._footage_info = FootageInfo()
+    self._new_pin = BigButton("new footage PIN", "", description="Makes a new PIN for the footage page.\n" +
+                              "Phones and computers that used the old PIN have to enter the new one.")
+    self._new_pin.set_click_callback(self._make_new_pin)
     self._accel_profile = BigMultiParamToggle("acceleration profile", "ForkAccelProfile", ["stock", "eco", "normal", "sport"],
                                               description="Caps how hard the car accelerates. Braking is not changed.")
     self._accel_profile.set_enabled(lambda: not ui_state.started)
@@ -138,7 +190,12 @@ class ForkLayoutMici(NavScroller):
     self._coast_lead_time.set_enabled(lambda: not ui_state.started)
 
     self._scroller.add_widgets([HeatInfo(), *self._toggles[:4], self._accel_profile, self._decel_profile, *self._toggles[4:7],
-                                self._coast_lead_time, *self._toggles[7:]])
+                                self._coast_lead_time, *self._toggles[7:13], self._footage_info, self._toggles[13], self._new_pin,
+                                *self._toggles[14:]])
+
+  def _make_new_pin(self):
+    footage_auth.reset_pin(Params())
+    self._footage_info.refresh()
 
   def show_event(self):
     super().show_event()
@@ -147,3 +204,4 @@ class ForkLayoutMici(NavScroller):
     self._accel_profile._load_value()
     self._decel_profile._load_value()
     self._coast_lead_time._load_value()
+    self._footage_info.refresh()
