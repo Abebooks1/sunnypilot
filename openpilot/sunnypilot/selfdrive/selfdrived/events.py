@@ -293,7 +293,7 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
   EventNameSP.forkNudgeDrifting: {
     ET.PERMANENT: Alert(
       "Drifting: Stay Alert",
-      "Lane keeping has steered you back 3 times in a minute",
+      "Steered you back 3 times in a minute",
       AlertStatus.userPrompt, AlertSize.mid,
       Priority.MID, VisualAlert.steerRequired, AudibleAlert.promptDistracted, 4.),
   },
