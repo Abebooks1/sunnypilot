@@ -1813,6 +1813,12 @@
               ]
             },
             {
+              "key": "ForkFootagePage",
+              "widget": "toggle",
+              "title": "Footage Page",
+              "description": "While the car is off, a page on the comma lets a phone or computer on the same Wi-Fi or hotspot watch drives, save clips as MP4, keep clips from being cleaned up, and delete drives. The address and PIN are on the comma under Settings, camry fork."
+            },
+            {
               "key": "ForkCabinCamLocalOnly",
               "widget": "toggle",
               "title": "Keep Cabin Video on Device",
