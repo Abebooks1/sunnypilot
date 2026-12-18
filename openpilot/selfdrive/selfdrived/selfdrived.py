@@ -34,6 +34,7 @@ from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import Butto
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, SWITCHED_CLASSIC, SWITCHED_SMART, CLASSIC_UNAVAILABLE
 from openpilot.sunnypilot.fork.params import ForkParams
+from openpilot.sunnypilot.fork.nudge_alerts import NudgeAlerts, CHIME, DRIFTING
 
 REPLAY = "REPLAY" in os.environ
 SIMULATION = "SIMULATION" in os.environ
@@ -187,8 +188,9 @@ class SelfdriveD:
     self.button_state_tracker = ButtonStateTracker()
 
     # Camry fork: smart / classic cruise on the distance button (resets to smart at every start)
-    self.fork_params = ForkParams(bool_keys=("ForkCruiseModes",))
+    self.fork_params = ForkParams(bool_keys=("ForkCruiseModes", "ForkNudgeLaneKeep"))
     self.fork_cruise_modes = CruiseModes()
+    self.fork_nudge_alerts = NudgeAlerts()
 
   def update_events(self, CS):
     """Compute onroadEvents from carState"""
@@ -542,6 +544,14 @@ class SelfdriveD:
         self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseSmart)
       elif change == CLASSIC_UNAVAILABLE:
         self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassicUnavailable)
+
+    # Camry fork: nudge-only lane keeping chimes on each nudge and warns when nudges come often
+    nudge_mode = self.fork_params["ForkNudgeLaneKeep"] and self.mads.active and not self.enabled
+    nudge = self.fork_nudge_alerts.update(nudge_mode, self.sm['carControl'].latActive, self.sm.frame * DT_CTRL)
+    if nudge == CHIME:
+      self.events_sp.add(custom.OnroadEventSP.EventName.forkNudgeStart)
+    elif nudge == DRIFTING:
+      self.events_sp.add(custom.OnroadEventSP.EventName.forkNudgeDrifting)
 
     # Decrement personality on distance button press
     if self.CP.openpilotLongitudinalControl and not fork_release_used:

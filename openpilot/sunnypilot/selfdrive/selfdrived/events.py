@@ -281,6 +281,23 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
   },
 
+  # Camry fork: nudge-only lane keeping, in place of driver monitoring while cruise is off
+  EventNameSP.forkNudgeStart: {
+    ET.PERMANENT: Alert(
+      "Lane Keep",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 1.5),
+  },
+
+  EventNameSP.forkNudgeDrifting: {
+    ET.PERMANENT: Alert(
+      "Drifting: Stay Alert",
+      "Lane keeping has steered you back 3 times in a minute",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.MID, VisualAlert.steerRequired, AudibleAlert.promptDistracted, 4.),
+  },
+
   EventNameSP.forkCruiseClassicUnavailable: {
     ET.WARNING: Alert(
       "Classic Cruise Works Above 30 km/h",
