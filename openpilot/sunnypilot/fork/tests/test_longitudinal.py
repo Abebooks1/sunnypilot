@@ -243,3 +243,110 @@ class TestAdaptiveFollowing:
     fl = ForkLongitudinal({"ForkAdaptiveFollowing": True})
     assert fl.personality(1, 10., False) == 1
     assert fl.personality(1, 10., True) == PERSONALITY_AGGRESSIVE
+
+
+from openpilot.sunnypilot.fork.longitudinal import NoLeadCoast, NO_LEAD_COAST_OVERSPEED
+
+NO_LEAD_ONE = _lead(0., 0., status=False)
+DOWNHILL = -0.06  # rad, about 6 % down: rolling alone speeds the car up a little
+
+
+def _coast_sm(lead_one=NO_LEAD_ONE, pitch=0., force_decel=False, classic=False):
+  return {'modelV2': _model(25., False), 'radarState': NS(leadOne=lead_one, leadTwo=NO_LEAD_ONE),
+          'carState': NS(standstill=False), 'controlsState': NS(forceDecel=force_decel),
+          'selfdriveStateSP': NS(forkClassicCruise=classic), 'carControl': NS(orientationNED=[0., pitch, 0.])}
+
+
+def _coast_fl(on=True):
+  return ForkLongitudinal({"ForkCruiseModes": True, "ForkRedLightStops": True, "ForkTrafficCoast": True, "ForkCoastLeadTime": 6,
+                           "ForkNoLeadCoast": on})
+
+
+def _cruise_accel(fl, sm, v_ego, v_cruise, a_cruise=-0.3, frames=60, crash_cnt=0., long_active=True):
+  out = None
+  for _ in range(frames):
+    cands = fl.plan_candidates(sm, v_ego, (1.0, "lead0", False), (a_cruise, "cruise", False), (0.5, "e2e", False),
+                               t_follow=1.45, v_cruise=v_cruise, crash_cnt=crash_cnt, long_active=long_active)
+    out = [c for c in cands if c[1] == "cruise"][0][0]
+  return out
+
+
+class TestNoLeadCoast:
+  def test_downhill_rolls_instead_of_braking(self):
+    out = _cruise_accel(_coast_fl(), _coast_sm(pitch=DOWNHILL), 25., 24.9)
+    assert out > 0.   # no braking: it rolls on
+
+  def test_flat_road_rolls_at_drag(self):
+    out = _cruise_accel(_coast_fl(), _coast_sm(), 25., 24.8, a_cruise=-0.5)
+    assert -0.35 < out < -0.25   # drag only, no braking beyond it
+
+  def test_off_is_stock(self):
+    assert _cruise_accel(_coast_fl(on=False), _coast_sm(pitch=DOWNHILL), 25., 24.9) == -0.3
+
+  def test_not_engaged_is_stock(self):
+    assert _cruise_accel(_coast_fl(), _coast_sm(pitch=DOWNHILL), 25., 24.9, long_active=False) == -0.3
+
+  def test_eases_off_braking_gradually(self):
+    fl = _coast_fl()
+    first = _cruise_accel(fl, _coast_sm(pitch=DOWNHILL), 25., 24.8, frames=1)
+    assert first <= -0.3 + 0.5 * 0.05 + 1e-6
+
+  def test_well_over_set_speed_does_not_start(self):
+    assert _cruise_accel(_coast_fl(), _coast_sm(pitch=DOWNHILL), 25., 24.5) == -0.3
+
+  def test_close_car_keeps_braking(self):
+    for lead in (_lead(40., 25.), _lead(20., 30.), _lead(150., 0.), _lead(100., 10.)):
+      # 1.6 s gap, under 25 m, stopped car far ahead, closing within 8 s
+      assert _cruise_accel(_coast_fl(), _coast_sm(lead_one=lead, pitch=DOWNHILL), 25., 24.9) == -0.3
+
+  def test_far_car_allows_coasting(self):
+    assert _cruise_accel(_coast_fl(), _coast_sm(lead_one=_lead(120., 27.), pitch=DOWNHILL), 25., 24.9) > 0.
+
+  def test_hazards_keep_braking(self):
+    assert _cruise_accel(_coast_fl(), _coast_sm(pitch=DOWNHILL, force_decel=True), 25., 24.9) == -0.3
+    assert _cruise_accel(_coast_fl(), _coast_sm(pitch=DOWNHILL), 25., 24.9, crash_cnt=1.) == -0.3
+    fl = _coast_fl()
+    sm = _coast_sm(pitch=DOWNHILL)
+    sm['modelV2'] = _model(25., True)   # red light ahead
+    assert _cruise_accel(fl, sm, 25., 24.9) == -0.3
+
+  def test_overspeed_limit_and_lowered_set_speed(self):
+    fl = _coast_fl()
+    assert _cruise_accel(fl, _coast_sm(pitch=DOWNHILL), 25., 24.9) > 0.
+    assert _cruise_accel(fl, _coast_sm(pitch=DOWNHILL), 24.9 + NO_LEAD_COAST_OVERSPEED + 0.1, 24.9) == -0.3
+    # back under the limit but still well over the set speed: stays off until near the set speed again
+    assert _cruise_accel(fl, _coast_sm(pitch=DOWNHILL), 24.9 + 0.9, 24.9) == -0.3
+    assert _cruise_accel(fl, _coast_sm(pitch=DOWNHILL), 25., 24.9) > 0.
+    fl = _coast_fl()
+    _cruise_accel(fl, _coast_sm(pitch=DOWNHILL), 25., 24.9)
+    assert _cruise_accel(fl, _coast_sm(pitch=DOWNHILL), 25., 23.9, frames=1) == -0.3   # set speed lowered
+
+  def test_never_touches_lead_or_red_light_candidates(self):
+    fl = _coast_fl()
+    sm = _coast_sm(pitch=DOWNHILL)
+    for _ in range(40):
+      cands = fl.plan_candidates(sm, 25., (-0.8, "lead0", False), (-0.3, "cruise", False), (-2.0, "e2e", True),
+                                 t_follow=1.45, v_cruise=24.9, long_active=True)
+    assert cands[0] == (-0.8, "lead0", False)
+
+  def test_classic_cruise_rolls_too(self):
+    out = _cruise_accel(_coast_fl(), _coast_sm(pitch=DOWNHILL, classic=True), 25., 24.9)
+    assert out > 0.
+
+  def test_hazard_static(self):
+    assert NoLeadCoast.hazard(_lead(30., 0.5), 25.)
+    assert not NoLeadCoast.hazard(_lead(0., 0., status=False), 25.)
+
+  def test_long_downhill_stays_within_limit(self):
+    fl = _coast_fl()
+    sm = _coast_sm(pitch=-0.1)   # steep: rolling alone gains about 0.26 m/s^2
+    v_cruise, v, a_cruise = 25., 25., 0.
+    top = v
+    for _ in range(20 * 120):
+      a_cruise = float(np.clip(v_cruise - v, -0.3, 0.5))
+      cands = fl.plan_candidates(sm, v, (2.0, "lead0", False), (a_cruise, "cruise", False), (0.5, "e2e", False),
+                                 t_follow=1.45, v_cruise=v_cruise, long_active=True)
+      v += min(c[0] for c in cands) * 0.05
+      top = max(top, v)
+    assert top < v_cruise + NO_LEAD_COAST_OVERSPEED + 0.3
+    assert top > v_cruise + 0.5   # it did let the car roll faster

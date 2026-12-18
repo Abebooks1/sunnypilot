@@ -1762,6 +1762,17 @@
               ]
             },
             {
+              "key": "ForkNoLeadCoast",
+              "widget": "toggle",
+              "title": "Coast When the Road Is Clear",
+              "description": "With no car close ahead, the car rolls instead of braking gently near the set speed, and may run up to 5 km/h over it on a downhill before normal braking brings it back. Off whenever a car is within 3 seconds or 25 m, a car ahead is stopped or being closed on within 8 seconds, a red light or stop sign is coming, or a collision warning is building.",
+              "enablement": [
+                {
+                  "type": "offroad_only"
+                }
+              ]
+            },
+            {
               "key": "ForkNudgeLaneKeep",
               "widget": "toggle",
               "title": "Nudge-only Lane Keeping",

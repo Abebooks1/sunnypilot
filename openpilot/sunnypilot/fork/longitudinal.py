@@ -260,8 +260,82 @@ class AdaptiveFollowing:
     return PERSONALITY_AGGRESSIVE if self.city else chosen
 
 
+# Coasting when the road is clear (param ForkNoLeadCoast). Idea from dragonpilot's adaptive coasting mode
+# (acm.py): with no car close ahead, mild braking near the set speed is dropped so the car rolls instead.
+# Written new, and narrower: only the set-speed law is changed. The lead follower, early coasting, red-light
+# stops and the collision warning keep their own braking, and the planner still takes the lowest request.
+# While active, the set-speed law asks for at least what the car does with no pedals (drag and the hill),
+# so the car rolls on, a little faster on a downhill, up to NO_LEAD_COAST_OVERSPEED over the set speed.
+# Over that, the normal braking profile brings it back.
+NO_LEAD_COAST_MIN_SPEED = 30 * 0.27778      # m/s, off below 30 km/h
+NO_LEAD_COAST_OVERSPEED = 5 * 0.27778       # m/s, most it may run over the set speed
+NO_LEAD_COAST_RAMP = 2 * 0.27778            # m/s, coasting fades out over the last 2 km/h of that
+NO_LEAD_COAST_ARM_OVER = 1 * 0.27778        # m/s, starts only when within 1 km/h over the set speed
+NO_LEAD_COAST_MAX_ACCEL = 0.3               # m/s^2, cap on the roll-on estimate for steep downhills
+NO_LEAD_COAST_RISE_JERK = 0.5               # m/s^3, how quickly the braking eases off (braking is never delayed)
+NO_LEAD_HEADWAY = 3.0                       # s, a car within this gap counts as close (dragonpilot uses 3 s)
+NO_LEAD_MIN_DIST = 25.                      # m, and always within this distance
+NO_LEAD_MAX_TTC = 8.0                       # s, a car we are closing on within this time counts as close
+NO_LEAD_STOPPED_SPEED = 1.0                 # m/s, any car ahead this slow or stopped turns it off
+NO_LEAD_COOLDOWN = 1.0                      # s, stays off this long after the last close car or hazard
+
+
+class NoLeadCoast:
+  def __init__(self, dt: float = DT_MDL):
+    self.dt = dt
+    self.reset()
+
+  def reset(self) -> None:
+    self.armed = False
+    self.active = False
+    self.cooldown = 0.
+    self.v_cruise_prev = None
+    self.prev_out = None
+
+  @staticmethod
+  def hazard(lead, v_ego: float) -> bool:
+    if not lead.status:
+      return False
+    if lead.vLead < NO_LEAD_STOPPED_SPEED:
+      return True
+    if lead.dRel < max(NO_LEAD_HEADWAY * v_ego, NO_LEAD_MIN_DIST):
+      return True
+    closing = v_ego - lead.vLead
+    return bool(closing > 0. and lead.dRel / closing < NO_LEAD_MAX_TTC)
+
+  def update(self, a_cruise: float, v_ego: float, v_cruise: float, pitch: float, blocked: bool) -> float:
+    """Returns the set-speed law's accel, raised to a coast when the road is clear."""
+    set_speed_lowered = self.v_cruise_prev is not None and v_cruise < self.v_cruise_prev - 0.01
+    self.v_cruise_prev = v_cruise
+    over = v_ego - v_cruise
+
+    if blocked:
+      self.cooldown = NO_LEAD_COOLDOWN
+    else:
+      self.cooldown = max(self.cooldown - self.dt, 0.)
+
+    if blocked or self.cooldown > 0. or set_speed_lowered or v_ego < NO_LEAD_COAST_MIN_SPEED or over > NO_LEAD_COAST_OVERSPEED:
+      self.armed = False
+    elif over <= NO_LEAD_COAST_ARM_OVER:
+      self.armed = True
+
+    out = a_cruise
+    if self.armed:
+      coast = min(get_coast_accel(pitch), NO_LEAD_COAST_MAX_ACCEL)
+      weight = float(np.interp(over, [NO_LEAD_COAST_OVERSPEED - NO_LEAD_COAST_RAMP, NO_LEAD_COAST_OVERSPEED], [1., 0.]))
+      out = a_cruise + weight * max(coast - a_cruise, 0.)
+      prev = a_cruise if self.prev_out is None else self.prev_out
+      if out > prev:
+        out = min(out, prev + NO_LEAD_COAST_RISE_JERK * self.dt)
+      out = max(out, a_cruise)
+    self.active = out > a_cruise
+    self.prev_out = out
+    return float(out)
+
+
 class ForkLongitudinal:
-  BOOL_KEYS = ("ForkCruiseModes", "ForkRedLightStops", "ForkHumanFollowing", "ForkTrafficCoast", "ForkAdaptiveFollowing")
+  BOOL_KEYS = ("ForkCruiseModes", "ForkRedLightStops", "ForkHumanFollowing", "ForkTrafficCoast", "ForkAdaptiveFollowing",
+               "ForkNoLeadCoast")
   INT_KEYS: tuple[str, ...] = ("ForkAccelProfile", "ForkDecelProfile", "ForkCoastLeadTime")
 
   def __init__(self, fork_params, dt: float = DT_MDL):
@@ -269,6 +343,13 @@ class ForkLongitudinal:
     self.stop_light = StopLightDetector(dt)
     self.traffic_coast = TrafficCoast(dt)
     self.adaptive = AdaptiveFollowing()
+    self.no_lead_coast = NoLeadCoast(dt)
+
+  def _flag(self, key: str) -> bool:
+    try:
+      return bool(self.fork_params[key])
+    except (KeyError, TypeError):
+      return False
 
   def cruise_min_accel(self, sm, stock_min: float) -> float:
     """Lowest accel the set-speed law may ask for (how hard it slows when the set speed drops)."""
@@ -304,6 +385,23 @@ class ForkLongitudinal:
     floor, cap = result
     a_mpc, source, should_stop = mpc
     return (max(a_mpc, floor), source, should_stop), [(cap, source, False)]
+
+  def apply_no_lead_coast(self, sm, v_ego: float, cruise, v_cruise: float | None, crash_cnt: float, long_active: bool):
+    """Lets the set-speed law roll instead of braking gently when no car is close. Returns the cruise candidate."""
+    if not self._flag("ForkNoLeadCoast") or not long_active or v_cruise is None:
+      self.no_lead_coast.reset()
+      return cruise
+    a_cruise, source, should_stop = cruise
+    try:
+      lead_one, lead_two = sm['radarState'].leadOne, sm['radarState'].leadTwo
+      force_decel = bool(sm['controlsState'].forceDecel)
+    except (KeyError, AttributeError):
+      self.no_lead_coast.reset()
+      return cruise
+    blocked = (force_decel or crash_cnt > 0 or should_stop or self.traffic_coast.active or
+               self.stop_light.signal or self.stop_light.detected or
+               NoLeadCoast.hazard(lead_one, v_ego) or NoLeadCoast.hazard(lead_two, v_ego))
+    return self.no_lead_coast.update(a_cruise, v_ego, v_cruise, get_pitch(sm), blocked), source, should_stop
 
   @property
   def cruise_modes(self) -> bool:
@@ -345,21 +443,23 @@ class ForkLongitudinal:
     return self.stop_light.update(sm['modelV2'], sm['radarState'], v_ego, sm['carState'].standstill)
 
   def plan_candidates(self, sm, v_ego: float, mpc, cruise, e2e, *, t_follow: float | None = None, crash_cnt: float = 0.,
-                      prev_a_target: float = 0.) -> list:
+                      prev_a_target: float = 0., v_cruise: float | None = None, long_active: bool = False) -> list:
     """The planner's (accel, source, should_stop) candidates for this frame.
 
     Classic cruise keeps only the set-speed law: the lead car no longer slows or stops the car.
     The MPC still runs every frame, so the forward collision warning keeps sounding.
-    Early coasting only touches the lead-following candidate; the set-speed law and red-light stops are left alone.
+    Early coasting only touches the lead-following candidate; red-light stops are left alone.
+    Coasting on a clear road only touches the set-speed law, and only while no car is close.
     """
     if self.classic_active(sm):
       self.stop_light.reset()
       self.traffic_coast.reset()
-      return [cruise]
+      return [self.apply_no_lead_coast(sm, v_ego, cruise, v_cruise, crash_cnt, long_active)]
     extra = []
     if t_follow is not None:
       mpc, extra = self.apply_traffic_coast(sm, v_ego, mpc, t_follow, crash_cnt, prev_a_target)
-    candidates = [mpc, cruise, *extra]
-    if self.use_model_accel(sm, v_ego):
+    use_model = self.use_model_accel(sm, v_ego)
+    candidates = [mpc, self.apply_no_lead_coast(sm, v_ego, cruise, v_cruise, crash_cnt, long_active), *extra]
+    if use_model:
       candidates.append(e2e)
     return candidates

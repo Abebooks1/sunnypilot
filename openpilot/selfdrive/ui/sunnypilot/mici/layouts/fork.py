@@ -106,6 +106,10 @@ class ForkLayoutMici(NavScroller):
              "Lets off the gas early when traffic ahead is slower, then brakes gently and evenly.\n" +
              "After a cut-in it rolls with no gas until the gap is back. Stock braking takes over when it gets tight.",
              offroad_only=True),
+      toggle("coast when the road is clear", "ForkNoLeadCoast",
+             "With no car close ahead, rolls instead of braking gently near the set speed.\n" +
+             "May run up to 5 km/h over the set speed downhill, then brakes as normal. Cars ahead keep normal braking.",
+             offroad_only=True),
       toggle("nudge-only lane keeping", "ForkNudgeLaneKeep",
              "With cruise off and MADS on, steer only when drifting close to a lane line, above 30 km/h.", offroad_only=True),
       toggle("speed limit chime", "ForkSpeedLimitChime", "Chime and show the new limit when the speed limit changes."),
