@@ -9,6 +9,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.system.loggerd.config import get_available_bytes, get_available_percent
 from openpilot.system.loggerd.uploader import listdir_by_creation
 from openpilot.system.loggerd.xattr_cache import getxattr
+from openpilot.sunnypilot.fork.footage.keep import kept_set
 
 MIN_BYTES = 5 * 1024 * 1024 * 1024
 MIN_PERCENT = 10
@@ -47,6 +48,11 @@ def get_preserved_segments(dirs_by_creation: list[str]) -> set[str]:
   return preserved
 
 
+def deletion_order(dirs: list[str], preserved_dirs: set[str], kept: frozenset[str] = frozenset()) -> list[str]:
+  # camry fork: minutes kept on the footage page go after everything else (boot logs and bookmarks included)
+  return sorted(dirs, key=lambda d: (d in kept, d in DELETE_LAST, d in preserved_dirs))
+
+
 def deleter_step() -> tuple[bool, str | None]:
   out_of_bytes = get_available_bytes(default=MIN_BYTES + 1) < MIN_BYTES
   out_of_percent = get_available_percent(default=MIN_PERCENT + 1) < MIN_PERCENT
@@ -56,9 +62,10 @@ def deleter_step() -> tuple[bool, str | None]:
 
   dirs = listdir_by_creation(Paths.log_root())
   preserved_dirs = get_preserved_segments(dirs)
+  kept = kept_set(Paths.log_root(), dirs)
 
   # remove the earliest directory we can
-  for delete_dir in sorted(dirs, key=lambda d: (d in DELETE_LAST, d in preserved_dirs)):
+  for delete_dir in deletion_order(dirs, preserved_dirs, kept):
     delete_path = os.path.join(Paths.log_root(), delete_dir)
 
     if any(name.endswith(".lock") for name in os.listdir(delete_path)):
@@ -81,9 +88,10 @@ def deleter_thread(exit_event: threading.Event):
     if out_of_percent or out_of_bytes:
       dirs = listdir_by_creation(Paths.log_root())
       preserved_dirs = get_preserved_segments(dirs)
+      kept = kept_set(Paths.log_root(), dirs)
 
       # remove the earliest directory we can
-      for delete_dir in sorted(dirs, key=lambda d: (d in DELETE_LAST, d in preserved_dirs)):
+      for delete_dir in deletion_order(dirs, preserved_dirs, kept):
         delete_path = os.path.join(Paths.log_root(), delete_dir)
 
         if any(name.endswith(".lock") for name in os.listdir(delete_path)):
