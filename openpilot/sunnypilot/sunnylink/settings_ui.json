@@ -1776,7 +1776,7 @@
               "key": "ForkNudgeLaneKeep",
               "widget": "toggle",
               "title": "Nudge-only Lane Keeping",
-              "description": "With cruise off and MADS on, steer only when the car drifts close to a lane line, above 30 km/h. Driver monitoring stays on while it steers.",
+              "description": "With cruise off and MADS on, steer only when the car drifts close to a lane line, above 20 km/h. Driver monitoring stays on while it steers.",
               "enablement": [
                 {
                   "type": "offroad_only"

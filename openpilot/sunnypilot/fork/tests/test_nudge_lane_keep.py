@@ -54,3 +54,7 @@ class TestNudgeLaneKeep:
     n = NudgeLaneKeep()
     assert not n.should_nudge(_model(0.75), _cs(vEgo=5.))
     assert not n.should_nudge(_model(0.75, prob=0.1), _cs())
+
+  def test_works_from_20_kph(self):
+    assert NudgeLaneKeep().should_nudge(_model(0.75), _cs(vEgo=21 / 3.6))
+    assert not NudgeLaneKeep().should_nudge(_model(0.75), _cs(vEgo=19 / 3.6))

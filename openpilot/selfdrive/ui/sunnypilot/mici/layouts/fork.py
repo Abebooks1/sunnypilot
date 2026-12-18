@@ -111,7 +111,7 @@ class ForkLayoutMici(NavScroller):
              "May run up to 5 km/h over the set speed downhill, then brakes as normal. Cars ahead keep normal braking.",
              offroad_only=True),
       toggle("nudge-only lane keeping", "ForkNudgeLaneKeep",
-             "With cruise off and MADS on, steer only when drifting close to a lane line, above 30 km/h.", offroad_only=True),
+             "With cruise off and MADS on, steer only when drifting close to a lane line, above 20 km/h.", offroad_only=True),
       toggle("speed limit chime", "ForkSpeedLimitChime", "Chime and show the new limit when the speed limit changes."),
       toggle("brake glow", "ForkBrakeGlow", "Red glow along the bottom of the screen while braking."),
       toggle("temperature on driving screen", "ForkHeatDisplay",
