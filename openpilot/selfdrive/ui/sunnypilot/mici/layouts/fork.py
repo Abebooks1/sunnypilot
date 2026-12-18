@@ -100,6 +100,8 @@ class ForkLayoutMici(NavScroller):
              "In smart cruise, still stop for red lights and stop signs when no car is ahead.", offroad_only=True),
       toggle("human-like following", "ForkHumanFollowing",
              "Follows a little closer when the car ahead pulls away or traffic is slow.", offroad_only=True),
+      toggle("adaptive following", "ForkAdaptiveFollowing",
+             "Uses the close following gap below 60 km/h and goes back to your chosen gap above 70 km/h.", offroad_only=True),
       toggle("early coasting for traffic", "ForkTrafficCoast",
              "Lets off the gas early when traffic ahead is slower, then brakes gently and evenly.\n" +
              "After a cut-in it rolls with no gas until the gap is back. Stock braking takes over when it gets tight.",
@@ -127,8 +129,8 @@ class ForkLayoutMici(NavScroller):
                                                         "Higher starts coasting further back. Tap to step up, it wraps after 15.")
     self._coast_lead_time.set_enabled(lambda: not ui_state.started)
 
-    self._scroller.add_widgets([HeatInfo(), *self._toggles[:4], self._accel_profile, self._decel_profile, *self._toggles[4:6],
-                                self._coast_lead_time, *self._toggles[6:]])
+    self._scroller.add_widgets([HeatInfo(), *self._toggles[:4], self._accel_profile, self._decel_profile, *self._toggles[4:7],
+                                self._coast_lead_time, *self._toggles[7:]])
 
   def show_event(self):
     super().show_event()

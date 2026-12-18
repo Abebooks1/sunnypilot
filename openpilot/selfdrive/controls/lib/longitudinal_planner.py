@@ -73,6 +73,8 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     # PCM cruise speed may be updated a few cycles later, check if initialized
     v_cruise_initialized = sm['carState'].vCruise != V_CRUISE_UNSET
     reset_state = reset_state or not v_cruise_initialized
+    # fork: adaptive following picks the close gap in slow traffic
+    personality = self.fork_long.personality(personality, v_ego, not reset_state)
 
     if reset_state:
       self.v_desired_filter.x = v_ego

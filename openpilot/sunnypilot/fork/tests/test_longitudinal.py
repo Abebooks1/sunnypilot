@@ -117,8 +117,8 @@ class TestHumanFollowing:
 
 # --- Eco braking, early coasting, adaptive following ---
 from openpilot.sunnypilot.fork.longitudinal import (
-  TrafficCoast, cruise_min_accel, get_coast_accel, DECEL_PROFILE_ECO, DECEL_PROFILE_ECO_PLUS,
-  DECEL_PROFILE_STOCK, A_CRUISE_MIN_ECO, COAST_MIN_DECEL, COAST_MIN_GAP, COAST_MIN_HEADWAY)
+  AdaptiveFollowing, TrafficCoast, cruise_min_accel, get_coast_accel, DECEL_PROFILE_ECO, DECEL_PROFILE_ECO_PLUS,
+  DECEL_PROFILE_STOCK, A_CRUISE_MIN_ECO, COAST_MIN_DECEL, COAST_MIN_GAP, COAST_MIN_HEADWAY, PERSONALITY_AGGRESSIVE)
 
 KPH = 1 / 3.6
 
@@ -226,3 +226,20 @@ class TestCandidates:
           'selfdriveStateSP': NS(forkClassicCruise=False)}
     assert fl.plan_candidates(sm, 25., (-2.0, "lead0", False), (0.3, "cruise", False), (-3.0, "e2e", True),
                               t_follow=1.45) == [(-2.0, "lead0", False), (0.3, "cruise", False)]
+
+
+class TestAdaptiveFollowing:
+  def test_city_then_open_road(self):
+    af = AdaptiveFollowing()
+    assert af.personality(2, 40 * KPH) == PERSONALITY_AGGRESSIVE
+    assert af.personality(2, 65 * KPH) == PERSONALITY_AGGRESSIVE   # hysteresis
+    assert af.personality(2, 75 * KPH) == 2
+    assert af.personality(2, 65 * KPH) == 2
+    assert af.personality(2, 55 * KPH) == PERSONALITY_AGGRESSIVE
+
+  def test_off_or_disengaged_keeps_choice(self):
+    fl = ForkLongitudinal({"ForkAdaptiveFollowing": False})
+    assert fl.personality(1, 10., True) == 1
+    fl = ForkLongitudinal({"ForkAdaptiveFollowing": True})
+    assert fl.personality(1, 10., False) == 1
+    assert fl.personality(1, 10., True) == PERSONALITY_AGGRESSIVE

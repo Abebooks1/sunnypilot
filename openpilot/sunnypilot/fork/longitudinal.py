@@ -238,18 +238,48 @@ class TrafficCoast:
     return floor, cap
 
 
+# Adaptive following (param ForkAdaptiveFollowing): closer gap in slow city traffic, the driver's own gap
+# on open roads. Idea from dragonpilot's adaptive personality mode (apm.py), written new.
+ADAPTIVE_CITY_SPEED = 60 * 0.27778     # m/s, switch to the close gap below this
+ADAPTIVE_OPEN_SPEED = 70 * 0.27778     # m/s, back to the driver's choice above this
+PERSONALITY_AGGRESSIVE = 0             # log.LongitudinalPersonality.aggressive
+
+
+class AdaptiveFollowing:
+  def __init__(self):
+    self.city = False
+
+  def reset(self) -> None:
+    self.city = False
+
+  def personality(self, chosen: int, v_ego: float) -> int:
+    if self.city:
+      self.city = v_ego < ADAPTIVE_OPEN_SPEED
+    else:
+      self.city = v_ego < ADAPTIVE_CITY_SPEED
+    return PERSONALITY_AGGRESSIVE if self.city else chosen
+
+
 class ForkLongitudinal:
-  BOOL_KEYS = ("ForkCruiseModes", "ForkRedLightStops", "ForkHumanFollowing", "ForkTrafficCoast")
+  BOOL_KEYS = ("ForkCruiseModes", "ForkRedLightStops", "ForkHumanFollowing", "ForkTrafficCoast", "ForkAdaptiveFollowing")
   INT_KEYS: tuple[str, ...] = ("ForkAccelProfile", "ForkDecelProfile", "ForkCoastLeadTime")
 
   def __init__(self, fork_params, dt: float = DT_MDL):
     self.fork_params = fork_params
     self.stop_light = StopLightDetector(dt)
     self.traffic_coast = TrafficCoast(dt)
+    self.adaptive = AdaptiveFollowing()
 
   def cruise_min_accel(self, sm, stock_min: float) -> float:
     """Lowest accel the set-speed law may ask for (how hard it slows when the set speed drops)."""
     return cruise_min_accel(int(self.fork_params["ForkDecelProfile"]), get_pitch(sm), stock_min)
+
+  def personality(self, chosen: int, v_ego: float, long_active: bool) -> int:
+    """Following personality the planner uses; the screen keeps showing the driver's choice."""
+    if not self.fork_params["ForkAdaptiveFollowing"] or not long_active:
+      self.adaptive.reset()
+      return chosen
+    return self.adaptive.personality(chosen, v_ego)
 
   def coast_lead_time(self) -> float:
     try:

@@ -161,6 +161,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
 
     // --- Camry fork params (all on by default; each can be turned off in the camry fork settings) --- //
     {"ForkAccelProfile", {PERSISTENT | BACKUP, INT, "2"}},  // 0 stock, 1 eco, 2 normal (default), 3 sport
+    {"ForkAdaptiveFollowing", {PERSISTENT | BACKUP, BOOL, "1"}},  // close gap below 60 km/h, driver's gap above 70
     {"ForkBrakeGlow", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkCabinCamLocalOnly", {PERSISTENT | BACKUP, BOOL, "1"}},  // on: cabin video never uploaded
     {"ForkCoastLeadTime", {PERSISTENT | BACKUP, INT, "6"}},  // s, early coasting starts this long before the follow gap (2-15)
