@@ -19,6 +19,7 @@ from openpilot.system.webrtc.device.messaging import CerealIncomingMessageProxy,
 from openpilot.system.webrtc.helpers import StreamRequestBody
 from openpilot.system.webrtc.schema import generate_field
 from openpilot.common.params import Params
+from openpilot.sunnypilot.fork import phone_view
 from openpilot.common.swaglog import cloudlog
 from openpilot.cereal import messaging, log
 
@@ -239,12 +240,18 @@ def _text_response(text: str, status: int = 200) -> tuple[int, bytes, str]:
   return (status, text.encode(), "text/plain; charset=utf-8")
 
 
-async def handle_get_stream(state: ServerState, raw_body: bytes, content_type: str) -> tuple[int, bytes, str]:
+async def handle_get_stream(state: ServerState, raw_body: bytes, content_type: str, from_lan: bool = False) -> tuple[int, bytes, str]:
   if content_type != "application/json":
     return _json_response({"error": "unsupported media type"}, status=415)
 
   stream_dict = state.streams
   body = StreamRequestBody(**json.loads(raw_body))
+  # fork: phone driving view, requests from the network get a read-only view only
+  if from_lan:
+    rejection = phone_view.lan_stream_rejection(body)
+    if rejection is not None:
+      cloudlog.warning("webrtcd: refused network stream request: %s", rejection)
+      return _json_response({"error": "forbidden", "message": rejection}, status=403)
 
   async with state.stream_lock:
     # don't remove existing connection on prewarm request
@@ -294,6 +301,9 @@ async def handle_get_stream(state: ServerState, raw_body: bytes, content_type: s
 
     assert session.run_task is not None
     session.run_task.add_done_callback(remove_finished_session)
+    if from_lan and body.enabled:
+      # fork: start the stream encoder while the phone is connected; cleared again by schedule_teardown
+      Params().put_bool("IsLiveStreaming", True)
 
   return _json_response({"sdp": answer.sdp, "type": answer.type})
 
@@ -358,9 +368,12 @@ class WebrtcdHandler(BaseHTTPRequestHandler):
     assert isinstance(self.server, WebrtcdHTTPServer)
     parsed = urlparse(self.path)
     allowed = self._routes.get(parsed.path)
+    from_lan = not phone_view.is_local_client(self.client_address[0])
 
     try:
-      if allowed is None:
+      if from_lan and allowed is not None and not phone_view.lan_path_allowed(parsed.path):
+        result = _json_response({"error": "forbidden"}, status=403)
+      elif allowed is None:
         result = _json_response({"error": "not found"}, status=404)
       elif self.command not in allowed:
         result = _json_response({"error": "method not allowed"}, status=405)
@@ -368,7 +381,7 @@ class WebrtcdHandler(BaseHTTPRequestHandler):
         services = parse_qs(parsed.query).get("services", [""])[0]
         result = self._run(handle_get_schema(self.server.state, services))
       elif parsed.path == "/stream":
-        result = self._run(handle_get_stream(self.server.state, self._read_body(), self.headers.get_content_type()))
+        result = self._run(handle_get_stream(self.server.state, self._read_body(), self.headers.get_content_type(), from_lan))
       else:  # /notify
         try:
           payload = json.loads(self._read_body())
@@ -473,7 +486,8 @@ def webrtcd_thread(host: str, port: int):
 
 def main():
   parser = argparse.ArgumentParser(description="WebRTC daemon")
-  parser.add_argument("--host", type=str, default="127.0.0.1", help="Host to listen on")
+  # fork: with the phone driving view on, also listen on the local network (see sunnypilot/fork/phone_view.py)
+  parser.add_argument("--host", type=str, default=phone_view.listen_host(Params()), help="Host to listen on")
   parser.add_argument("--port", type=int, default=5001, help="Port to listen on")
   args = parser.parse_args()
 

@@ -113,6 +113,10 @@ class ForkLayoutMici(NavScroller):
       toggle("temperature on driving screen", "ForkHeatDisplay",
              "Shows the comma's hottest temperature in the bottom-left corner while driving.\n" +
              "White is normal, amber is warm, orange is hot, red is critical."),
+      toggle("driving view on phone", "ForkPhoneView",
+             "Lets the opview app on a phone on the same Wi-Fi or hotspot show the road camera and driving overlay.\n" +
+             "View only: no driver camera, no microphone, nothing can be sent to the car. Adds some heat while a phone watches.",
+             offroad_only=True),
       toggle("keep cabin video on device", "ForkCabinCamLocalOnly",
              "Driver camera video is never uploaded or sent as a clip, even when recorded."),
     ]

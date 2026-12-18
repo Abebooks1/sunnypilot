@@ -171,6 +171,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkHeatDisplay", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkHumanFollowing", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkNudgeLaneKeep", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"ForkPhoneView", {PERSISTENT | BACKUP, BOOL, "1"}},  // webrtcd on the local network while driving, read-only (opview app)
     {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used in smart cruise (ForkCruiseModes)
     {"ForkSpeedLimitChime", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkStagedDM", {PERSISTENT | BACKUP, BOOL, "1"}},

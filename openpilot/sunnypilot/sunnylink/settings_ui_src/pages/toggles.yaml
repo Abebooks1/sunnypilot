@@ -167,6 +167,14 @@ sections:
     widget: toggle
     title: Temperature on Driving Screen
     description: Shows the comma's hottest temperature in the bottom-left corner while driving.
+  - key: ForkPhoneView
+    widget: toggle
+    title: Driving View on Phone
+    description: While driving, lets the opview app on a phone on the same Wi-Fi or hotspot show the road camera with the
+      driving overlay. View only, with no driver camera or microphone, and nothing can be sent to the car. The video
+      encoder runs only while a phone is watching, which adds some heat.
+    enablement:
+    - $ref: '#/macros/offroad'
   - key: ForkCabinCamLocalOnly
     widget: toggle
     title: Keep Cabin Video on Device
