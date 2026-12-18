@@ -289,8 +289,8 @@ class NoLeadCoast:
     self.armed = False
     self.active = False
     self.cooldown = 0.
-    self.v_cruise_prev = None
-    self.prev_out = None
+    self.v_cruise_prev: float | None = None
+    self.prev_out: float | None = None
 
   @staticmethod
   def hazard(lead, v_ego: float) -> bool:
@@ -421,7 +421,12 @@ class ForkLongitudinal:
     max_accel = get_profile_max_accel(int(self.fork_params["ForkAccelProfile"]), v_ego)
     if max_accel is None or a_target <= 0.:
       return a_target
-    return min(a_target, ramp_off_near_set_speed(max_accel, v_cruise, v_ego))
+    limit = ramp_off_near_set_speed(max_accel, v_cruise, v_ego)
+    if self.no_lead_coast.active:
+      # coasting on a clear road: the profile's ease-off at the set speed would ask for 0 and hold the speed on a
+      # downhill with the brakes, so let the roll-on request (already capped at NO_LEAD_COAST_MAX_ACCEL) through
+      limit = max(limit, self.no_lead_coast.prev_out)
+    return min(a_target, limit)
 
   def t_follow(self, radar_state, v_ego: float, base_t_follow: float, long_active: bool) -> float | None:
     """Following time for the MPC, or None to keep the personality's default."""

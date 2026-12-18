@@ -350,3 +350,23 @@ class TestNoLeadCoast:
       top = max(top, v)
     assert top < v_cruise + NO_LEAD_COAST_OVERSPEED + 0.3
     assert top > v_cruise + 0.5   # it did let the car roll faster
+
+  def test_downhill_roll_survives_acceleration_profile(self):
+    # the acceleration profile eases off to 0 at the set speed; that must not hold the car back while coasting
+    for profile in (ACCEL_PROFILE_ECO, 2, ACCEL_PROFILE_SPORT):
+      fl = ForkLongitudinal({"ForkCruiseModes": True, "ForkRedLightStops": True, "ForkTrafficCoast": True,
+                             "ForkCoastLeadTime": 6, "ForkNoLeadCoast": True, "ForkAccelProfile": profile})
+      sm = _coast_sm(pitch=-0.1)
+      v_cruise, v = 25., 25.
+      top = v
+      for _ in range(20 * 120):
+        a_cruise = float(np.clip(v_cruise - v, -0.3, 0.5))
+        cands = fl.plan_candidates(sm, v, (2.0, "lead0", False), (a_cruise, "cruise", False), (0.5, "e2e", False),
+                                   t_follow=1.45, v_cruise=v_cruise, long_active=True)
+        v += fl.limit_accel(min(c[0] for c in cands), v, v_cruise) * 0.05
+        top = max(top, v)
+      assert v_cruise + 0.5 < top < v_cruise + NO_LEAD_COAST_OVERSPEED + 0.3
+
+  def test_profile_still_caps_pull_away_without_coasting(self):
+    fl = ForkLongitudinal({"ForkNoLeadCoast": False, "ForkAccelProfile": ACCEL_PROFILE_ECO})
+    assert fl.limit_accel(0.4, 25., 25.) == 0.
