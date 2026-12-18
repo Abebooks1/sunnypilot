@@ -34,9 +34,10 @@ class HeatReadout:
     self._text = f"{summary.max_c:.0f}°C"
     self._level = summary.level
 
-  def render(self, rect: rl.Rectangle) -> None:
+  def render(self, rect: rl.Rectangle, x_offset: float = 0.) -> None:
+    """x_offset moves the figure right, clear of an icon already drawn in the corner."""
     if not self._text:
       return
     size = measure_text_cached(self._font, self._text, FONT_SIZE)
-    pos = rl.Vector2(rect.x + MARGIN, rect.y + rect.height - MARGIN - size.y)
+    pos = rl.Vector2(rect.x + MARGIN + x_offset, rect.y + rect.height - MARGIN - size.y)
     rl.draw_text_ex(self._font, self._text, pos, FONT_SIZE, 0, LEVEL_COLORS[self._level])

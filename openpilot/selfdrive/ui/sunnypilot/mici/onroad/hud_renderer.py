@@ -11,7 +11,10 @@ from openpilot.selfdrive.ui.sunnypilot.onroad.blind_spot_indicators import Blind
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.brake_glow import BrakeGlow
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.heat_readout import HeatReadout
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.cruise_mode_label import CruiseModeLabel
-from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.selfdrive.ui.ui_state import ui_state, ChestnutState
+
+# states in which the stock HUD draws the chestnut icon bottom-left (see mici HudRenderer._draw_model_source)
+CHESTNUT_ICON_STATES = (ChestnutState.LOADING, ChestnutState.UNCOMPILED, ChestnutState.FAILED, ChestnutState.ACTIVE)
 
 
 class HudRendererSP(HudRenderer):
@@ -39,5 +42,12 @@ class HudRendererSP(HudRenderer):
     self.brake_glow.render(rect)
     super()._render(rect)
     self.blind_spot_indicators.render(rect)
-    self.heat_readout.render(rect)
+    self.heat_readout.render(rect, self._heat_readout_offset())
     self.cruise_mode_label.render(rect)
+
+  def _heat_readout_offset(self) -> float:
+    # Camry fork: the model icon (chestnut) also sits in the bottom-left corner while it shows; keep the figure beside it
+    icon = self._chestnut_icon
+    if icon is None or self._chestnut_alpha_filter.x < 1e-2 or ui_state.chestnut_state not in CHESTNUT_ICON_STATES:
+      return 0.
+    return float(icon.width + 14)
