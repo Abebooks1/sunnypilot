@@ -4,6 +4,7 @@ recorded files when a byte range is asked for. Nothing is written to disk and no
 so serving a whole drive costs little more than copying its files. Range requests (which Safari needs
 to play video) work on any part of it.
 """
+import array
 import bisect
 import struct
 from collections.abc import Callable, Iterator
@@ -15,6 +16,7 @@ MOVIE_TIMESCALE = 1000
 MATRIX = struct.pack(">9I", 0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000)
 
 # a part is ("b", data) | ("f", path, offset, length) | ("k", blob_key, offset, length)
+#   | ("n", path, offset, length): one NAL unit from a file, given its 4-byte length in front (length + 4 bytes)
 Part = tuple
 
 
@@ -34,13 +36,16 @@ def visual_sample_entry(fourcc: bytes, width: int, height: int, config: bytes) -
 
 
 def _desc(tag: int, payload: bytes) -> bytes:
-  assert len(payload) < 128
-  return bytes([tag, len(payload)]) + payload
+  # 4-byte size form, as Apple's and ffmpeg's own files write it
+  n = len(payload)
+  return bytes([tag, 0x80 | (n >> 21) & 0x7F, 0x80 | (n >> 14) & 0x7F, 0x80 | (n >> 7) & 0x7F, n & 0x7F]) + payload
 
 
-def aac_sample_entry(channels: int, sample_rate: int, asc: bytes) -> bytes:
-  dcd = _desc(4, bytes([0x40, 0x15]) + b"\x00\x00\x00" + struct.pack(">II", 0, 0) + _desc(5, asc))
-  esds = fullbox(b"esds", 0, 0, _desc(3, struct.pack(">HB", 1, 0) + dcd + _desc(6, b"\x02")))
+def aac_sample_entry(channels: int, sample_rate: int, asc: bytes, track_id: int = 2, max_frame: int = 0,
+                     avg_bitrate: int = 0) -> bytes:
+  dcd = _desc(4, bytes([0x40, 0x15]) + max_frame.to_bytes(3, "big") + struct.pack(">II", avg_bitrate, avg_bitrate) +
+              _desc(5, asc))
+  esds = fullbox(b"esds", 0, 0, _desc(3, struct.pack(">HB", track_id, 0) + dcd + _desc(6, b"\x02")))
   return box(b"mp4a", b"\x00" * 6, struct.pack(">H", 1), b"\x00" * 8,
              struct.pack(">HHHHI", channels, 16, 0, 0, (sample_rate & 0xFFFF) << 16), esds)
 
@@ -78,15 +83,22 @@ def _run_length(values) -> list[tuple[int, int]]:
   return [(c, v) for c, v in runs]
 
 
+def part_len(p: Part) -> int:
+  if p[0] == "b":
+    return len(p[1])
+  return p[3] + 4 if p[0] == "n" else p[3]
+
+
 class VirtualFile:
   def __init__(self, parts: list[Part], blob_source: Callable[[object], bytes] | None = None):
     self.parts = parts
     self.blob_source = blob_source
-    self.starts: list[int] = []
+    self.skipped = 0  # minutes left out because they couldn't be read
+    self.starts = array.array("q")
     pos = 0
     for p in parts:
       self.starts.append(pos)
-      pos += len(p[1]) if p[0] == "b" else p[3]
+      pos += part_len(p)
     self.size = pos
 
   def iter_range(self, start: int, end: int, block: int = 1 << 18) -> Iterator[bytes]:
@@ -98,24 +110,38 @@ class VirtualFile:
     out = bytearray()
     try:
       i = bisect.bisect_right(self.starts, start) - 1
+      # open every file this range needs up front: if the space cleaner removes a minute meanwhile, an open
+      # file stays readable, so a download under way still completes
+      last = bisect.bisect_left(self.starts, end)
+      for p in self.parts[i:last]:
+        if p[0] in ("f", "n") and p[1] not in files:
+          files[p[1]] = open(p[1], "rb")
       pos = start
       while pos < end and i < len(self.parts):
         p = self.parts[i]
         p_start = self.starts[i]
-        p_len = len(p[1]) if p[0] == "b" else p[3]
+        p_len = part_len(p)
         lo = pos - p_start
         hi = min(p_len, end - p_start)
         if p[0] == "b":
           out += p[1][lo:hi]
-        elif p[0] == "f":
+        elif p[0] in ("f", "n"):
           f = files.get(p[1])
           if f is None:
             f = files[p[1]] = open(p[1], "rb")
-          f.seek(p[2] + lo)
-          data = f.read(hi - lo)
-          if len(data) != hi - lo:
-            raise OSError(f"{p[1]} is shorter than expected")
-          out += data
+          if p[0] == "n":
+            prefix = p[3].to_bytes(4, "big")
+            if lo < 4:
+              out += prefix[lo:min(4, hi)]
+            f_lo, f_hi = max(0, lo - 4), max(0, hi - 4)
+          else:
+            f_lo, f_hi = lo, hi
+          if f_hi > f_lo:
+            f.seek(p[2] + f_lo)
+            data = f.read(f_hi - f_lo)
+            if len(data) != f_hi - f_lo:
+              raise OSError(f"{p[1]} is shorter than expected")
+            out += data
         else:
           assert self.blob_source is not None
           blob = self.blob_source(p[1])

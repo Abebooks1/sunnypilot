@@ -102,7 +102,11 @@ def demux(data) -> TsStreams:
     if pid == 0 and pusi:
       sec = pkt[off + 1 + pkt[off]:]
       if len(sec) >= 12 and sec[0] == 0:
-        pmt_pid = ((sec[10] & 0x1F) << 8) | sec[11]
+        length = ((sec[1] & 0x0F) << 8) | sec[2]
+        for e in range(8, min(3 + length - 4, len(sec) - 3), 4):
+          if (sec[e] << 8) | sec[e + 1]:  # program 0 is the network table, not a program
+            pmt_pid = ((sec[e + 2] & 0x1F) << 8) | sec[e + 3]
+            break
       continue
     if pid == pmt_pid and pusi:
       sec = pkt[off + 1 + pkt[off]:]

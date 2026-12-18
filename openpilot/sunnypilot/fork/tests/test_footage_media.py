@@ -113,13 +113,33 @@ def test_hevc_mp4_holds_every_frame(tmp_path):
     assert vf.read(a, b) == data[a:b]
 
 
-def test_mismatched_settings_refused(tmp_path):
+def test_unreadable_or_mismatched_minutes_left_out(tmp_path):
   a = fx.make_segment(str(tmp_path), "0000001a--1234567890--0")
   b = fx.make_segment(str(tmp_path), "0000001a--1234567890--1")
+  c = fx.make_segment(str(tmp_path), "0000001a--1234567890--2")
+  d = fx.make_segment(str(tmp_path), "0000001a--1234567890--3")
   raw = open(f"{b}/fcamera.hevc", "rb").read().replace(fx.HEVC_PPS, fx.HEVC_PPS[:-1] + b"\x41")
   open(f"{b}/fcamera.hevc", "wb").write(raw)
+  open(f"{c}/fcamera.hevc", "wb").write(b"\x00\x00\x01\x40")  # cut off by a power loss
+  open(f"{c}/qcamera.ts", "wb").write(b"\x47" + b"\x00" * 50)
+  skipped: list[str] = []
+  vf = media.build_video([a, b, c, d], "road", skipped=skipped)
+  assert sorted(skipped) == [f"{b}/fcamera.hevc", f"{c}/fcamera.hevc"]
+  assert len(track_tables(vf.read(0, vf.size))[0]) == 80
+  skipped = []
+  vf = media.build_video([a, c, d], "preview", skipped=skipped)
+  assert skipped == [f"{c}/qcamera.ts"]
   with pytest.raises(ValueError):
-    media.build_video([a, b], "road")
+    media.build_video([c], "road")
+
+
+def test_long_clip_sound_stays_in_step(tmp_path):
+  dirs = [fx.make_segment(str(tmp_path), f"0000001e--1234567890--{n}", frames=30, seed=n) for n in range(5)]
+  tracks = media.preview_tracks([f"{d}/qcamera.ts" for d in dirs])
+  video, audio = tracks
+  # each minute: 30 frames = 1.5 s of picture, 30 AAC frames of 1024 samples at 16 kHz = 1.92 s of sound
+  assert video.duration / video.timescale == pytest.approx(7.5)
+  assert audio.duration / audio.timescale == pytest.approx(7.5, abs=0.07)
 
 
 def test_ts_demux_and_preview_mp4(tmp_path):
@@ -137,7 +157,7 @@ def test_ts_demux_and_preview_mp4(tmp_path):
   vsizes, voffsets, vsync = track_tables(data, 0)
   asizes, aoffsets, _ = track_tables(data, 1)
   assert len(vsizes) == 60 and vsync == (1, 16, 31, 46)
-  assert len(asizes) == 60  # two AAC frames every other video frame
+  assert 40 < len(asizes) < 60  # sound past the end of each minute's picture is trimmed
   first = data[voffsets[0]:voffsets[0] + vsizes[0]]
   assert h264.nal_type(first[4]) == h264.IDR  # AUD, SPS and PPS moved to the header
   assert data[aoffsets[0]:aoffsets[0] + asizes[0]] == fx.adts_frame(40, 0)[7:]
@@ -170,10 +190,22 @@ def test_ffprobe_reads_output(tmp_path):
 def test_virtual_file_parts(tmp_path):
   f = tmp_path / "x.bin"
   f.write_bytes(bytes(range(256)) * 4)
-  vf = mp4.VirtualFile([("b", b"head"), ("f", str(f), 10, 20), ("k", "blob", 5, 6), ("f", str(f), 1000, 24)],
-                       blob_source=lambda key: b"0123456789abcdef")
-  full = b"head" + (bytes(range(256)) * 4)[10:30] + b"56789a" + (bytes(range(256)) * 4)[1000:1024]
+  vf = mp4.VirtualFile([("b", b"head"), ("f", str(f), 10, 20), ("k", "blob", 5, 6), ("n", str(f), 300, 9),
+                        ("f", str(f), 1000, 24)], blob_source=lambda key: b"0123456789abcdef")
+  raw = bytes(range(256)) * 4
+  full = b"head" + raw[10:30] + b"56789a" + b"\x00\x00\x00\x09" + raw[300:309] + raw[1000:1024]
   assert vf.size == len(full)
   for a in range(len(full)):
     for b in range(a, len(full) + 1, 7):
       assert vf.read(a, b) == full[a:b]
+
+
+def test_download_survives_the_cleaner(tmp_path):
+  dirs = [fx.make_segment(str(tmp_path), f"0000001f--1234567890--{n}", frames=40, seed=n) for n in range(3)]
+  vf = media.build_video(dirs, "road")
+  expected = vf.read(0, vf.size)
+  pieces = vf.iter_range(0, vf.size, block=1000)
+  got = [next(pieces)]
+  shutil.rmtree(dirs[2])  # the space cleaner removes the last minute while the download runs
+  got.extend(pieces)
+  assert b"".join(got) == expected

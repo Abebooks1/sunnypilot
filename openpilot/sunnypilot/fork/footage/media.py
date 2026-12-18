@@ -68,25 +68,36 @@ def index_hevc(path: str) -> HevcFileIndex:
   return _hevc_cache.get(file_key(path), make)
 
 
-def hevc_track(paths: list[str]) -> mp4.Track:
+def hevc_track(paths: list[str], skipped: list[str] | None = None) -> mp4.Track:
+  """Join full quality minutes. A minute that can't be read (cut short by a power loss, empty) is left out and
+  its path added to skipped."""
   first = None
   samples: list[mp4.Sample] = []
   for path in paths:
-    idx = index_hevc(path)
+    try:
+      idx = index_hevc(path)
+      if not idx.samples:
+        raise ValueError("no frames")
+    except (OSError, ValueError, IndexError):
+      if skipped is not None:
+        skipped.append(path)
+      continue
     if first is None:
       first = idx
     elif (idx.vps, idx.sps, idx.pps) != (first.vps, first.sps, first.pps):
-      raise ValueError("these minutes were recorded with different video settings and can't be joined")
+      # recorded with other encoder settings (for example after an update): can't share one MP4 header
+      if skipped is not None:
+        skipped.append(path)
+      continue
     for keyframe, nals in idx.samples:
       parts: list[mp4.Part] = []
       size = 0
       for off, length in nals:
-        parts.append(("b", length.to_bytes(4, "big")))
-        parts.append(("f", path, off, length))
+        parts.append(("n", path, off, length))
         size += 4 + length
       samples.append(mp4.Sample(size, FRAME_TICKS, keyframe, parts))
   if first is None:
-    raise ValueError("no video")
+    raise ValueError("this video can't be read")
   config, info = hevc.hvcc(first.vps, first.sps, first.pps)
   entry = mp4.visual_sample_entry(b"hvc1", info.width, info.height, mp4.box(b"hvcC", config))
   return mp4.Track(b"vide", HEVC_TIMESCALE, entry, info.width, info.height, samples)
@@ -185,41 +196,71 @@ def ts_blob(key: tuple) -> bytes:
   return _ts_blob_cache.get(key, make)
 
 
-def preview_tracks(paths: list[str]) -> list[mp4.Track]:
-  indexes = [index_ts(p) for p in paths]
+def preview_tracks(paths: list[str], skipped: list[str] | None = None) -> list[mp4.Track]:
+  indexes = []
+  for p in paths:
+    try:
+      indexes.append(index_ts(p))
+    except (OSError, ValueError, IndexError):
+      if skipped is not None:
+        skipped.append(p)
+  if not indexes:
+    raise ValueError("this video can't be read")
   first = indexes[0]
+  same = []
+  for i in indexes:
+    if (i.sps, i.pps) == (first.sps, first.pps):
+      same.append(i)
+    elif skipped is not None:
+      skipped.append(i.key[0])
+  indexes = same
   video = mp4.Track(b"vide", mpegts.PTS_HZ, mp4.visual_sample_entry(b"avc1", first.width, first.height,
                     mp4.box(b"avcC", h264.avcc(first.sps, first.pps))), first.width, first.height)
   configs = {i.audio_config for i in indexes}
-  with_audio = len(configs) == 1 and first.audio_config is not None
   audio = None
-  if with_audio:
-    assert first.audio_config is not None
+  if len(configs) == 1 and first.audio_config is not None:
     otype, sri, ch = first.audio_config
     adts = mpegts.AdtsInfo(otype, sri, ch)
-    audio = mp4.Track(b"soun", adts.sample_rate, mp4.aac_sample_entry(ch, adts.sample_rate, adts.audio_specific_config()))
+    sizes = [n for i in indexes for n in i.audio_sizes] or [0]
+    seconds = max(1e-3, len(sizes) * 1024 / max(1, adts.sample_rate))
+    entry = mp4.aac_sample_entry(ch, adts.sample_rate, adts.audio_specific_config(), max_frame=max(sizes),
+                                 avg_bitrate=int(sum(sizes) * 8 / seconds))
+    audio = mp4.Track(b"soun", adts.sample_rate, entry)
+  video_ticks = 0
+  audio_ticks = 0
   for idx in indexes:
-    if (idx.sps, idx.pps) != (first.sps, first.pps):
-      raise ValueError("these minutes were recorded with different video settings and can't be joined")
     off = 0
     for size, dur, key in idx.video:
       video.samples.append(mp4.Sample(size, dur, key, [("k", idx.key, off, size)]))
       off += size
-    if audio is not None:
-      for size in idx.audio_sizes:
-        audio.samples.append(mp4.Sample(size, 1024, True, [("k", idx.key, off, size)]))
+      video_ticks += dur
+    if audio is not None and idx.audio_sizes:
+      # each minute's sound ends where its picture ends, so small differences never add up over a long clip
+      # (sound past the picture's end is dropped, a short gap is closed by stretching the last frame)
+      target = round(video_ticks * audio.timescale / mpegts.PTS_HZ)
+      for k, size in enumerate(idx.audio_sizes):
+        if audio_ticks + 512 > target:
+          break
+        dur = 1024
+        if k == len(idx.audio_sizes) - 1 or audio_ticks + 2048 > target:
+          dur = min(4096, max(1, target - audio_ticks))
+        audio.samples.append(mp4.Sample(size, dur, True, [("k", idx.key, off, size)]))
         off += size
+        audio_ticks += dur
+        if dur != 1024:
+          break
   return [video] + ([audio] if audio else [])
 
 
-def build_video(segment_dirs: list[str], camera: str, creation_unix: float = 0) -> mp4.VirtualFile:
+def build_video(segment_dirs: list[str], camera: str, creation_unix: float = 0,
+                skipped: list[str] | None = None) -> mp4.VirtualFile:
   fn = CAMERA_FILES[camera]
   paths = [os.path.join(d, fn) for d in segment_dirs if os.path.isfile(os.path.join(d, fn))]
   if not paths:
     raise FileNotFoundError(f"no {camera} video in this stretch")
   if camera == "preview":
-    return mp4.build_mp4(preview_tracks(paths), creation_unix, blob_source=ts_blob)
-  return mp4.build_mp4([hevc_track(paths)], creation_unix)
+    return mp4.build_mp4(preview_tracks(paths, skipped), creation_unix, blob_source=ts_blob)
+  return mp4.build_mp4([hevc_track(paths, skipped)], creation_unix)
 
 
 # ---------- HLS playlist for Safari (plays qcamera.ts directly, no work on the comma) ----------

@@ -17,18 +17,20 @@ def _skip_scaling_list(r: BitReader, size: int) -> None:
     last = nxt if nxt != 0 else last
 
 
-def parse_sps_size(sps: bytes) -> tuple[int, int]:
+def parse_sps(sps: bytes) -> dict:
+  """width, height, chroma_format_idc and bit depths from an H.264 SPS."""
   r = BitReader(unescape_rbsp(sps[1:]))
   profile = r.u(8)
   r.u(16)  # constraint flags, level
   r.ue()  # seq_parameter_set_id
   chroma = 1
+  depth_luma = depth_chroma = 0
   if profile in HIGH_PROFILES:
     chroma = r.ue()
     if chroma == 3:
       r.u(1)
-    r.ue()
-    r.ue()
+    depth_luma = r.ue()
+    depth_chroma = r.ue()
     r.u(1)
     if r.u(1):  # seq_scaling_matrix_present_flag
       for i in range(8 if chroma != 3 else 12):
@@ -60,9 +62,20 @@ def parse_sps_size(sps: bytes) -> tuple[int, int]:
     crop_y = (2 if chroma == 1 else 1) * (2 - frame_mbs_only)
     width -= crop_x * (left + right)
     height -= crop_y * (top + bottom)
-  return width, height
+  return {"width": width, "height": height, "profile": profile, "chroma": chroma,
+          "depth_luma": depth_luma, "depth_chroma": depth_chroma}
+
+
+def parse_sps_size(sps: bytes) -> tuple[int, int]:
+  info = parse_sps(sps)
+  return info["width"], info["height"]
 
 
 def avcc(sps: bytes, pps: bytes) -> bytes:
-  return (bytes([1, sps[1], sps[2], sps[3], 0xFF, 0xE1]) + len(sps).to_bytes(2, "big") + sps +
-          b"\x01" + len(pps).to_bytes(2, "big") + pps)
+  out = (bytes([1, sps[1], sps[2], sps[3], 0xFF, 0xE1]) + len(sps).to_bytes(2, "big") + sps +
+         b"\x01" + len(pps).to_bytes(2, "big") + pps)
+  if sps[1] in (100, 110, 122, 144):
+    # High profiles carry chroma format and bit depths too (ISO/IEC 14496-15 5.3.3.1.2); strict players expect them
+    info = parse_sps(sps)
+    out += bytes([0xFC | info["chroma"], 0xF8 | info["depth_luma"], 0xF8 | info["depth_chroma"], 0])
+  return out
