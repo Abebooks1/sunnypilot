@@ -103,6 +103,51 @@ sections:
       closing in.
     enablement:
     - $ref: '#/macros/offroad'
+  - key: ForkAdaptiveFollowing
+    widget: toggle
+    title: Adaptive Following
+    description: Uses the close following gap below 60 km/h, for city traffic, and goes back to your chosen gap above 70
+      km/h. The screen keeps showing your choice.
+    enablement:
+    - $ref: '#/macros/offroad'
+  - key: ForkDecelProfile
+    widget: multiple_button
+    title: Braking Profile
+    description: How hard the car slows when you lower the set speed and nothing is ahead. Eco brakes gently; Eco+ mostly
+      coasts. Cars ahead, red lights and safety slowdowns keep normal braking.
+    options:
+    - value: 0
+      label: Stock
+    - value: 1
+      label: Eco
+    - value: 2
+      label: Eco+ Coast
+    enablement:
+    - $ref: '#/macros/offroad'
+  - key: ForkTrafficCoast
+    widget: toggle
+    title: Early Coasting for Traffic
+    description: In smart cruise, lets off the gas early when the car ahead is slower, then brakes gently and evenly. After
+      a cut-in it rolls with no gas and no braking until the gap is back or the car ahead pulls away. Normal braking takes
+      over at once when it gets tight (under 4 seconds to impact, the car ahead braking hard, or a very short gap).
+    enablement:
+    - $ref: '#/macros/offroad'
+  - key: ForkCoastLeadTime
+    widget: option
+    title: Coasting Starts
+    description: How many seconds before reaching the normal gap to a slower car the gas comes off. Higher starts coasting
+      further back.
+    min: 2
+    max: 15
+    step: 1
+    unit:
+      metric: s
+      imperial: s
+    enablement:
+    - $ref: '#/macros/offroad'
+    - type: param
+      key: ForkTrafficCoast
+      equals: true
   - key: ForkNudgeLaneKeep
     widget: toggle
     title: Nudge-only Lane Keeping
