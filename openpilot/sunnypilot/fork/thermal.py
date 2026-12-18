@@ -34,7 +34,9 @@ def heat_summary(device_state) -> HeatSummary:
   gpu = _hottest(device_state.gpuTempC)
   mem = float(device_state.memoryTempC)
   max_c = max(float(device_state.maxTempC), cpu, gpu, mem)
-  level = min(max(int(device_state.thermalStatus), 0), 3)
+  status = device_state.thermalStatus
+  # pycapnp enum fields have no int() conversion (only .raw), so int(status) would raise every frame
+  level = min(max(int(getattr(status, "raw", status)), 0), 3)
   if level == 0 and max_c >= WARM_C:
     level = 1
   return HeatSummary(max_c, cpu, gpu, mem, level)

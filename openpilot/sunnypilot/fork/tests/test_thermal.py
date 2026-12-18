@@ -24,3 +24,13 @@ def test_status_from_device():
 def test_empty_lists():
   s = heat_summary(_ds([], [], 0.0, 0.0, 0))
   assert s.max_c == 0.0 and s.status == "normal"
+
+
+class _CapnpEnum:
+  """Like pycapnp's _DynamicEnum: has .raw, compares, but int() on it raises TypeError."""
+  def __init__(self, raw):
+    self.raw = raw
+
+
+def test_capnp_enum_status():
+  assert heat_summary(_ds([90.0], [85.0], 70.0, 90.0, _CapnpEnum(3))).status == "critical"
