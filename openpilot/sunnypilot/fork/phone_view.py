@@ -44,6 +44,14 @@ def lan_path_allowed(path: str) -> bool:
   return path in LAN_PATHS
 
 
+def with_lan_defaults(payload):
+  """The opview app's /stream request has no "enabled" field (it predates webrtcd's prewarm flag), and
+  StreamRequestBody requires it. A request from the network is always a real view, so fill it in."""
+  if isinstance(payload, dict) and "enabled" not in payload:
+    payload = {**payload, "enabled": True}
+  return payload
+
+
 def lan_stream_rejection(body) -> str | None:
   """Why a stream request from the network is refused, or None if it is a plain read-only view."""
   if body.bridge_services_in:

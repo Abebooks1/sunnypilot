@@ -245,7 +245,10 @@ async def handle_get_stream(state: ServerState, raw_body: bytes, content_type: s
     return _json_response({"error": "unsupported media type"}, status=415)
 
   stream_dict = state.streams
-  body = StreamRequestBody(**json.loads(raw_body))
+  payload = json.loads(raw_body)
+  if from_lan:
+    payload = phone_view.with_lan_defaults(payload)  # fork: opview sends no "enabled" field
+  body = StreamRequestBody(**payload)
   # fork: phone driving view, requests from the network get a read-only view only
   if from_lan:
     rejection = phone_view.lan_stream_rejection(body)

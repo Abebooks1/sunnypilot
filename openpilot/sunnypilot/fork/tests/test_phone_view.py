@@ -40,3 +40,15 @@ def test_local_clients_and_paths():
 def test_listen_host_follows_toggle():
   assert phone_view.listen_host(NS(get_bool=lambda k: True)) == "0.0.0.0"
   assert phone_view.listen_host(NS(get_bool=lambda k: False)) == "127.0.0.1"
+
+
+def test_opview_request_without_enabled_builds():
+  # what the opview app sends (lib/system/webrtc/webrtcd_api.dart): no "enabled" key
+  sent = {"sdp": "v=0", "cameras": ["road"], "bridge_services_in": [], "bridge_services_out": OPVIEW_OUT}
+  body = StreamRequestBody(**phone_view.with_lan_defaults(sent))
+  assert body.enabled and phone_view.lan_stream_rejection(body) is None
+  assert "enabled" not in sent   # the caller's dict is left alone
+
+
+def test_explicit_enabled_is_kept():
+  assert phone_view.with_lan_defaults({"enabled": False})["enabled"] is False
