@@ -27,6 +27,19 @@ def to_mph(limit_ms: float) -> int:
 SIGN_AGREEMENT_SHOW = 0.6   # model's own candidate shown when it's this sure, even if it didn't post it
 
 
+MS_TO_MPH = 2.2369363
+
+
+def as_kph_sign(limit_ms: float) -> float:
+  """Kuwait signs carry a bare number in km/h (round, white, red ring). If the model's m/s value only makes sense as a
+  number read in mph (US-style), take that number as km/h instead. Speed limit signs are multiples of 5."""
+  kph, mph = limit_ms * 3.6, limit_ms * MS_TO_MPH
+  near5 = lambda v: abs(v - 5 * round(v / 5)) < 0.6  # noqa: E731
+  if limit_ms <= 0 or near5(kph) or not near5(mph):
+    return limit_ms
+  return 5 * round(mph / 5) / 3.6
+
+
 def display_limit(outputs: dict, state) -> tuple[float, str]:
   """(limit m/s, source) to feed SignHold from one model run.
 
@@ -39,9 +52,9 @@ def display_limit(outputs: dict, state) -> tuple[float, str]:
 
   posted = get("speedLimit")
   if posted >= MIN_LIMIT:
-    return posted, "posted"
+    return as_kph_sign(posted), "posted"
   if get("signAgreement") >= SIGN_AGREEMENT_SHOW and get("signSpeedLimit") >= MIN_LIMIT:
-    return get("signSpeedLimit"), "candidate"
+    return as_kph_sign(get("signSpeedLimit")), "candidate"
   return 0., ""
 
 

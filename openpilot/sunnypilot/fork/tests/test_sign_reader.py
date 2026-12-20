@@ -308,7 +308,7 @@ class TestDebug:
     d.add(t + 1.0, self.OUTS, self.state(), 25.0, True)
     rows = (tmp_path / "debug.csv").read_text().splitlines()
     assert rows[0].startswith("time,speed_kph,runs,sign_kph")
-    assert len(rows) >= 3 and ",90," in rows[1] and ",80,0.7,0.5," in rows[1]
+    assert len(rows) >= 3 and ",90," in rows[1] and ",80,50,0.7,0.5," in rows[1]
     import importlib.util
     spec = importlib.util.spec_from_file_location("dbg", FORK.parents[2] / "tools" / "fork" / "sign_reader_debug.py")
     mod = importlib.util.module_from_spec(spec)
@@ -333,3 +333,11 @@ class TestDebug:
     png = png_gray(np.zeros((3, 4), np.uint8))
     idat = png[png.index(b"IDAT") + 4:png.index(b"IEND") - 8]
     assert zlib.decompress(idat) == (b"\x00" + b"\x00" * 4) * 3
+
+
+def test_numbers_are_always_km_h():
+  from openpilot.sunnypilot.fork.sign_reader.hold import as_kph_sign
+  for kph in (40, 60, 80, 100, 120):
+    assert round(as_kph_sign(kph * KPH) / KPH) == kph            # read as km/h already: unchanged
+  for number in (60, 80, 100, 120):                              # model took a bare "120" as 120 mph
+    assert round(as_kph_sign(number / 2.2369363) / KPH) == number

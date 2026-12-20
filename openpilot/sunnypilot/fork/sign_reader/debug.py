@@ -19,7 +19,7 @@ MAX_CROPS = 40
 CROP_GAP = 2.0          # s between saved crops
 CROP_MARGIN = 0.5       # share of the box added on each side
 MAX_LOG_BYTES = 5_000_000
-FIELDS = ["time", "speed_kph", "runs", "sign_kph", "agreement", "held_conf", "posted_kph", "mode", "gps_fix"]
+FIELDS = ["time", "speed_kph", "runs", "sign_kph", "sign_as_mph", "agreement", "held_conf", "posted_kph", "mode", "gps_fix"]
 
 
 def png_gray(img: np.ndarray) -> bytes:
@@ -86,6 +86,7 @@ class SignDebug:
       "speed_kph": round(speed_ms * MS_TO_KPH),
       "runs": self.runs,
       "sign_kph": round(self.best_sign * MS_TO_KPH) if self.best_sign > 0 else 0,
+      "sign_as_mph": round(self.best_sign * 2.2369363) if self.best_sign > 0 else 0,  # if the model read it as a US sign
       "agreement": round(self.best_agreement, 3) if self.best_agreement >= 0 else "",
       "held_conf": round(self.held_conf, 3),
       "posted_kph": round(self.posted * MS_TO_KPH) if self.posted > 0 else 0,
