@@ -28,8 +28,8 @@ def main():
   p = Params()
   on = p.get_bool("ForkSignReader")
   say(OK if on else BAD, f"toggle ForkSignReader = {on}  (one-time switch-on done: {p.get_bool('ForkSignReaderDefaultOn')})")
-  onroad = p.get_bool("IsOnroad")
-  say(INFO, f"car on (IsOnroad) = {onroad}" + ("" if onroad else "  -> the reader only runs while the car is on"))
+  onroad = not p.get_bool("IsOffroad")
+  say(INFO, f"car on (not IsOffroad) = {onroad}" + ("" if onroad else "  -> the reader only runs while the car is on"))
 
   from openpilot.sunnypilot.fork.sign_reader import reader_paths
   model = os.path.join(repo, "openpilot/sunnypilot/fork/sign_reader/speed_limit_reader.mnn")

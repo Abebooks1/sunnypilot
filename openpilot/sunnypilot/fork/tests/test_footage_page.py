@@ -45,7 +45,7 @@ def site(tmp_path):
     fx.make_segment(str(tmp_path), f"{ROUTE}--{n}", frames=40, seed=n)
   fx.make_segment(str(tmp_path), "0000002b--0123456789--0", frames=20, seed=9)
   os.makedirs(tmp_path / "boot")
-  params = FakeParams(ForkFootagePin="482913", ForkCabinCamLocalOnly=True)
+  params = FakeParams(ForkFootagePin="482913", ForkCabinCamLocalOnly=True, IsOffroad=True)
   srv = server.serve(log_root=str(tmp_path), host="127.0.0.1", port=0, params=params)
   t = threading.Thread(target=srv.serve_forever, daemon=True)
   t.start()
@@ -192,7 +192,7 @@ def test_cabin_video_stays_on_device(site):
 
 def test_nothing_while_driving(site):
   srv, params, _ = site
-  params.values["IsOnroad"] = True
+  params.values["IsOffroad"] = False
   assert call(srv, "GET", f"/video/{ROUTE}/0-0/road.mp4?k={token()}")[0] == 409
   assert call(srv, "POST", "/api/delete", {"route": ROUTE}, headers={"Cookie": f"{auth.COOKIE}={token()}"})[0] == 409
 

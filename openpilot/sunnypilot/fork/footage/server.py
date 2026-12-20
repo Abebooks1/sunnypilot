@@ -43,7 +43,8 @@ def _cabin_allowed(params) -> bool:
 
 def _onroad(params) -> bool:
   try:
-    return params.get_bool("IsOnroad")
+    # openpilot has no IsOnroad param (get_bool raised, so this always said "parked"); IsOffroad is the real one
+    return not params.get_bool("IsOffroad")
   except Exception:
     return False
 
