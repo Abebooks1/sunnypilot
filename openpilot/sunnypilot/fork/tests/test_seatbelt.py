@@ -1,7 +1,8 @@
-"""Optional seatbelt check (ForkSeatbeltOptional, default on) and no seatbelt message at all.
+"""Optional seatbelt check (ForkSeatbeltOptional, default on).
 
 With it on, an unlatched driver's belt must not block engaging or disengage (no stock seatbeltNotLatched event, which has
-NO_ENTRY and SOFT_DISABLE). With it off the event still blocks, but nothing about the belt is ever shown or sounded.
+NO_ENTRY and SOFT_DISABLE), and no seatbelt message shows. With it off the stock check blocks and its "Seatbelt Unlatched"
+message shows only on those two (an engage attempt or the disengage), never as a standing notice from starting the car.
 The real CarEvents.create_common_events runs here, with plain-string event names in place of the stubbed capnp enum.
 """
 import ast
@@ -97,26 +98,17 @@ def _alert_dicts(path: Path, attr: str):
           yield v
 
 
-def test_no_seatbelt_message_anywhere():
-  """Every seatbelt alert (stock and sunnypilot) is blank and silent; the event types (blocking) are kept."""
+def test_message_only_when_the_check_blocks():
   stock = OPENPILOT / "selfdrive" / "selfdrived" / "events.py"
   sp = OPENPILOT / "sunnypilot" / "selfdrive" / "selfdrived" / "events.py"
-  checked = 0
-  for path, attr, kinds in ((stock, "seatbeltNotLatched", ["SOFT_DISABLE", "NO_ENTRY"]),
-                            (sp, "silentSeatbeltNotLatched", ["WARNING", "NO_ENTRY"])):
-    (alerts,) = list(_alert_dicts(path, attr))
-    assert [k.attr for k in alerts.keys] == kinds
-    for v in alerts.values:
-      text = ast.unparse(v)
-      assert text.startswith("Alert(") and "AlertSize.none" in text and "AudibleAlert.none" in text, text
-      assert all(not (isinstance(a, ast.Constant) and a.value) for a in v.args[:2]), text
-      checked += 1
-  assert checked == 4
+  (alerts,) = list(_alert_dicts(stock, "seatbeltNotLatched"))
+  assert [k.attr for k in alerts.keys] == ["SOFT_DISABLE", "NO_ENTRY"]   # no PERMANENT / WARNING notice
+  assert all("Seatbelt Unlatched" in ast.unparse(v) for v in alerts.values)
+  (alerts,) = list(_alert_dicts(sp, "silentSeatbeltNotLatched"))
+  assert [k.attr for k in alerts.keys] == ["WARNING", "NO_ENTRY"]
+  assert "AlertSize.none" in ast.unparse(alerts.values[0]) and "Seatbelt Unlatched" in ast.unparse(alerts.values[1])
   assert not list(_alert_dicts(sp, "forkSeatbeltReminder"))
-  for path in (stock, sp):
-    src = path.read_text()
-    assert "Seatbelt Unlatched" not in src and "Fasten Seatbelt" not in src
-  assert "forkSeatbeltReminder" not in sp.read_text()
+  assert "Fasten Seatbelt" not in sp.read_text()
   assert "seatbelt" not in (OPENPILOT / "selfdrive" / "selfdrived" / "selfdrived.py").read_text().lower()
 
 

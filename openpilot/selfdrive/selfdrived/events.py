@@ -665,19 +665,11 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.NO_ENTRY: NoEntryAlert("Door Open"),
   },
 
-  # Camry fork: no seatbelt message at all (user's choice). With ForkSeatbeltOptional off the event still refuses
-  # engaging and disengages, silently; with it on the event is never raised (sunnypilot/fork/seatbelt.py).
+  # Camry fork: only raised with ForkSeatbeltOptional off (sunnypilot/fork/seatbelt.py), so this message shows only when
+  # the belt check refuses engaging or disengages; never with the setting on, never just from starting the car.
   EventName.seatbeltNotLatched: {
-    ET.SOFT_DISABLE: Alert(
-      "",
-      "",
-      AlertStatus.normal, AlertSize.none,
-      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, 0.),
-    ET.NO_ENTRY: Alert(
-      "",
-      "",
-      AlertStatus.normal, AlertSize.none,
-      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, 0.),
+    ET.SOFT_DISABLE: user_soft_disable_alert("Seatbelt Unlatched"),
+    ET.NO_ENTRY: NoEntryAlert("Seatbelt Unlatched"),
   },
 
   EventName.espDisabled: {

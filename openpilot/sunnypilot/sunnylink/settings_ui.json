@@ -1631,7 +1631,7 @@
               "key": "ForkSeatbeltOptional",
               "widget": "toggle",
               "title": "Allow Engaging with Seatbelt Unbuckled",
-              "description": "Like the car's own cruise and lane tracing, an unbuckled driver's seatbelt doesn't stop steering or cruise from engaging and doesn't switch them off. No seatbelt message is shown either way. Turn off for the stock check, which refuses to engage and disengages with the belt unbuckled, without a message. Changes in Park.",
+              "description": "Like the car's own cruise and lane tracing, an unbuckled driver's seatbelt doesn't stop steering or cruise from engaging and doesn't switch them off, and no seatbelt message is shown. Turn off for the stock check, which refuses to engage and disengages with the belt unbuckled and then shows Seatbelt Unlatched. Changes in Park.",
               "enablement": [
                 {
                   "type": "any",

@@ -195,7 +195,7 @@ class ForkLayoutMici(NavScroller):
     ]
     self._seatbelt_toggle = toggle("allow engaging with seatbelt unbuckled", "ForkSeatbeltOptional",
                                    "Like the car's own cruise and lane tracing: an unbuckled driver's belt doesn't stop steering or cruise\n" +
-                                   "from engaging or switch them off. No seatbelt message is shown. Off: an unbuckled belt blocks, silently.",
+                                   "from engaging or switch them off, and no seatbelt message shows. Off: stock check, which says why it blocks.",
                                    offroad_only=True)
     self._footage_info = FootageInfo()
     self._new_pin = BigButton("new footage PIN", "", description="Makes a new PIN for the footage page.\n" +
