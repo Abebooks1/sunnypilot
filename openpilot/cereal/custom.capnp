@@ -361,7 +361,7 @@ struct OnroadEventSP @0xda96579883444c35 {
     e2eChime @23;
     laneChangeRoadEdge @24;
     bigModelReady @25;
-    forkSpeedLimitChime @26;  # Camry fork
+    forkSpeedLimitChime @26;  # Camry fork: no longer raised (speed limit chime removed), ordinal kept
     forkCruiseClassic @27;  # Camry fork: no longer raised (the mode label flashes instead), ordinal kept
     forkCruiseSmart @28;  # Camry fork: no longer raised (the mode label flashes instead), ordinal kept
     forkCruiseClassicUnavailable @29;  # Camry fork: no longer raised (classic works at all speeds), ordinal kept

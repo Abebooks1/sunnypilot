@@ -228,10 +228,6 @@ sections:
     - type: param
       key: ForkNudgeLaneKeep
       equals: true
-  - key: ForkSpeedLimitChime
-    widget: toggle
-    title: Speed Limit Change Chime
-    description: Plays a short chime and shows the new limit when the known speed limit changes.
   - key: ForkBrakeGlow
     widget: toggle
     title: Brake Glow

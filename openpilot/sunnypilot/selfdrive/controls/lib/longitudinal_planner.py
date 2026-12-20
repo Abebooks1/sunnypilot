@@ -12,7 +12,6 @@ from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.sunnypilot.fork.cruise import v_cruise_max
 from openpilot.sunnypilot.fork.longitudinal import ForkLongitudinal
 from openpilot.sunnypilot.fork.params import ForkParams
-from openpilot.sunnypilot.fork.speed_limit_chime import SpeedLimitChime
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
@@ -38,9 +37,8 @@ class LongitudinalPlannerSP:
   dt: float
 
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, mpc):
-    self.fork_params = ForkParams(bool_keys=("ForkHighCruise", "ForkSpeedLimitChime") + ForkLongitudinal.BOOL_KEYS,
+    self.fork_params = ForkParams(bool_keys=("ForkHighCruise",) + ForkLongitudinal.BOOL_KEYS,
                                   int_keys=ForkLongitudinal.INT_KEYS)
-    self.fork_speed_limit_chime = SpeedLimitChime()
     self.fork_long = ForkLongitudinal(self.fork_params)
     self.events_sp = EventsSP()
     self.resolver = SpeedLimitResolver()
@@ -78,10 +76,6 @@ class LongitudinalPlannerSP:
 
     # Speed Limit Resolver
     self.resolver.update(v_ego, sm)
-
-    # fork: chime when the speed limit changes
-    if self.fork_speed_limit_chime.update(self.fork_params["ForkSpeedLimitChime"], self.resolver.speed_limit):
-      self.events_sp.add(EventNameSP.forkSpeedLimitChime)
 
     # Speed Limit Assist
     has_speed_limit = self.resolver.speed_limit_valid or self.resolver.speed_limit_last_valid

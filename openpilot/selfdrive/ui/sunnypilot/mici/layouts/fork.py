@@ -169,7 +169,6 @@ class ForkLayoutMici(NavScroller):
       toggle("nudge-only lane keeping", "ForkNudgeLaneKeep",
              "Cruise button fully off, MADS on, above 20 km/h: steer only at the lane's edge (line, road edge or path).\n" +
              "Silent; the cruise label reads \"lane nudge\" / \"nudging\". Cruise button on: full lane centring.", offroad_only=True),
-      toggle("speed limit chime", "ForkSpeedLimitChime", "Chime and show the new limit when the speed limit changes."),
       toggle("brake glow", "ForkBrakeGlow", "Red glow along the bottom of the screen while braking."),
       toggle("cruise mode on driving screen", "ForkCruiseModeDisplay",
              "Shows SMART or CLASSIC (amber) in the bottom-left corner, dim with the cruise button off. Tap it to switch.\n" +
@@ -227,8 +226,8 @@ class ForkLayoutMici(NavScroller):
     self._scroller.add_widgets([HeatInfo(), *self._toggles[:3], self._classic_min_toggle, self._classic_min_speed,
                                 self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:7],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
-                                *self._toggles[9:15], self._footage_info, self._toggles[15], self._new_pin,
-                                *self._toggles[16:]])
+                                *self._toggles[9:14], self._footage_info, self._toggles[14], self._new_pin,
+                                *self._toggles[15:]])
 
   def _make_new_pin(self):
     try:
