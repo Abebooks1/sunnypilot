@@ -64,6 +64,7 @@ class SignHold:
     self.candidate_ms = 0.
     self.candidate_since = 0.
     self.signs_read = 0
+    self.seen_at = 0.             # time.monotonic() the shown sign was last read (again); the map fallback compares it
 
   def update(self, limit_ms: float, now: float) -> bool:
     """Feed one model reading. Returns True when the shown sign changed."""
@@ -74,6 +75,7 @@ class SignHold:
 
     if self.shown_ms and abs(to_kph(limit_ms) - to_kph(self.shown_ms)) <= SAME_KPH:
       self.candidate_ms = 0.
+      self.seen_at = now
       return False
 
     if not self.candidate_ms or abs(to_kph(limit_ms) - to_kph(self.candidate_ms)) > SAME_KPH:
@@ -83,6 +85,7 @@ class SignHold:
     if now - self.candidate_since >= STABLE_TIME:
       self.shown_ms, self.candidate_ms = self.candidate_ms, 0.
       self.signs_read += 1
+      self.seen_at = now
       return True
     return False
 
@@ -94,4 +97,5 @@ class SignHold:
       "kph": to_kph(self.shown_ms) if self.shown_ms else 0,
       "mph": to_mph(self.shown_ms) if self.shown_ms else 0,
       "signs_read": self.signs_read,
+      "seen": self.seen_at,
     }

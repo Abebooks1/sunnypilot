@@ -25,11 +25,12 @@ def slot_geometry(rect_x: float, rect_y: float, rect_w: float, compact: bool = F
 
 
 class SignView:
-  __slots__ = ("has_sign", "text")
+  __slots__ = ("has_sign", "seen", "text")
 
-  def __init__(self, text: str, has_sign: bool):
+  def __init__(self, text: str, has_sign: bool, seen: float = 0.):
     self.text = text
     self.has_sign = has_sign
+    self.seen = seen  # time.monotonic() the reader last read this sign (0: unknown); not part of equality
 
   def __eq__(self, other):
     return isinstance(other, SignView) and (self.text, self.has_sign) == (other.text, other.has_sign)
@@ -59,7 +60,7 @@ def sign_view(state: dict | None, now: float, metric: bool) -> SignView | None:
   value = int(state.get("kph" if metric else "mph") or 0)
   if value <= 0:
     return SignView("--", False)
-  return SignView(str(value), True)
+  return SignView(str(value), True, float(state.get("seen", 0) or 0))
 
 
 def map_limit_ms(resolver) -> float:
@@ -78,8 +79,9 @@ class SlotChooser:
   """Camera sign or map limit for the slot (param ForkSignMapFallback).
 
   The camera sign shows once one is read. The map limit shows before the first sign of the drive, and again whenever
-  the map limit changes after the last camera sign (a new road the camera hasn't read a sign on yet). Whichever of the
-  two changed last wins. With the reader off or stuck stale (view None) nothing is shown, as before.
+  the map limit changes after the camera last read a sign (a new road the camera hasn't read a sign on yet). Whichever
+  is newer wins: the camera reading the same sign again counts as new. With the reader off or stale (view None)
+  nothing is shown, as before. now: time.monotonic(), the clock the reader's "seen" times use.
   """
 
   def __init__(self):
@@ -91,7 +93,11 @@ class SlotChooser:
   def pick(self, view: SignView | None, map_value: int, now: float, fallback: bool) -> SignView | None:
     if view is None:
       return None
-    if view.has_sign and view.text != self._sign:
+    if not view.has_sign:
+      self._sign, self._sign_at = "", -1.   # new drive or reader restarted: no camera sign yet
+    elif view.seen > 0:
+      self._sign, self._sign_at = view.text, view.seen
+    elif view.text != self._sign:
       self._sign, self._sign_at = view.text, now
     if map_value != self._map:
       self._map = map_value

@@ -427,3 +427,34 @@ def test_slot_chooser():
   assert c.pick(SignView("100", True), 0, 7., True) == SignView("100", True)   # map lost
   assert c.pick(SignView("!", False), 0, 8., True) == SignView("!", False)
   assert c.pick(SignView("!", False), 70, 9., True) == SignView("70", True)    # reader stuck: map still helps
+
+
+def test_slot_chooser_uses_reader_seen_time():
+  from openpilot.sunnypilot.fork.sign_reader.display import SignView, SlotChooser
+  c = SlotChooser()
+  assert c.pick(SignView("--", False), 80, 5., True) == SignView("80", True)
+  assert c.pick(SignView("120", True, seen=6.), 80, 6.5, True) == SignView("120", True)
+  assert c.pick(SignView("120", True, seen=6.), 100, 8., True) == SignView("100", True)  # map changed: new road
+  # the camera reads the same 120 sign again: that's newer than the map change
+  assert c.pick(SignView("120", True, seen=9.), 100, 9.5, True) == SignView("120", True)
+
+
+def test_slot_chooser_new_drive_same_sign_value():
+  from openpilot.sunnypilot.fork.sign_reader.display import SignView, SlotChooser
+  c = SlotChooser()
+  assert c.pick(SignView("120", True), 0, 1., True) == SignView("120", True)
+  # next drive: reader starts over with no sign, map known
+  assert c.pick(SignView("--", False), 80, 50., True) == SignView("80", True)
+  # first camera sign of the new drive has the same value as last drive's: it must still win over the map
+  assert c.pick(SignView("120", True), 80, 51., True) == SignView("120", True)
+
+
+def test_hold_reports_when_sign_last_seen():
+  h = SignHold()
+  ms = 120 / 3.6
+  h.update(ms, 0.)
+  h.update(ms, 0.5)
+  assert h.state(0.5)["seen"] == 0.5
+  h.update(ms, 20.)
+  assert h.state(20.)["seen"] == 20.
+  assert sign_view(h.state(20.), 20., True).seen == 20.
