@@ -34,7 +34,6 @@ from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import Butto
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, SWITCHED_CLASSIC, SWITCHED_SMART, CLASSIC_UNAVAILABLE
 from openpilot.sunnypilot.fork.params import ForkParams
-from openpilot.sunnypilot.fork.nudge_alerts import NudgeAlerts, CHIME, DRIFTING
 from openpilot.sunnypilot.fork.nudge_lane_keep import nudge_mode as fork_nudge_mode
 
 REPLAY = "REPLAY" in os.environ
@@ -191,7 +190,6 @@ class SelfdriveD:
     # Camry fork: smart / classic cruise on the distance button (resets to smart at every start)
     self.fork_params = ForkParams(bool_keys=("ForkCruiseModes", "ForkNudgeLaneKeep"))
     self.fork_cruise_modes = CruiseModes()
-    self.fork_nudge_alerts = NudgeAlerts()
 
   def update_events(self, CS):
     """Compute onroadEvents from carState"""
@@ -344,7 +342,9 @@ class SelfdriveD:
         self.events.add(EventName.calibrationInvalid)
 
     # Lane departure warning
-    if self.is_ldw_enabled and self.sm.valid['driverAssistance']:
+    # Camry fork: no warning while nudge-only lane keeping is in charge (cruise main button fully off), the nudge itself is the cue
+    fork_nudging = fork_nudge_mode(self.fork_params["ForkNudgeLaneKeep"], self.mads.active, CS, self.enabled)
+    if self.is_ldw_enabled and self.sm.valid['driverAssistance'] and not fork_nudging:
       if self.sm['driverAssistance'].leftLaneDeparture or self.sm['driverAssistance'].rightLaneDeparture:
         self.events.add(EventName.ldw)
 
@@ -545,14 +545,6 @@ class SelfdriveD:
         self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseSmart)
       elif change == CLASSIC_UNAVAILABLE:
         self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassicUnavailable)
-
-    # Camry fork: nudge-only lane keeping chimes on each nudge and warns when nudges come often
-    nudge_mode = fork_nudge_mode(self.fork_params["ForkNudgeLaneKeep"], self.mads.active, CS, self.enabled)
-    nudge = self.fork_nudge_alerts.update(nudge_mode, self.sm['carControl'].latActive, self.sm.frame * DT_CTRL)
-    if nudge == CHIME:
-      self.events_sp.add(custom.OnroadEventSP.EventName.forkNudgeStart)
-    elif nudge == DRIFTING:
-      self.events_sp.add(custom.OnroadEventSP.EventName.forkNudgeDrifting)
 
     # Decrement personality on distance button press
     if self.CP.openpilotLongitudinalControl and not fork_release_used:

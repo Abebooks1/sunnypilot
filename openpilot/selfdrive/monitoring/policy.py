@@ -538,9 +538,8 @@ class DriverMonitoring:
       enabled = sm['selfdriveState'].enabled or sm['carControl'].latActive
       if self.fork_nudge_lane_keep and not cruise_main_on(sm['carState'], sm['selfdriveState'].enabled):
         # fork: with the cruise main button fully off, nudge-only lane keeping steers only in short nudges like
-        # the car's own lane keeping assist, so distraction isn't counted; each nudge chimes and frequent nudges
-        # warn instead (sunnypilot/fork/nudge_alerts.py). With the main button on (set speed or not), monitoring
-        # runs as usual.
+        # the car's own lane keeping assist, so distraction isn't counted (the user asked for no alerts in this
+        # mode). With the main button on (set speed or not), monitoring runs as usual.
         enabled = False
       wrong_gear = sm['carState'].gearShifter not in (car.CarState.GearShifter.drive, car.CarState.GearShifter.low)
       lowspeed = car_speed < self.settings._ALERT_MIN_SPEED

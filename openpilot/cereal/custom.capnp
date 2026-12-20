@@ -365,8 +365,8 @@ struct OnroadEventSP @0xda96579883444c35 {
     forkCruiseClassic @27;  # Camry fork
     forkCruiseSmart @28;  # Camry fork
     forkCruiseClassicUnavailable @29;  # Camry fork
-    forkNudgeStart @30;  # Camry fork
-    forkNudgeDrifting @31;  # Camry fork
+    forkNudgeStart @30;  # Camry fork: no longer raised (nudges are silent), ordinal kept
+    forkNudgeDrifting @31;  # Camry fork: no longer raised (nudges are silent), ordinal kept
   }
 }
 

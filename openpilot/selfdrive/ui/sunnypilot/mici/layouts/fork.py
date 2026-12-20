@@ -159,7 +159,7 @@ class ForkLayoutMici(NavScroller):
              offroad_only=True),
       toggle("nudge-only lane keeping", "ForkNudgeLaneKeep",
              "With the cruise button fully off and MADS on, steer only when drifting close to a lane line, above 20 km/h.\n" +
-             "Each nudge chimes; 3 in a minute warn you. Driver monitoring is off then. Cruise button on: full lane centring.", offroad_only=True),
+             "Silent: no chimes or alerts, and driver monitoring is off then. Cruise button on: full lane centring.", offroad_only=True),
       toggle("speed limit chime", "ForkSpeedLimitChime", "Chime and show the new limit when the speed limit changes."),
       toggle("brake glow", "ForkBrakeGlow", "Red glow along the bottom of the screen while braking."),
       toggle("temperature on driving screen", "ForkHeatDisplay",
