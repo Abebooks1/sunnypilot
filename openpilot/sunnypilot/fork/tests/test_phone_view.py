@@ -52,3 +52,14 @@ def test_opview_request_without_enabled_builds():
 
 def test_explicit_enabled_is_kept():
   assert phone_view.with_lan_defaults({"enabled": False})["enabled"] is False
+
+
+def test_webrtcd_stopping_never_ends_engagement():
+  """webrtcd runs while driving for the phone view; if it crashes or restarts, selfdrived must not raise
+  "Process Not Running" (a soft disable) for a process that takes no part in driving."""
+  import re
+  from pathlib import Path
+  op = Path(__file__).resolve().parents[3]
+  src = (op / "selfdrive" / "selfdrived" / "selfdrived.py").read_text()
+  m = re.search(r"self\.ignored_processes = \{([^}]*)\}", src)
+  assert m and "'webrtcd'" in m.group(1)
