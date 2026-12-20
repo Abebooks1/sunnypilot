@@ -212,6 +212,11 @@ sections:
     widget: toggle
     title: Temperature on Driving Screen
     description: Shows the comma's hottest temperature in the bottom-left corner while driving.
+  - key: ForkRadarDistance
+    widget: toggle
+    title: Radar Distance on Driving Screen
+    description: Shows the distance to the car ahead in the bottom-right corner, as the car's own radar measures it. Only
+      radar figures are shown; with no radar target ahead it reads --, never a camera estimate.
   - key: ForkPhoneView
     widget: toggle
     title: Driving View on Phone
