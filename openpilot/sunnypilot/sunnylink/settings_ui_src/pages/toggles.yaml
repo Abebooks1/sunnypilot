@@ -69,9 +69,10 @@ sections:
     widget: toggle
     title: Smart and Classic Cruise (No Autospeed)
     description: The set speed is the cruising speed and the driving model no longer slows for curves on its own. Each drive
-      starts in smart cruise, which slows for the car ahead. Hold the steering wheel distance button for 1 second to switch
-      to classic cruise, a steady speed where you handle traffic ahead while the comma keeps steering; hold it again to go
-      back. Classic cruise works above 30 km/h and returns to smart below 25 km/h.
+      starts in smart cruise, which slows for the car ahead. While cruise is engaged, hold the steering wheel distance button
+      for 1 second, or tap it twice quickly, to switch to classic cruise, a steady speed where you handle traffic ahead
+      while the comma keeps steering; do it again to go back. Classic cruise works above 30 km/h and returns to smart
+      below 25 km/h.
     enablement:
     - $ref: '#/macros/offroad'
   - key: ForkRedLightStops

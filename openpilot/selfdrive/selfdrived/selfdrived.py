@@ -546,6 +546,11 @@ class SelfdriveD:
       elif change == CLASSIC_UNAVAILABLE:
         self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassicUnavailable)
 
+    # Camry fork: a double tap of the distance button switched cruise mode, so give back the first tap's distance step
+    if self.CP.openpilotLongitudinalControl and fork_release_used and self.fork_cruise_modes.undo_tap:
+      self.personality = (self.personality + 1) % 3
+      self.params.put('LongitudinalPersonality', self.personality)
+
     # Decrement personality on distance button press
     if self.CP.openpilotLongitudinalControl and not fork_release_used:
       if any(not be.pressed and be.type == ButtonType.gapAdjustCruise for be in CS.buttonEvents):

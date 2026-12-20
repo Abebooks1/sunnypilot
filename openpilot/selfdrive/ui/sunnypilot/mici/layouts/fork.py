@@ -142,7 +142,8 @@ class ForkLayoutMici(NavScroller):
              "Raises the planning cap from 145 to 180 km/h. The model is untested above 145 km/h.", offroad_only=True),
       toggle("smart and classic cruise", "ForkCruiseModes",
              "No Autospeed. Starts in smart cruise, which slows for the car ahead.\n" +
-             "Hold the distance button 1 s for classic cruise: steady speed, you handle traffic ahead.", offroad_only=True),
+             "While engaged, hold the distance button 1 s or tap it twice quickly for classic cruise (above 30 km/h):\n" +
+             "steady speed, you handle traffic ahead. Do it again to go back.", offroad_only=True),
       toggle("red light stops", "ForkRedLightStops",
              "In smart cruise, still stop for red lights and stop signs when no car is ahead.", offroad_only=True),
       toggle("human-like following", "ForkHumanFollowing",

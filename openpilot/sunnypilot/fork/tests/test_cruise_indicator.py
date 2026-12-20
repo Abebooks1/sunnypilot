@@ -50,3 +50,39 @@ def test_field_names_in_schema():
   assert re.search(r"^\s*cruiseState @\d+ :CruiseState", car, re.MULTILINE)
   cs = car.index("struct CruiseState {")
   assert re.search(r"^\s*available @\d+ :Bool", car[cs:cs + 1500], re.MULTILINE)
+
+
+def test_gap_button_bit_matches_schema():
+  import re
+  from pathlib import Path
+  from openpilot.sunnypilot.fork.cruise_indicator import GAP_ADJUST_CRUISE
+  fork = Path(__file__).resolve().parents[1]
+  car = (fork.parents[2] / "opendbc_repo/opendbc/car/car.capnp").read_text()
+  assert re.search(rf"gapAdjustCruise @{GAP_ADJUST_CRUISE};", car)
+  assert re.search(r"buttonsPressed @\d+ :UInt16", (fork.parents[1] / "cereal/custom.capnp").read_text())
+
+
+def test_gap_button_down():
+  from openpilot.sunnypilot.fork.cruise_indicator import gap_button_down
+  assert gap_button_down(_SM(selfdriveStateSP=NS(buttonsPressed=1 << 11)))
+  assert not gap_button_down(_SM(selfdriveStateSP=NS(buttonsPressed=1 << 3)))
+  assert not gap_button_down(_SM(valid=False, selfdriveStateSP=NS(buttonsPressed=1 << 11)))
+
+
+def test_hold_bar_and_switch_highlight():
+  from openpilot.sunnypilot.fork.cruise_indicator import CueTracker, HIGHLIGHT_TIME
+  from openpilot.sunnypilot.fork.cruise_modes import HOLD_TIME
+  smart, classic = cruise_indicator(True, True, True, False), cruise_indicator(True, True, True, True)
+  cues = CueTracker()
+  assert cues.update(smart, False, 0.0) == (None, False)
+  assert cues.update(smart, True, 0.1) == (0.0, False)
+  progress, _ = cues.update(smart, True, 0.1 + HOLD_TIME / 2)
+  assert abs(progress - 0.5) < 1e-6
+  assert cues.update(classic, True, 0.1 + HOLD_TIME) == (1.0, True)
+  assert cues.update(classic, False, 0.2 + HOLD_TIME) == (None, True)
+  assert cues.update(classic, False, 0.2 + HOLD_TIME + HIGHLIGHT_TIME) == (None, False)
+  # no bar with cruise not engaged, and engaging is not a switch
+  off = cruise_indicator(True, False, False, False)
+  cues = CueTracker()
+  assert cues.update(off, True, 0.0) == (None, False)
+  assert cues.update(smart, False, 0.1) == (None, False)
