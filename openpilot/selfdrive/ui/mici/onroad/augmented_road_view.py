@@ -6,6 +6,7 @@ from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
 from openpilot.selfdrive.ui.mici.onroad.alert_renderer import AlertRenderer
+from openpilot.selfdrive.ui.sunnypilot.mici.onroad.settings_prompt import SettingsPrompt
 from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
 from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
 from openpilot.selfdrive.ui.mici.onroad.hud_renderer import HudRenderer
@@ -176,6 +177,9 @@ class AugmentedRoadView(CameraView):
     self._content_rect = rl.Rectangle()
     self._last_click_time = 0.0
     self._fork_label_press = False  # camry fork: press started on the cruise mode label
+    self._fork_prompt_press = False  # camry fork: press started on the settings-from-GitHub card
+    self._settings_prompt = SettingsPrompt()
+    self._settings_prompt_drawn = False
 
     # Bookmark icon with swipe gesture
     self._bookmark_icon = BookmarkIcon(bookmark_callback)
@@ -204,6 +208,7 @@ class AugmentedRoadView(CameraView):
 
   def _update_state(self):
     super()._update_state()
+    self._settings_prompt.update()
 
     # update offroad label
     if ui_state.panda_type == log.PandaState.PandaType.unknown:
@@ -221,11 +226,21 @@ class AugmentedRoadView(CameraView):
 
   def _handle_mouse_press(self, mouse_pos: MousePos):
     super()._handle_mouse_press(mouse_pos)
+    # camry fork: a press on the settings card answers it instead of leaving the road view
+    self._fork_prompt_press = bool(self._settings_prompt_drawn and self._settings_prompt.hit(mouse_pos))
+    if self._fork_prompt_press:
+      self._settings_prompt.press(mouse_pos)
+      self._fork_label_press = False
+      return
     # camry fork: a tap that starts on the cruise mode label switches smart / classic instead of leaving the road view
     label = getattr(self._hud_renderer, "cruise_mode_indicator", None)
     self._fork_label_press = bool(ui_state.started and label is not None and label.hit(mouse_pos))
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
+    if getattr(self, "_fork_prompt_press", False):
+      self._fork_prompt_press = False
+      self._settings_prompt.release(mouse_pos)
+      return
     label = getattr(self._hud_renderer, "cruise_mode_indicator", None)
     if getattr(self, "_fork_label_press", False) and label is not None and label.hit(mouse_pos):
       self._fork_label_press = False
@@ -245,6 +260,8 @@ class AugmentedRoadView(CameraView):
       self._hud_renderer.set_wheel_critical_icon(False)
       self._driver_state_renderer.set_warning(False)
       self._render_left_panel(False)
+      self._render_settings_prompt(rl.Rectangle(self.rect.x + SIDE_PANEL_WIDTH, self.rect.y,
+                                                self.rect.width - SIDE_PANEL_WIDTH, self.rect.height), None)
       return
 
     self._switch_stream_if_needed(ui_state.sm)
@@ -304,6 +321,7 @@ class AugmentedRoadView(CameraView):
     rl.end_scissor_mode()
 
     self._render_left_panel(show_navigation)
+    self._render_settings_prompt(self._content_rect, alert_to_render)
 
     # Custom UI extension point - add custom overlays here
     # Use self._content_rect for positioning within camera bounds
@@ -311,6 +329,12 @@ class AugmentedRoadView(CameraView):
       self._navigation.render(rl.Rectangle(self._content_rect.x + self._content_rect.width, self.rect.y, PANEL_WIDTH, self.rect.height))
 
     self._bookmark_icon.render(self.rect)
+
+  def _render_settings_prompt(self, rect: rl.Rectangle, alert) -> None:
+    # camry fork: never over sunnypilot's own alerts; the card comes back once the alert has gone
+    self._settings_prompt_drawn = alert is None and self._settings_prompt.showing()
+    if self._settings_prompt_drawn:
+      self._settings_prompt.render(rect)
 
   def _render_offroad_text(self, rect: rl.Rectangle):
     rect = rl.Rectangle(rect.x + 8, rect.y + 8, rect.width - 16, rect.height - 16)

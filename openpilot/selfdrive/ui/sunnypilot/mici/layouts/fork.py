@@ -4,6 +4,7 @@ Camry fork settings page for the comma four screen.
 Holds the device heat panel and the fork's own toggles. Every toggle here
 is a plain param; turning one off returns that part to stock sunnypilot.
 """
+import json
 import time
 
 import raylib_nb as rl
@@ -17,6 +18,7 @@ from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, C
                                                     CLASSIC_MIN_SPEED_STEP)
 from openpilot.sunnypilot.fork.longitudinal import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
 from openpilot.sunnypilot.fork.park import settings_unlocked
+from openpilot.sunnypilot.fork import remote_settingsd
 from openpilot.sunnypilot.fork.thermal import heat_summary
 from openpilot.system.ui.lib.application import FontWeight
 from openpilot.system.ui.widgets import Widget
@@ -88,6 +90,47 @@ class FootageInfo(Widget):
         url = page_url()
         main = url.removeprefix("http://") if url else "join Wi-Fi or a hotspot"
         self._lines = (main, f"PIN {pin}")
+    return self._lines
+
+  def refresh(self):
+    self._read_at = -1e9
+
+  def _render(self, _):
+    self._header.set_position(self._rect.x + 20, self._rect.y - 10)
+    self._header.render()
+    self._main.set_position(self._rect.x + 20, self._rect.y + 60)
+    self._main.render()
+    self._detail.set_position(self._rect.x + 20, self._rect.y + 120)
+    self._detail.render()
+
+
+class RemoteSettingsInfo(Widget):
+  """Status of camry-settings.txt on GitHub ("ForkRemoteSettings"): when it was last checked and what it did."""
+  def __init__(self):
+    super().__init__()
+    self.set_rect(rl.Rectangle(0, 0, 420, 180))
+    self._params = Params()
+    self._lines = ("", "")
+    self._read_at = -1e9
+    header_color = rl.Color(255, 255, 255, int(255 * 0.9))
+    sub_color = rl.Color(255, 255, 255, int(255 * 0.9 * 0.65))
+    max_width = int(self._rect.width - 20)
+    self._header = UnifiedLabel("settings from GitHub", 48, max_width=max_width, text_color=header_color,
+                                font_weight=FontWeight.DISPLAY)
+    self._main = UnifiedLabel(lambda: self._read()[0], 30, max_width=max_width, text_color=header_color, font_weight=FontWeight.SEMI_BOLD)
+    self._detail = UnifiedLabel(lambda: self._read()[1], 30, max_width=max_width, text_color=sub_color, font_weight=FontWeight.SEMI_BOLD)
+
+  def _read(self) -> tuple[str, str]:
+    now = time.monotonic()
+    if now - self._read_at > 2:
+      self._read_at = now
+      try:
+        raw = self._params.get(remote_settingsd.STATE_PARAM)
+        state = json.loads(raw) if raw else {}
+      except Exception:
+        state = {}
+      self._lines = remote_settingsd.status_lines(state, time.time(),  # noqa: TID251  (wall clock: the check time is saved across restarts)
+                                                    self._params.get_bool(remote_settingsd.PARAM))
     return self._lines
 
   def refresh(self):
@@ -197,6 +240,10 @@ class ForkLayoutMici(NavScroller):
                                    "Like the car's own cruise and lane tracing: an unbuckled driver's belt doesn't stop steering or cruise\n" +
                                    "from engaging or switch them off, and no seatbelt message shows. Off: stock check, which says why it blocks.",
                                    offroad_only=True)
+    self._remote_info = RemoteSettingsInfo()
+    self._remote_toggle = toggle("settings from GitHub", "ForkRemoteSettings",
+                                 "Checks camry-settings.txt in your GitHub fork every few minutes while the comma has internet.\n" +
+                                 "Changed lines show on the driving screen with install now / at next start.")
     self._footage_info = FootageInfo()
     self._new_pin = BigButton("new footage PIN", "", description="Makes a new PIN for the footage page.\n" +
                               "Phones and computers that used the old PIN have to enter the new one.")
@@ -234,7 +281,7 @@ class ForkLayoutMici(NavScroller):
                                 self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:7],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
                                 *self._toggles[9:15], self._footage_info, self._toggles[15], self._new_pin,
-                                *self._toggles[16:]])
+                                *self._toggles[16:], self._remote_info, self._remote_toggle])
 
   def _make_new_pin(self):
     try:
@@ -252,6 +299,8 @@ class ForkLayoutMici(NavScroller):
     self._coast_lead_time._load_value()
     self._classic_min_toggle.refresh()
     self._seatbelt_toggle.refresh()
+    self._remote_toggle.refresh()
+    self._remote_info.refresh()
     self._classic_min_speed._load_value()
     self._nudge_point._load_value()
     self._nudge_strength._load_value()

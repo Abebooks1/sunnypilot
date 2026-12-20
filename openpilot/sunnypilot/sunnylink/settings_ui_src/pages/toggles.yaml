@@ -284,3 +284,9 @@ sections:
     widget: toggle
     title: Keep Cabin Video on Device
     description: Driver camera video is never uploaded or sent as a clip, even when recorded.
+  - key: ForkRemoteSettings
+    widget: toggle
+    title: Settings from GitHub
+    description: Checks camry-settings.txt at the top of your GitHub fork's camry-custom branch every few minutes while
+      the comma has internet. When lines have changed, the driving screen lists them and asks to install now or at the
+      next start. Driving settings wait until cruise and steering are disengaged. Lines you don't change are left alone.

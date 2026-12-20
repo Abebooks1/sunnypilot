@@ -160,7 +160,7 @@ class SelfdriveD:
 
     # camry fork: webrtcd (runs while driving for the phone view, ForkPhoneView) and the footage page (runs with the
     # car on, answers only in Park) take no part in driving, so neither may block or end engagement if it stops or restarts
-    self.ignored_processes = {'mapd', 'webrtcd', 'fork_footage', }
+    self.ignored_processes = {'mapd', 'webrtcd', 'fork_footage', 'fork_remote_settings', }
 
     # Determine startup event
     is_remote = build_metadata.openpilot.comma_remote or build_metadata.openpilot.sunnypilot_remote

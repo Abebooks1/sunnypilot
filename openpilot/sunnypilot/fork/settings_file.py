@@ -1,0 +1,221 @@
+"""
+Camry fork: the settings file on GitHub (camry-settings.txt at the top of the camry-custom branch).
+
+The user edits that file in a browser; fork/remote_settingsd.py fetches it whenever the comma has internet and applies the
+lines that changed. This module holds the list of settings the file may set, reads (parses and checks) the file, and
+writes a fresh copy of it with the default values. It never touches anything but the fork's own setting params: the
+footage PIN, the remembered cruise mode and the switch for this feature itself are not in the list, so a line naming
+them is ignored.
+"""
+from dataclasses import dataclass, field
+
+from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_MIN,
+                                                    CLASSIC_MIN_SPEED_STEP)
+
+# same numbers as longitudinal.COAST_LEAD_TIME_* (test_settings_file checks); not imported, because longitudinal pulls in
+# the MPC solver, which this small background process has no use for
+COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_DEFAULT = 2, 15, 6
+
+FILE_NAME = "camry-settings.txt"
+SYNC_KEY = "sync"
+MAX_FILE_BYTES = 64 * 1024
+
+# fork params that are deliberately not in the file: remembered state, the footage PIN (a secret; the repo is public),
+# and the switch for the settings file itself (turning it off from the file could not be undone from the file)
+NOT_IN_FILE = {"ForkCruiseClassic", "ForkCruiseModeTap", "ForkFootagePin", "ForkRemoteSettings"}
+
+TRUE_WORDS = {"on", "1", "yes", "true"}
+FALSE_WORDS = {"off", "0", "no", "false"}
+
+
+@dataclass(frozen=True)
+class Setting:
+  key: str
+  label: str
+  note: str
+  default: bool | int
+  words: tuple[str, ...] = ()  # INT settings picked by name: words[i] means value i
+  low: int = 0
+  high: int = 0
+  step: int = 1
+  unit: str = ""
+
+  @property
+  def is_bool(self) -> bool:
+    return isinstance(self.default, bool)
+
+  def allowed(self) -> str:
+    if self.is_bool:
+      return "on or off"
+    if self.words:
+      return ", ".join(self.words)
+    step = f", steps of {self.step}" if self.step != 1 else ""
+    return f"{self.low} to {self.high}{' ' + self.unit if self.unit else ''}{step}"
+
+  def show(self, value: bool | int) -> str:
+    if self.is_bool:
+      return "on" if value else "off"
+    if self.words and 0 <= int(value) < len(self.words):
+      return self.words[int(value)]
+    return str(int(value))
+
+  def check(self, text: str) -> tuple[bool | int | None, str]:
+    """(value, "") when the text is allowed for this setting, else (None, why)."""
+    t = " ".join(text.strip().lower().split())
+    if self.is_bool:
+      if t in TRUE_WORDS:
+        return True, ""
+      if t in FALSE_WORDS:
+        return False, ""
+      return None, f"use on or off, not '{text.strip()}'"
+    if self.words:
+      for i, word in enumerate(self.words):
+        if t == word or t in WORD_ALIASES.get(word, ()):
+          return i, ""
+      if t.isdigit() and int(t) < len(self.words):
+        return int(t), ""
+      return None, f"use {self.allowed()}, not '{text.strip()}'"
+    for suffix in (self.unit, "s", "kmh", "km/h"):
+      if suffix and t.endswith(suffix):
+        t = t[:-len(suffix)].strip()
+    if not t.lstrip("-").isdigit():
+      return None, f"use a whole number {self.allowed()}, not '{text.strip()}'"
+    n = int(t)
+    if not self.low <= n <= self.high:
+      return None, f"{n} is outside {self.allowed()}"
+    if (n - self.low) % self.step:
+      return None, f"{n} is not on a step of {self.step} from {self.low}"
+    return n, ""
+
+
+WORD_ALIASES = {"eco+": ("eco+ coast", "eco plus", "coast"), "line": ("at the line", "at line")}
+
+
+def _b(key, label, note, default=True):
+  return Setting(key, label, note, default)
+
+
+# same order as the camry fork page on the comma
+SETTINGS: tuple[Setting, ...] = (
+  _b("ForkStagedDM", "staged driver monitoring",
+     "Alerts at about 90, 120 and 240 s of not watching the road; a steering press clears the alert."),
+  _b("ForkSeatbeltOptional", "allow engaging with seatbelt unbuckled",
+     "An unbuckled driver's belt doesn't stop steering or cruise. off = stock check."),
+  _b("ForkHighCruise", "top speed 180 km/h", "Raises the planning cap from 145 to 180 km/h."),
+  _b("ForkCruiseModes", "smart and classic cruise",
+     "No Autospeed. Smart slows for the car ahead, classic holds a steady speed. Switch with a 1 s distance button hold."),
+  _b("ForkClassicMinSpeedOn", "classic minimum speed",
+     "on: classic changes to smart below the speed set on the next line.", default=False),
+  Setting("ForkClassicMinSpeed", "classic changes to smart below", "Used only with classic minimum speed on.",
+          CLASSIC_MIN_SPEED_DEFAULT, low=CLASSIC_MIN_SPEED_MIN, high=CLASSIC_MIN_SPEED_MAX, step=CLASSIC_MIN_SPEED_STEP,
+          unit="km/h"),
+  _b("ForkRedLightStops", "red light stops", "In smart cruise, still stop for red lights and stop signs."),
+  Setting("ForkAccelProfile", "acceleration profile", "Caps how hard the car accelerates. Braking is not changed.",
+          2, words=("stock", "eco", "normal", "sport")),
+  Setting("ForkDecelProfile", "braking profile",
+          "How hard the car slows when you lower the set speed and nothing is ahead. eco+ mostly coasts.",
+          1, words=("stock", "eco", "eco+")),
+  _b("ForkHumanFollowing", "human-like following", "Follows a little closer when the car ahead pulls away."),
+  _b("ForkAdaptiveFollowing", "adaptive following", "Close gap below 60 km/h, your chosen gap above 70 km/h."),
+  _b("ForkTrafficCoast", "early coasting for traffic", "Lets off the gas early when traffic ahead is slower."),
+  Setting("ForkCoastLeadTime", "coasting starts", "Seconds before the normal gap that the gas comes off.",
+          COAST_LEAD_TIME_DEFAULT, low=COAST_LEAD_TIME_MIN, high=COAST_LEAD_TIME_MAX, unit="s"),
+  _b("ForkNoLeadCoast", "coast when the road is clear",
+     "With no car close ahead, rolls instead of braking gently near the set speed (up to 5 km/h over downhill)."),
+  _b("ForkNudgeLaneKeep", "nudge-only lane keeping",
+     "Cruise button fully off, MADS on, above 20 km/h: steer only at the lane's edge."),
+  Setting("ForkNudgePoint", "nudge starts", "early: tyre about 10 cm from the line. line: at the paint. late: halfway on.",
+          1, words=("early", "line", "late")),
+  Setting("ForkNudgeStrength", "nudge strength", "gentle follows the lane path only; firm and strong push harder.",
+          1, words=("gentle", "firm", "strong")),
+  _b("ForkBrakeGlow", "brake glow", "Red glow along the bottom of the screen while braking."),
+  _b("ForkCruiseModeDisplay", "cruise mode on driving screen", "SMART or CLASSIC in the bottom-left corner."),
+  _b("ForkRadarDistance", "radar distance on driving screen", "Radar distance to the car ahead, bottom-right."),
+  _b("ForkTimeGap", "time gap on driving screen", "Radar time gap in the left column, in place of the distance bars."),
+  _b("ForkLeadSpeed", "car-ahead speed on driving screen", "Radar speed of the car ahead in the left column."),
+  _b("ForkPhoneView", "driving view on phone", "The opview app on the same Wi-Fi or hotspot shows the road camera."),
+  _b("ForkFootagePage", "footage page", "Drives on a phone or computer on the same Wi-Fi or hotspot, in Park."),
+  _b("ForkCabinCamLocalOnly", "keep cabin video on device", "Driver camera video is never uploaded."),
+)
+BY_KEY = {s.key: s for s in SETTINGS}
+
+
+@dataclass
+class ParsedFile:
+  values: dict[str, bool | int] = field(default_factory=dict)
+  sync: int | None = None
+  rejected: list[tuple[int, str, str]] = field(default_factory=list)  # (line number, name, why)
+  ignored: list[tuple[int, str]] = field(default_factory=list)  # (line number, name) not a setting in the list
+
+
+def parse(text: str) -> ParsedFile:
+  """Reads the settings file. Every line is 'name = value'; '#' starts a comment. Bad lines are reported, never applied;
+  the rest of the file still counts. A name given twice is rejected both times."""
+  out = ParsedFile()
+  seen_at: dict[str, int] = {}
+  twice: set[str] = set()
+  for number, raw in enumerate(text.splitlines(), start=1):
+    line = raw.split("#", 1)[0].strip()
+    if not line:
+      continue
+    if "=" not in line:
+      out.rejected.append((number, line[:40], "no '=' on this line"))
+      continue
+    name, value = (part.strip() for part in line.split("=", 1))
+    if name.lower() == SYNC_KEY:
+      v = value.strip()
+      if v.lstrip("-").isdigit():
+        out.sync = int(v)
+      else:
+        out.rejected.append((number, SYNC_KEY, f"use a whole number, not '{v}'"))
+      continue
+    setting = BY_KEY.get(name)
+    if setting is None:
+      out.ignored.append((number, name[:40]))
+      continue
+    if name in seen_at:
+      twice.add(name)
+      out.rejected.append((number, name, f"also set on line {seen_at[name]}"))
+      continue
+    seen_at[name] = number
+    checked, why = setting.check(value)
+    if checked is None:
+      out.rejected.append((number, name, why))
+    else:
+      out.values[name] = checked
+  for name in twice:
+    out.values.pop(name, None)
+    first = seen_at[name]
+    out.rejected.append((first, name, "set more than once"))
+  out.rejected.sort()
+  return out
+
+
+HEADER = """\
+# Camry fork settings
+#
+# Change a value after the '=' and commit. Whenever your comma has internet it checks this file every few minutes.
+# When lines have changed, the comma's driving screen lists them and asks: "install now" or "at next start".
+# Nothing changes until you tap one.
+#   - install now: settings marked (driving) go in at once if cruise and steering are off, otherwise the moment you
+#     disengage; the others go in at once
+#   - at next start: the same, the next time you start the car
+# Only lines you change here are offered, so changes you make on the comma's screen or in sunnylink stay until you
+# change that line here. To offer every line in this file once, even unchanged ones, raise the number after 'sync'.
+# The camry fork page on the comma shows when it last checked and any line it couldn't use.
+# Lines starting with # are notes and can be anything.
+
+sync = 0
+"""
+
+
+def render(values: dict[str, bool | int] | None = None) -> str:
+  """The settings file with the given values (defaults for anything not given)."""
+  from openpilot.sunnypilot.fork.park import FORK_DRIVING_KEYS
+  values = values or {}
+  parts = [HEADER]
+  for s in SETTINGS:
+    driving = " (driving)" if s.key in FORK_DRIVING_KEYS else ""
+    parts.append(f"\n# {s.label}{driving}: {s.allowed()}. Default {s.show(s.default)}.\n# {s.note}\n" +
+                 f"{s.key} = {s.show(values.get(s.key, s.default))}\n")
+  return "".join(parts)

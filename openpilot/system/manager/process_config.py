@@ -81,6 +81,10 @@ def fork_footage_page(started: bool, params: Params, CP: car.CarParams) -> bool:
   # never affect driving
   return params.get_bool("ForkFootagePage")
 
+def fork_remote_settings(started: bool, params: Params, CP: car.CarParams) -> bool:
+  # camry fork: settings from camry-settings.txt on GitHub, car off or on; selfdrived ignores this process
+  return params.get_bool("ForkRemoteSettings")
+
 def use_copyparty(started, params, CP: car.CarParams) -> bool:
   return bool(params.get_bool("EnableCopyparty"))
 
@@ -168,6 +172,7 @@ procs = [
   PythonProcess("uploader", "openpilot.system.loggerd.uploader", uploader_ready),
   PythonProcess("statsd", "openpilot.sunnypilot.system.statsd", always_run),
   PythonProcess("fork_footage", "openpilot.sunnypilot.fork.footage.server", fork_footage_page),
+  PythonProcess("fork_remote_settings", "openpilot.sunnypilot.fork.remote_settingsd", fork_remote_settings),
 
   # debug procs
   PythonProcess("webrtcd", "openpilot.system.webrtc.webrtcd", or_(livestream, or_(notcar, fork_phone_view))),
