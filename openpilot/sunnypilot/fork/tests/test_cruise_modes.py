@@ -23,10 +23,9 @@ def _hold(cm, seconds, start=0.0, available=True):
 
 
 def _tap(cm, t, length=0.15, available=True):
-  """A short press at time t. Returns (change, release used, undo_tap) from the release frame."""
+  """A short press at time t. Returns (change, release used) from the release frame."""
   cm.update(_ev(True), t, available)
-  change, used = cm.update(_ev(False), t + length, available)
-  return change, used, cm.undo_tap
+  return cm.update(_ev(False), t + length, available)
 
 
 def test_starts_in_the_remembered_mode():
@@ -60,10 +59,10 @@ def test_no_speed_limit():
 def test_choice_survives_disengage_and_main_off():
   cm = CruiseModes()
   _hold(cm, HOLD_TIME + 0.1)
-  cm.update([], 20.0, False)   # main button off / not available
+  cm.update([], 20.0, True)    # main button off: still available (the car is on)
   assert cm.classic
   changes, used = _hold(cm, HOLD_TIME + 0.5, start=30.0, available=False)
-  assert changes == [] and not used and cm.classic   # presses with cruise off do nothing
+  assert changes == [] and not used and cm.classic   # not available (no openpilot longitudinal): nothing happens
 
 
 def test_no_button_no_change():
@@ -72,37 +71,12 @@ def test_no_button_no_change():
   assert change is None and not cm.classic
 
 
-def test_double_tap_switches_and_undoes_the_first_distance_step():
+def test_double_tap_no_longer_switches():
+  # the user asked for the long press only: two quick taps are two following-distance presses
   cm = CruiseModes()
-  assert _tap(cm, 0.0) == (None, False, False)   # first tap: a normal following-distance press
-  assert _tap(cm, 0.4) == (SWITCHED_CLASSIC, True, True)
-  assert cm.classic
-  cm.update([], 0.6, True)
-  assert not cm.undo_tap   # only on the switching frame
-  assert _tap(cm, 5.0) == (None, False, False)
-  assert _tap(cm, 5.45) == (SWITCHED_SMART, True, True)
-  assert not cm.classic
-
-
-def test_slow_taps_stay_distance_presses():
-  cm = CruiseModes()
-  assert _tap(cm, 0.0) == (None, False, False)
-  assert _tap(cm, 1.5) == (None, False, False)
-  assert not cm.classic
-
-
-def test_triple_tap_switches_once():
-  cm = CruiseModes()
-  _tap(cm, 0.0)
-  assert _tap(cm, 0.3)[0] == SWITCHED_CLASSIC
-  assert _tap(cm, 0.6) == (None, False, False)
-  assert cm.classic
-
-
-def test_double_tap_needs_cruise_main_on():
-  cm = CruiseModes()
-  _tap(cm, 0.0, available=False)
-  assert _tap(cm, 0.3, available=False) == (None, False, False)
+  assert _tap(cm, 0.0) == (None, False)
+  assert _tap(cm, 0.3) == (None, False)
+  assert _tap(cm, 0.6) == (None, False)
   assert not cm.classic
 
 
@@ -110,7 +84,19 @@ def test_hold_after_a_tap_switches_once():
   cm = CruiseModes()
   _tap(cm, 0.0)
   changes, used = _hold(cm, HOLD_TIME + 0.2, start=0.3)
-  assert changes == [SWITCHED_CLASSIC] and used and not cm.undo_tap
+  assert changes == [SWITCHED_CLASSIC] and used
+
+
+def test_screen_tap_toggles():
+  cm = CruiseModes()
+  assert cm.toggle(True) == SWITCHED_CLASSIC and cm.classic
+  assert cm.toggle(True) == SWITCHED_SMART and not cm.classic
+  assert cm.toggle(False) is None and not cm.classic
+
+
+def test_no_double_tap_code_left():
+  import openpilot.sunnypilot.fork.cruise_modes as m
+  assert not hasattr(m, "TAP_MAX") and not hasattr(m, "DOUBLE_TAP_WINDOW") and not hasattr(CruiseModes(), "undo_tap")
 
 
 def test_classic_min_speed_option():

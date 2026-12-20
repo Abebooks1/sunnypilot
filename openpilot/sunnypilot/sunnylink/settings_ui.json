@@ -1633,7 +1633,7 @@
               "key": "ForkCruiseModes",
               "widget": "toggle",
               "title": "Smart and Classic Cruise (No Autospeed)",
-              "description": "The set speed is the cruising speed and the driving model no longer slows for curves on its own. Smart cruise slows for the car ahead. Classic cruise holds a steady speed and you handle traffic ahead while the comma keeps steering; it still brakes for a car stopped close ahead or a collision that is about to happen. With the cruise main button on, engaged or not, hold the steering wheel distance button for 1 second or tap it twice quickly to switch, at any speed. The last choice is kept for the next drive.",
+              "description": "The set speed is the cruising speed and the driving model no longer slows for curves on its own. Smart cruise slows for the car ahead. Classic cruise holds a steady speed and you handle traffic ahead while the comma keeps steering; it still brakes for a car stopped close ahead or a collision that is about to happen. To switch, hold the steering wheel distance button for 1 second, with the cruise main button on or off, engaged or not, at any speed, or tap the mode label at the bottom left of the driving screen. The last choice is kept for the next drive.",
               "enablement": [
                 {
                   "type": "offroad_only"
@@ -1898,7 +1898,7 @@
               "key": "ForkCruiseModeDisplay",
               "widget": "toggle",
               "title": "Cruise Mode on Driving Screen",
-              "description": "Shows SMART or CLASSIC (amber) in the bottom-left corner while the cruise main button is on, and a dim OFF when it is off. A bar fills while you hold the distance button, and the mode lights up briefly when it switches.",
+              "description": "Shows SMART or CLASSIC (amber) in the bottom-left corner, drawn dim while the cruise main button is off (the mode cruise will start in). Tap it to switch. A bar fills while you hold the distance button, and the mode lights up briefly when it switches.",
               "enablement": [
                 {
                   "type": "param",

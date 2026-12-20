@@ -175,6 +175,7 @@ class AugmentedRoadView(CameraView):
     self._cached_matrix: np.ndarray | None = None
     self._content_rect = rl.Rectangle()
     self._last_click_time = 0.0
+    self._fork_label_press = False  # camry fork: press started on the cruise mode label
 
     # Bookmark icon with swipe gesture
     self._bookmark_icon = BookmarkIcon(bookmark_callback)
@@ -218,7 +219,20 @@ class AugmentedRoadView(CameraView):
       self._offroad_label.set_font_size(46)
       self._offroad_sublabel.set_text("to use sunnypilot")
 
+  def _handle_mouse_press(self, mouse_pos: MousePos):
+    super()._handle_mouse_press(mouse_pos)
+    # camry fork: a tap that starts on the cruise mode label switches smart / classic instead of leaving the road view
+    label = getattr(self._hud_renderer, "cruise_mode_indicator", None)
+    self._fork_label_press = bool(ui_state.started and label is not None and label.hit(mouse_pos))
+
   def _handle_mouse_release(self, mouse_pos: MousePos):
+    label = getattr(self._hud_renderer, "cruise_mode_indicator", None)
+    if getattr(self, "_fork_label_press", False) and label is not None and label.hit(mouse_pos):
+      self._fork_label_press = False
+      if not self._bookmark_icon.interacting():
+        label.tap()
+      return
+    self._fork_label_press = False
     # Don't trigger click callback if bookmark was triggered
     if not self._bookmark_icon.interacting():
       super()._handle_mouse_release(mouse_pos)

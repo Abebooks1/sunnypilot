@@ -193,6 +193,8 @@ class SelfdriveD:
     self.fork_params = ForkParams(bool_keys=("ForkCruiseModes", "ForkNudgeLaneKeep", "ForkClassicMinSpeedOn"),
                                   int_keys=("ForkClassicMinSpeed",))
     self.fork_cruise_modes = CruiseModes(classic=self.params.get_bool("ForkCruiseClassic"))
+    # a tap on the screen's mode label bumps ForkCruiseModeTap; params_thread keeps fork_mode_tap current
+    self.fork_mode_tap = self.fork_mode_tap_seen = self.params.get("ForkCruiseModeTap") or 0
 
   def update_events(self, CS):
     """Compute onroadEvents from carState"""
@@ -538,11 +540,6 @@ class SelfdriveD:
 
     fork_release_used = self.fork_cruise_mode_events(CS)
 
-    # Camry fork: a double tap of the distance button switched cruise mode, so give back the first tap's distance step
-    if self.CP.openpilotLongitudinalControl and fork_release_used and self.fork_cruise_modes.undo_tap:
-      self.personality = (self.personality + 1) % 3
-      self.params.put('LongitudinalPersonality', self.personality)
-
     # Decrement personality on distance button press
     if self.CP.openpilotLongitudinalControl and not fork_release_used:
       if any(not be.pressed and be.type == ButtonType.gapAdjustCruise for be in CS.buttonEvents):
@@ -555,12 +552,16 @@ class SelfdriveD:
   def fork_cruise_mode_events(self, CS) -> bool:
     """Camry fork: smart / classic cruise on the distance button. Returns whether this frame's release was used."""
     fork_release_used = False
-    # Camry fork: holding the distance button (or a double tap) switches smart / classic cruise whenever the cruise
-    # main button is on, engaged or not; the choice is saved so the next engagement, drive and restart keep it
+    # Camry fork: holding the distance button switches smart / classic cruise whenever the car is on, cruise main button
+    # on or off, engaged or not; a tap on the screen's mode label (ForkCruiseModeTap, read by params_thread) switches too.
+    # The choice is saved so the next engagement, drive and restart keep it
     if self.fork_params["ForkCruiseModes"]:
       gap_presses = [be.pressed for be in CS.buttonEvents if be.type == ButtonType.gapAdjustCruise]
-      fork_available = self.CP.openpilotLongitudinalControl and (self.enabled or CS.cruiseState.available)
+      fork_available = bool(self.CP.openpilotLongitudinalControl)
       change, fork_release_used = self.fork_cruise_modes.update(gap_presses, self.sm.frame * DT_CTRL, fork_available)
+      if self.fork_mode_tap != self.fork_mode_tap_seen:
+        self.fork_mode_tap_seen = self.fork_mode_tap
+        change = self.fork_cruise_modes.toggle(fork_available) or change
       if change is not None:
         self.params.put_bool("ForkCruiseClassic", self.fork_cruise_modes.chosen_classic)  # async: block=False
       # optional classic minimum speed: with classic chosen, smart runs below it and classic comes back above it
@@ -719,6 +720,7 @@ class SelfdriveD:
         self.personality = self._personality_param = personality
 
       self.mads.read_params()
+      self.fork_mode_tap = self.params.get("ForkCruiseModeTap") or 0  # Camry fork: screen tap on the mode label
       time.sleep(0.1)
 
   def run(self):

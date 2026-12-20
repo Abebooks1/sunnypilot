@@ -168,6 +168,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkClassicMinSpeedOn", {PERSISTENT | BACKUP, BOOL, "0"}},  // optional classic minimum speed, off by default
     {"ForkCoastLeadTime", {PERSISTENT | BACKUP, INT, "6"}},  // s, early coasting starts this long before the follow gap (2-15)
     {"ForkCruiseClassic", {PERSISTENT | BACKUP, BOOL, "0"}},  // remembered cruise mode: 1 classic, 0 smart (not a setting)
+    {"ForkCruiseModeTap", {CLEAR_ON_MANAGER_START, INT, "0"}},  // bumped by a tap on the screen's cruise mode label (not a setting)
     {"ForkCruiseModeDisplay", {PERSISTENT | BACKUP, BOOL, "1"}},  // smart / classic cruise indicator bottom-left on the driving screen
     {"ForkCruiseModes", {PERSISTENT | BACKUP, BOOL, "1"}},  // smart/classic cruise, no Autospeed
     {"ForkDecelProfile", {PERSISTENT | BACKUP, INT, "1"}},  // set-speed braking: 0 stock, 1 eco (default), 2 eco+ coasting

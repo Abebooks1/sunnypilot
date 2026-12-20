@@ -14,13 +14,15 @@ set speed is the cruising speed.
   brakes for a car that is stopped close ahead or about to be hit.
 
 Holding the distance button for HOLD_TIME switches mode, like the Camry's own
-cruise. Two quick taps (each shorter than TAP_MAX, released within
-DOUBLE_TAP_WINDOW of each other) switch too; the first tap's following-distance
-step is undone (undo_tap), so a double tap only switches mode. A single short
-press still changes the following distance. Switching works whenever the
-cruise main button is on, engaged or not and with or without a set speed, at
-any speed. The choice is remembered (param ForkCruiseClassic, saved by
-selfdrived) across engagements, drives and restarts.
+cruise. A short press still changes the following distance (no double tap: the
+user asked for the long press only). Tapping the mode label at the bottom left
+of the driving screen switches too (toggle(), asked by the screen through param
+ForkCruiseModeTap). Switching works whenever the car is on with openpilot
+longitudinal: cruise main button on or off, engaged or not, with or without a
+set speed, at any speed. With the main button off this needs the car to report
+the distance button; the screen's hold bar shows whether it does. The choice is
+remembered (param ForkCruiseClassic, saved by selfdrived) across engagements,
+drives and restarts.
 
 Optional classic minimum speed (ForkClassicMinSpeedOn, off by default, and
 ForkClassicMinSpeed in km/h): with classic chosen, smart runs below that speed
@@ -30,8 +32,6 @@ running and `chosen_classic` the driver's choice. With smart chosen nothing
 switches.
 """
 HOLD_TIME = 1.0          # s the distance button is held to switch mode
-TAP_MAX = 0.8            # s, a press shorter than this is a tap
-DOUBLE_TAP_WINDOW = 0.7  # s between the two taps' releases
 CLASSIC_MIN_SPEED_DEFAULT = 30  # km/h, when the optional minimum speed is turned on
 CLASSIC_MIN_SPEED_MIN, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_STEP = 10, 180, 5  # 180 = the fork's top cruise speed
 CLASSIC_MIN_SPEED_HYST = 5.     # km/h above the minimum before classic comes back
@@ -45,17 +45,13 @@ class CruiseModes:
   def __init__(self, classic: bool = False):
     self.chosen_classic = bool(classic)   # the driver's choice, remembered
     self.below_min_speed = False          # optional minimum speed: smart runs for now
-    self.undo_tap = False   # this frame's double tap: give back the first tap's following-distance step
     self._press_start: float | None = None
     self._press_used = False
-    self._last_tap: float | None = None
 
   def clear_presses(self) -> None:
     """Forget a press in progress; the chosen mode stays."""
-    self.undo_tap = False
     self._press_start = None
     self._press_used = False
-    self._last_tap = None
 
   @property
   def classic(self) -> bool:
@@ -79,16 +75,17 @@ class CruiseModes:
     self.chosen_classic = not self.chosen_classic
     return SWITCHED_CLASSIC if self.chosen_classic else SWITCHED_SMART
 
+  def toggle(self, available: bool) -> str | None:
+    """A tap on the screen's mode label. Returns what changed, or None when switching isn't possible."""
+    return self._switch() if available else None
+
   def update(self, gap_presses: list[bool], now: float, available: bool) -> tuple[str | None, bool]:
     """gap_presses: distance-button events this frame, True for press and False for release.
-    available: switching is possible (toggle on, openpilot longitudinal, cruise main button on).
+    available: switching is possible (toggle on, openpilot longitudinal; the cruise main button may be on or off).
 
-    Returns (what changed or None, whether this frame's distance-button release was used for a mode switch).
-
-    When the second value is True the caller skips the usual following-distance change for that release, and when
-    undo_tap is also True it gives back the step the first tap of a double tap made.
+    Returns (what changed or None, whether this frame's distance-button release ended a hold that switched mode).
+    When the second value is True the caller skips the usual following-distance change for that release.
     """
-    self.undo_tap = False
     if not available:
       self.clear_presses()
       return None, False
@@ -101,22 +98,11 @@ class CruiseModes:
         self._press_used = False
       else:
         used_release = self._press_used
-        tap = not self._press_used and self._press_start is not None and now - self._press_start < TAP_MAX
-        if tap and self._last_tap is not None and now - self._last_tap <= DOUBLE_TAP_WINDOW:
-          change = self._switch()
-          used_release = True
-          self.undo_tap = True
-          self._last_tap = None
-        elif tap:
-          self._last_tap = now
-        else:
-          self._last_tap = None
         self._press_start = None
         self._press_used = False
 
     if self._press_start is not None and not self._press_used and now - self._press_start >= HOLD_TIME:
       self._press_used = True
-      self._last_tap = None
       change = self._switch()
 
     return change, used_release

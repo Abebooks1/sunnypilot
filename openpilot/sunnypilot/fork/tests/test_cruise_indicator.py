@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 
-from openpilot.sunnypilot.fork.cruise_indicator import cruise_indicator, indicator_from_sm, SMART, CLASSIC, OFF
+from openpilot.sunnypilot.fork.cruise_indicator import cruise_indicator, indicator_from_sm, next_tap_value, SMART, CLASSIC
 
 
 def test_engaged_smart_and_classic():
@@ -10,12 +10,27 @@ def test_engaged_smart_and_classic():
 
 
 def test_main_on_without_set_speed_shows_the_chosen_mode():
-  assert cruise_indicator(True, False, True, False) == ("cruise ready", "SMART", SMART)
-  assert cruise_indicator(True, False, True, True) == ("cruise ready", "CLASSIC", CLASSIC)
+  assert cruise_indicator(True, False, True, False) == ("cruise ready", "SMART", SMART, False)
+  assert cruise_indicator(True, False, True, True) == ("cruise ready", "CLASSIC", CLASSIC, False)
 
 
-def test_main_off():
-  assert cruise_indicator(True, False, False, False).kind == OFF
+def test_main_off_shows_the_chosen_mode_dim():
+  assert cruise_indicator(True, False, False, False) == ("cruise off", "SMART", SMART, True)
+  assert cruise_indicator(True, False, False, True) == ("cruise off", "CLASSIC", CLASSIC, True)
+  assert not cruise_indicator(True, False, True, True).dim
+
+
+def test_tap_value_always_changes():
+  assert next_tap_value(None) == 1 and next_tap_value(5) == 6 and next_tap_value("x") == 1
+  assert next_tap_value(999_999) == 0
+
+
+def test_hold_bar_with_main_off():
+  from openpilot.sunnypilot.fork.cruise_indicator import CueTracker
+  cues = CueTracker()
+  ind = cruise_indicator(True, False, False, False)
+  assert cues.update(ind, True, 0.0)[0] == 0.0
+  assert cues.update(ind, True, 0.5)[0] == 0.5
 
 
 def test_stock_cruise_shows_nothing():
@@ -81,10 +96,10 @@ def test_hold_bar_and_switch_highlight():
   assert cues.update(classic, True, 0.1 + HOLD_TIME) == (1.0, True)
   assert cues.update(classic, False, 0.2 + HOLD_TIME) == (None, True)
   assert cues.update(classic, False, 0.2 + HOLD_TIME + HIGHLIGHT_TIME) == (None, False)
-  # no bar with the main button off, and turning it on is not a switch
+  # bar with the main button off too (switching works there now), and turning the main button on is not a switch
   off = cruise_indicator(True, False, False, False)
   cues = CueTracker()
-  assert cues.update(off, True, 0.0) == (None, False)
+  assert cues.update(off, True, 0.0) == (0.0, False)
   assert cues.update(smart, False, 0.1) == (None, False)
   # bar with the main button on but not engaged (switching works there too)
   ready = cruise_indicator(True, False, True, False)
