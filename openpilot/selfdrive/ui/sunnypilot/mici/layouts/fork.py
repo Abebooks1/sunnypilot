@@ -181,6 +181,9 @@ class ForkLayoutMici(NavScroller):
              "Reads speed limit signs with the road camera and shows the latest one on the left, in place of the distance bars,\n" +
              "engaged or not. Display only: cruise and the set speed never use it. Can misread; it's being tested.",
              offroad_only=True),
+      toggle("map speed limit when no sign read", "ForkSignMapFallback",
+             "With the sign reader on, its spot shows the map's speed limit until the camera reads a sign,\n" +
+             "and again whenever the map limit changes after the last sign. Same map limit as the speed limit chime. Display only."),
       toggle("car-ahead speed on driving screen", "ForkLeadSpeed",
              "Shows the speed of the car ahead in the left column, as the car's own radar measures it.\n" +
              "Only radar figures: with no radar target ahead it reads --, never a camera estimate."),
@@ -231,8 +234,8 @@ class ForkLayoutMici(NavScroller):
     self._scroller.add_widgets([HeatInfo(), *self._toggles[:3], self._classic_min_toggle, self._classic_min_speed,
                                 self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:7],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
-                                *self._toggles[9:16], self._footage_info, self._toggles[16], self._new_pin,
-                                *self._toggles[17:]])
+                                *self._toggles[9:17], self._footage_info, self._toggles[17], self._new_pin,
+                                *self._toggles[18:]])
 
   def _make_new_pin(self):
     try:

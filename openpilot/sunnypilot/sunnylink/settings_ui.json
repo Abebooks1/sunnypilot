@@ -2094,6 +2094,12 @@
               ]
             },
             {
+              "key": "ForkSignMapFallback",
+              "widget": "toggle",
+              "title": "Map Speed Limit When No Sign Read",
+              "description": "With the sign reader on, its spot in the left column shows the map's speed limit until the camera reads a sign, and again whenever the map limit changes after the last sign. Same map limit as the speed limit chime. Display only."
+            },
+            {
               "key": "ForkLeadSpeed",
               "widget": "toggle",
               "title": "Car-Ahead Speed on Driving Screen",

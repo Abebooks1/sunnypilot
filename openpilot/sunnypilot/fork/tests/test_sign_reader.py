@@ -1,7 +1,10 @@
 """Camry fork camera sign reader (sign-reader branch): hold logic, model input mapping, screen view, schema."""
 import json
+import os
 import re
 from pathlib import Path
+
+import numpy as np
 from types import SimpleNamespace
 
 from openpilot.common.constants import CV
@@ -341,3 +344,86 @@ def test_numbers_are_always_km_h():
     assert round(as_kph_sign(kph * KPH) / KPH) == kph            # read as km/h already: unchanged
   for number in (60, 80, 100, 120):                              # model took a bare "120" as 120 mph
     assert round(as_kph_sign(number / 2.2369363) / KPH) == number
+
+
+# --- comma four frames scaled to the comma 3X view (geometry.py) ---
+
+def _nv12(w, h, y_val=0, uv_val=128):
+  f = np.full(w * h * 3 // 2, uv_val, np.uint8)
+  f[:w * h] = y_val
+  return f
+
+
+def test_geometry_passes_3x_frames_through():
+  from openpilot.sunnypilot.fork.sign_reader.geometry import FrameGeometry
+  f = _nv12(1928, 1208)
+  out = FrameGeometry().to_3x_frame(f, 1928, 1208, 1928, 1928 * 1208)
+  assert out[0] is f and out[1:] == (1928, 1208, 1928, 1928 * 1208)
+
+
+def test_geometry_scales_comma_four_frame_to_3x():
+  from openpilot.sunnypilot.fork.sign_reader.geometry import FrameGeometry, TARGET_FOCAL, FOUR_FOCAL
+  w, h = 1344, 760
+  f = _nv12(w, h)
+  y = f[:w * h].reshape(h, w)
+  # a bright square right of the optical centre, as a sign would be
+  y[300:320, 900:920] = 255
+  out, ow, oh, stride, uv = FrameGeometry().to_3x_frame(f, w, h, w, w * h)
+  assert (ow, oh, stride, uv) == (1928, 1208, 1928, 1928 * 1208)
+  assert out.size == 1928 * 1208 * 3 // 2
+  oy = out[:1928 * 1208].reshape(1208, 1928)
+  ys, xs = np.nonzero(oy == 255)
+  zoom = TARGET_FOCAL / FOUR_FOCAL
+  # about 2.3 times bigger, same angle from the centre
+  assert abs((xs.max() - xs.min() + 1) - 20 * zoom) <= 2
+  assert abs(xs.mean() - (1928 / 2 + (910 - w / 2) * zoom)) <= 2
+  assert abs(ys.mean() - (1208 / 2 + (310 - h / 2) * zoom)) <= 2
+  assert (out[1928 * 1208:] == 128).all()
+
+
+def test_geometry_reads_stride_and_uv_offset():
+  from openpilot.sunnypilot.fork.sign_reader.geometry import FrameGeometry
+  w, h, stride, uv_offset = 1344, 760, 1408, 1408 * 768
+  f = np.zeros(uv_offset + stride * h // 2, np.uint8)
+  f[:stride * h].reshape(h, stride)[:, :w] = 50
+  f[uv_offset:uv_offset + stride * h // 2] = 90
+  out, *_ = FrameGeometry().to_3x_frame(f, w, h, stride, uv_offset)
+  assert (out[:1928 * 1208] == 50).all() and (out[1928 * 1208:] == 90).all()
+
+
+def test_reader_feeds_model_the_3x_view():
+  src = open(os.path.join(os.path.dirname(__file__), "..", "sign_reader", "reader.py")).read()
+  assert "geometry.to_3x_frame(frame_array(buf)" in src
+  assert "context = np.array([client.frame_id, width, height, stride, uv_offset," in src
+
+
+# --- map speed limit fallback (ForkSignMapFallback) ---
+
+class _Resolver:
+  def __init__(self, limit=0., valid=False, last=0., last_valid=False):
+    self.speedLimit, self.speedLimitValid, self.speedLimitLast, self.speedLimitLastValid = limit, valid, last, last_valid
+
+
+def test_map_limit_ms():
+  from openpilot.sunnypilot.fork.sign_reader.display import map_limit_ms
+  assert map_limit_ms(None) == 0
+  assert map_limit_ms(_Resolver(25., True)) == 25.
+  assert map_limit_ms(_Resolver(0., False, 22., True)) == 22.
+  assert map_limit_ms(_Resolver(25., False)) == 0
+
+
+def test_slot_chooser():
+  from openpilot.sunnypilot.fork.sign_reader.display import SignView, SlotChooser
+  c = SlotChooser()
+  none_yet = SignView("--", False)
+  assert c.pick(None, 80, 0., True) is None                       # reader off: stock indicator
+  assert c.pick(none_yet, 0, 1., True) == none_yet                 # nothing known
+  assert c.pick(none_yet, 80, 2., True) == SignView("80", True)    # map before any sign
+  assert c.pick(none_yet, 80, 2., False) == none_yet               # fallback off
+  assert c.pick(SignView("120", True), 80, 3., True) == SignView("120", True)  # camera sign read after the map limit
+  assert c.pick(SignView("120", True), 80, 4., True) == SignView("120", True)
+  assert c.pick(SignView("120", True), 60, 5., True) == SignView("60", True)   # map changed after the sign: new road
+  assert c.pick(SignView("100", True), 60, 6., True) == SignView("100", True)  # new sign read
+  assert c.pick(SignView("100", True), 0, 7., True) == SignView("100", True)   # map lost
+  assert c.pick(SignView("!", False), 0, 8., True) == SignView("!", False)
+  assert c.pick(SignView("!", False), 70, 9., True) == SignView("70", True)    # reader stuck: map still helps

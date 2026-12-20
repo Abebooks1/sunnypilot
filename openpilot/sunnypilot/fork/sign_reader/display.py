@@ -60,3 +60,44 @@ def sign_view(state: dict | None, now: float, metric: bool) -> SignView | None:
   if value <= 0:
     return SignView("--", False)
   return SignView(str(value), True)
+
+
+def map_limit_ms(resolver) -> float:
+  """The map speed limit (m/s, 0 = none) from longitudinalPlanSP.speedLimit.resolver: the same limit the speed limit
+  chime uses, current if valid, else the last valid one."""
+  if resolver is None:
+    return 0.
+  if getattr(resolver, "speedLimitValid", False) and resolver.speedLimit > 0:
+    return float(resolver.speedLimit)
+  if getattr(resolver, "speedLimitLastValid", False) and resolver.speedLimitLast > 0:
+    return float(resolver.speedLimitLast)
+  return 0.
+
+
+class SlotChooser:
+  """Camera sign or map limit for the slot (param ForkSignMapFallback).
+
+  The camera sign shows once one is read. The map limit shows before the first sign of the drive, and again whenever
+  the map limit changes after the last camera sign (a new road the camera hasn't read a sign on yet). Whichever of the
+  two changed last wins. With the reader off or stuck stale (view None) nothing is shown, as before.
+  """
+
+  def __init__(self):
+    self._sign = ""
+    self._map = 0
+    self._sign_at = -1.
+    self._map_at = -1.
+
+  def pick(self, view: SignView | None, map_value: int, now: float, fallback: bool) -> SignView | None:
+    if view is None:
+      return None
+    if view.has_sign and view.text != self._sign:
+      self._sign, self._sign_at = view.text, now
+    if map_value != self._map:
+      self._map = map_value
+      self._map_at = now if map_value > 0 else -1.
+    if not fallback or self._map <= 0:
+      return view
+    if not view.has_sign or self._map_at > self._sign_at:
+      return SignView(str(self._map), True)
+    return view

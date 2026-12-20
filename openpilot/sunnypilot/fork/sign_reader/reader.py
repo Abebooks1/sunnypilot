@@ -22,6 +22,7 @@ from openpilot.common.params import Params
 from openpilot.common.realtime import set_core_affinity
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.fork.sign_reader.debug import SignDebug
+from openpilot.sunnypilot.fork.sign_reader.geometry import FrameGeometry
 from openpilot.sunnypilot.fork.sign_reader.hold import SignHold, display_limit
 from openpilot.sunnypilot.fork.sign_reader.inputs import needed_services, read_number, read_text
 from openpilot.sunnypilot.fork.sign_reader.reader_paths import LOG_DIR, STATE_PATH
@@ -166,6 +167,7 @@ def _run():
   first_run = True
   _rotate_crops(LOG_DIR)
   debug = SignDebug(LOG_DIR)
+  geometry = FrameGeometry()  # comma four frames -> comma 3X sized view (geometry.py)
 
   state = np.zeros(len(outputs), np.float32)
   while True:
@@ -177,9 +179,10 @@ def _run():
     hot = sm.seen["deviceState"] and overheated(sm["deviceState"])
     if buf is not None and not hot and client.frame_id >= state[outputs["nextFrameId"]]:
       try:
-        frame = frame_array(buf)
+        frame, width, height, stride, uv_offset = geometry.to_3x_frame(frame_array(buf), buf.width, buf.height, buf.stride,
+                                                                       buf.uv_offset)
         text = np.frombuffer("\0".join(read_text(sm, f) for f in texts).encode(), np.uint8)
-        context = np.array([client.frame_id, buf.width, buf.height, buf.stride, buf.uv_offset,
+        context = np.array([client.frame_id, width, height, stride, uv_offset,
                             *(read_number(sm, f, now) for f in numbers), *state], np.float32)
 
         frame_in = MNN.expr.const(frame, [frame.size], MNN.expr.NCHW, MNN.expr.uint8)
@@ -193,13 +196,13 @@ def _run():
         idle_with_error(f"model run failed: {type(e).__name__}")
       if first_run:
         first_run = False
-        status(f"first model run ok ({buf.width}x{buf.height})")
+        status(f"first model run ok (camera {buf.width}x{buf.height}, model {width}x{height})")
 
       gps = sm[gps_service]
       fix = bool(sm.valid[gps_service] and getattr(gps, "hasFix", False))
       try:  # debug log and crops must never stop the reader
         debug.add(now, outputs, state, read_number(sm, "frogpilotCarState.vEgo"), fix)
-        debug.maybe_crop(now, outputs, state, frame, buf.width, buf.height, buf.stride)
+        debug.maybe_crop(now, outputs, state, frame, width, height, stride)
       except Exception:
         cloudlog.exception("fork sign reader: debug log failed")
 

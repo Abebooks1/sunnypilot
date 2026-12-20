@@ -185,6 +185,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkRadarDistance", {PERSISTENT | BACKUP, BOOL, "1"}},  // radar-measured distance to the car ahead on the driving screen
     {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used in smart cruise (ForkCruiseModes)
     {"ForkSignReader", {PERSISTENT | BACKUP, BOOL, "1"}},  // camera speed limit sign reader, display only, in the left column
+    {"ForkSignMapFallback", {PERSISTENT | BACKUP, BOOL, "1"}},  // sign reader slot shows the map speed limit when no newer sign was read
     {"ForkSignReaderDefaultOn", {PERSISTENT, BOOL}},  // one-time switch-on done for installs that had the old "off" default (not a setting)
     {"ForkSpeedLimitChime", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkStagedDM", {PERSISTENT | BACKUP, BOOL, "1"}},

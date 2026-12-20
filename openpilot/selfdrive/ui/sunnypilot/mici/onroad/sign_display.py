@@ -9,6 +9,9 @@ Drawn as a round sign (white, red ring, black number) like the signs in Kuwait, 
 ring means the reader is running but hasn't read a sign yet this drive. Reads the reader's state file
 (sunnypilot/fork/sign_reader) twice a second.
 
+With ForkSignMapFallback on, the slot shows the map speed limit (the speed limit chime's source) until the camera reads
+a sign, and again whenever the map limit changes after the last sign (display.SlotChooser).
+
 Slot (mici, 240 px tall): driver icon 60 px centred at y 36 (ends y 66), wheel 52 px ending 10 px above the bottom
 (starts y 178). The sign is centred at y 122, the stock indicator's own centre, and at most 64 px across, so it fits the
 72 px side panel and the 92 px column used when navigation is shown.
@@ -17,8 +20,10 @@ import time
 
 import raylib_nb as rl
 
+from openpilot.common.constants import CV
+
 from openpilot.selfdrive.ui.ui_state import ui_state
-from openpilot.sunnypilot.fork.sign_reader.display import load_state, sign_view, slot_geometry
+from openpilot.sunnypilot.fork.sign_reader.display import SlotChooser, load_state, map_limit_ms, sign_view, slot_geometry
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 
@@ -38,6 +43,7 @@ class SignDisplay:
     self._font = gui_app.font(FontWeight.BOLD)
     self._view = None
     self._last_read = -1e9
+    self._chooser = SlotChooser()
 
   def update(self) -> None:
     if not (ui_state.fork_sign_reader and ui_state.started):
@@ -47,7 +53,18 @@ class SignDisplay:
     if now - self._last_read < REFRESH:
       return
     self._last_read = now
-    self._view = sign_view(load_state(), time.monotonic(), ui_state.is_metric)  # CLOCK_MONOTONIC is shared by all processes
+    mono = time.monotonic()  # CLOCK_MONOTONIC is shared by all processes
+    view = sign_view(load_state(), mono, ui_state.is_metric)
+    self._view = self._chooser.pick(view, self._map_value(), mono, ui_state.fork_sign_map_fallback)
+
+  @staticmethod
+  def _map_value() -> int:
+    try:
+      resolver = ui_state.sm["longitudinalPlanSP"].speedLimit.resolver
+    except Exception:
+      return 0
+    limit = map_limit_ms(resolver)
+    return int(round(limit * (CV.MS_TO_KPH if ui_state.is_metric else CV.MS_TO_MPH))) if limit > 0 else 0
 
   def showing(self) -> bool:
     """True while the sign takes the following distance indicator's place."""
