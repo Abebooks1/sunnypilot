@@ -212,3 +212,26 @@ def test_vendored_runtime_present():
   assert (mnn / "MNN" / "__init__.py").is_file()
   assert (mnn / "_mnncengine.cpython-312-aarch64-linux-gnu.so").is_file()
   assert any((mnn / "mnn.libs").iterdir())
+
+
+def test_pauses_when_overheated():
+  from openpilot.sunnypilot.fork.sign_reader.reader import overheated
+
+  class Enum:  # like pycapnp: .raw, no __int__
+    def __init__(self, raw):
+      self.raw = raw
+
+  assert not overheated(SimpleNamespace(thermalStatus=Enum(0)))
+  assert overheated(SimpleNamespace(thermalStatus=Enum(2)))
+  assert overheated(SimpleNamespace(thermalStatus=Enum(3)))
+  log_text = LOG_CAPNP.read_text()
+  assert "thermalStatus" in _struct_fields(log_text, "DeviceState")
+  assert '"deviceState"' in SERVICES.read_text()
+
+
+def test_reader_stopping_never_blocks_engagement():
+  src = (FORK.parents[1] / "selfdrive" / "selfdrived" / "selfdrived.py").read_text()
+  m = re.search(r"self\.ignored_processes = \{([^}]*)\}", src)
+  assert m and "'fork_sign_reader'" in m.group(1)
+  pc = (FORK.parents[1] / "system" / "manager" / "process_config.py").read_text()
+  assert 'PythonProcess("fork_sign_reader"' in pc

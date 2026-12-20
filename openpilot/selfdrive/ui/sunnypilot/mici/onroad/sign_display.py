@@ -2,6 +2,8 @@
 Camry fork: latest speed limit sign read by the road camera, top-right of the driving screen (param ForkSignReader).
 Display only. Shown engaged or not, while the car is on.
 
+Layout (comma four driving screen): set speed top-left, cruise mode bottom-left, radar gap bottom-right, brake glow along
+the bottom, confidence ball on the right edge (this sign stays 60 px in from it), blind spot icon right side from y 100.
 Drawn as a round sign (white, red ring, black number) like the signs in Kuwait. "--" in a dim ring means the reader is
 running but hasn't read a sign yet this drive. Reads the reader's state file (sunnypilot/fork/sign_reader) twice a second.
 """
@@ -14,12 +16,12 @@ from openpilot.sunnypilot.fork.sign_reader.display import load_state, sign_view
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 
-DIAMETER = 96
-RING = 11
+DIAMETER = 84         # same size as FrogPilot's round sign on the comma four
+RING = 10
 RIGHT_MARGIN = 60       # clear of the confidence ball on the right edge
-TOP = 16
-FONT_SIZE = 44
-FONT_SIZE_SMALL = 36   # three digits
+TOP = 12               # sign ends at y 96, above the blind spot icon (y 100) on the right
+FONT_SIZE = 40
+FONT_SIZE_SMALL = 34   # three digits
 REFRESH = 0.5          # s between state file reads
 WHITE = rl.Color(255, 255, 255, 240)
 RED = rl.Color(220, 30, 30, 255)

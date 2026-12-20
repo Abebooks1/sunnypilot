@@ -158,7 +158,8 @@ class SelfdriveD:
     self.state_machine = StateMachine()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
-    self.ignored_processes = {'mapd', }
+    # camry fork: the display-only sign reader must never block or end engagement if it stops
+    self.ignored_processes = {'mapd', 'fork_sign_reader', }
 
     # Determine startup event
     is_remote = build_metadata.openpilot.comma_remote or build_metadata.openpilot.sunnypilot_remote

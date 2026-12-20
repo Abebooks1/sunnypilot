@@ -4,6 +4,7 @@ Camry fork: camera speed limit sign reader (param ForkSignReader, off by default
 
 Runs FrogPilot's sign model (see NOTICE.md) on the road camera while the car is on, and keeps the latest posted limit
 (hold.py) in a small file in RAM that the driving screen draws (selfdrive/ui/sunnypilot/mici/onroad/sign_display.py).
+Reading pauses while the comma reports overheating (deviceState.thermalStatus overheated or critical).
 It does not publish to cereal, so nothing in controls, the planner or cruise can see it. Each new sign is also appended
 to a small CSV on the comma, to check the reader against real signs. Nothing is uploaded or downloaded.
 """
@@ -27,6 +28,13 @@ MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "speed_lim
 MNN_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "third_party", "mnn_py"))
 HEARTBEAT = 2.0  # s between state file rewrites with no new sign, so the screen can tell the reader is alive
 CORE = 6         # same core FrogPilot uses; the process also runs at idle priority
+OVERHEATED = 2   # deviceState.thermalStatus: ok, warmDEPRECATED, overheated, critical
+
+
+def overheated(device_state) -> bool:
+  status = device_state.thermalStatus
+  # pycapnp enum fields have no int() conversion (only .raw); see fork/thermal.py
+  return int(getattr(status, "raw", status)) >= OVERHEATED
 
 
 def write_state(state: dict, path: str = STATE_PATH) -> None:
@@ -73,7 +81,14 @@ def main():
   import openpilot.cereal.messaging as messaging
   from msgq.visionipc import VisionIpcClient, VisionStreamType
 
-  MNN, modes, meta = load_model()
+  try:
+    MNN, modes, meta = load_model()
+  except Exception:
+    # don't crash-loop (manager would restart it every few seconds): say so on screen state and idle
+    cloudlog.exception("fork sign reader: model or MNN runtime failed to load")
+    write_state({"running": False, "error": "model failed to load"})
+    while True:
+      time.sleep(60)
   numbers, texts = meta["numbers"], meta["text"]
   outputs = {name: i for i, name in enumerate(meta["outputs"])}
   for needed in ("nextFrameId", "nextMode", "speedLimit"):
@@ -82,7 +97,7 @@ def main():
       return
 
   gps_service = get_gps_location_service(Params())
-  sm = messaging.SubMaster(sorted(set(needed_services(numbers + texts)) | {gps_service}))
+  sm = messaging.SubMaster(sorted(set(needed_services(numbers + texts)) | {gps_service, "deviceState"}))
 
   hold = SignHold()
   write_state(hold.state(time.monotonic()))
@@ -99,7 +114,9 @@ def main():
     sm.update(0)
     now = time.monotonic()
 
-    if buf is not None and client.frame_id >= state[outputs["nextFrameId"]]:
+    # in Kuwait heat, never add load once the comma reports overheating: pause reading, keep showing the last sign
+    hot = sm.seen["deviceState"] and overheated(sm["deviceState"])
+    if buf is not None and not hot and client.frame_id >= state[outputs["nextFrameId"]]:
       text = np.frombuffer("\0".join(read_text(sm, f) for f in texts).encode(), np.uint8)
       context = np.array([client.frame_id, buf.width, buf.height, buf.stride, buf.uv_offset,
                           *(read_number(sm, f, now) for f in numbers), *state], np.float32)
