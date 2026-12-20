@@ -170,6 +170,10 @@ class ForkLayoutMici(NavScroller):
       toggle("radar distance on driving screen", "ForkRadarDistance",
              "Shows the distance to the car ahead in the bottom-right corner, as the car's own radar measures it.\n" +
              "Only radar figures are shown: with no radar target ahead it reads --, never a camera estimate."),
+      toggle("speed sign reader (test)", "ForkSignReader",
+             "Reads speed limit signs with the comma's road camera and shows the latest one in the top-right corner,\n" +
+             "engaged or not. Display only: cruise and the set speed never use it. Can misread; it's being tested.",
+             offroad_only=True),
       toggle("driving view on phone", "ForkPhoneView",
              "Lets the opview app on a phone on the same Wi-Fi or hotspot show the road camera and driving overlay.\n" +
              "View only: no driver camera, no microphone, nothing can be sent to the car. Adds some heat while a phone watches.",

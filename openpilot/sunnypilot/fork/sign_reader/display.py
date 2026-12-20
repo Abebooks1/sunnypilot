@@ -1,0 +1,44 @@
+"""
+Camry fork sign reader: what the driving screen should show, from the reader's state file (reader.py).
+
+Kept apart from the drawing code so it can be tested without a screen.
+"""
+import json
+
+from openpilot.sunnypilot.fork.sign_reader.reader_paths import STATE_PATH
+
+STALE_TIME = 10.0  # s with no heartbeat from the reader before the sign is hidden
+
+
+class SignView:
+  __slots__ = ("has_sign", "text")
+
+  def __init__(self, text: str, has_sign: bool):
+    self.text = text
+    self.has_sign = has_sign
+
+  def __eq__(self, other):
+    return isinstance(other, SignView) and (self.text, self.has_sign) == (other.text, other.has_sign)
+
+  def __repr__(self):
+    return f"SignView({self.text!r}, {self.has_sign})"
+
+
+def load_state(path: str = STATE_PATH) -> dict | None:
+  try:
+    with open(path) as f:
+      return json.load(f)
+  except (OSError, ValueError):
+    return None
+
+
+def sign_view(state: dict | None, now: float, metric: bool) -> SignView | None:
+  """None: draw nothing (reader off or stopped). has_sign False: reader running, no sign read yet this drive ("--")."""
+  if not state or not state.get("running"):
+    return None
+  if now - float(state.get("updated", 0)) > STALE_TIME:
+    return None
+  value = int(state.get("kph" if metric else "mph") or 0)
+  if value <= 0:
+    return SignView("--", False)
+  return SignView(str(value), True)

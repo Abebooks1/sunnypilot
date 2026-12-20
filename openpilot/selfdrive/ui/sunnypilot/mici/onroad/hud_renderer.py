@@ -12,6 +12,7 @@ from openpilot.selfdrive.ui.sunnypilot.mici.onroad.brake_glow import BrakeGlow
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.cruise_mode_indicator import CruiseModeIndicator
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.cruise_mode_label import CruiseModeLabel
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.radar_distance import RadarDistance
+from openpilot.selfdrive.ui.sunnypilot.mici.onroad.sign_display import SignDisplay
 from openpilot.selfdrive.ui.ui_state import ui_state, ChestnutState
 
 # states in which the stock HUD draws the chestnut icon bottom-left (see mici HudRenderer._draw_model_source)
@@ -26,6 +27,7 @@ class HudRendererSP(HudRenderer):
     self.cruise_mode_indicator = CruiseModeIndicator()  # Camry fork
     self.cruise_mode_label = CruiseModeLabel()  # Camry fork
     self.radar_distance = RadarDistance()  # Camry fork
+    self.sign_display = SignDisplay()  # Camry fork (sign-reader branch)
     self._sp_engaged: bool = False
 
   def _update_state(self) -> None:
@@ -35,6 +37,7 @@ class HudRendererSP(HudRenderer):
     self.cruise_mode_indicator.update()
     self.cruise_mode_label.update()
     self.radar_distance.update()
+    self.sign_display.update()
 
     sp_engaged = ui_state.engaged
     if sp_engaged != self._sp_engaged:
@@ -48,6 +51,7 @@ class HudRendererSP(HudRenderer):
     self.cruise_mode_indicator.render(rect, self._corner_offset())
     self.cruise_mode_label.render(rect)
     self.radar_distance.render(rect)
+    self.sign_display.render(rect)
 
   def _corner_offset(self) -> float:
     # Camry fork: the model icon (chestnut) also sits in the bottom-left corner while it shows; keep the indicator beside it
