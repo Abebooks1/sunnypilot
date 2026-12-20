@@ -155,7 +155,12 @@ class TestSignHold:
 class TestSignView:
   def test_reader_off(self):
     assert sign_view(None, 100., True) is None
-    assert sign_view({"running": False}, 100., True) is None
+    assert sign_view({"running": False, "updated": 100.}, 100., True) is None
+
+  def test_reader_error_shows_bang(self):
+    st = {"running": False, "error": "model failed to load", "updated": 100.}
+    assert sign_view(st, 101., True) == type(sign_view(st, 101., True))("!", False)
+    assert sign_view(st, 100. + STALE_TIME + 1, True) is None
 
   def test_stale_hidden(self):
     st = {"running": True, "updated": 100., "kph": 80, "mph": 50}
@@ -247,3 +252,11 @@ def test_reader_stopping_never_blocks_engagement():
   assert m and "'fork_sign_reader'" in m.group(1)
   pc = (FORK.parents[1] / "system" / "manager" / "process_config.py").read_text()
   assert 'PythonProcess("fork_sign_reader"' in pc
+
+
+def test_status_trail(tmp_path):
+  from openpilot.sunnypilot.fork.sign_reader import reader
+  reader.status("starting", str(tmp_path))
+  reader.status("model loaded", str(tmp_path))
+  lines = (tmp_path / "status.txt").read_text().splitlines()
+  assert lines[0].endswith("starting") and lines[1].endswith("model loaded")

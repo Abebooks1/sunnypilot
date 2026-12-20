@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import time
+import traceback
 
 import numpy as np
 
@@ -35,6 +36,26 @@ def overheated(device_state) -> bool:
   status = device_state.thermalStatus
   # pycapnp enum fields have no int() conversion (only .raw); see fork/thermal.py
   return int(getattr(status, "raw", status)) >= OVERHEATED
+
+
+def status(line: str, log_dir: str = LOG_DIR) -> None:
+  """Short start-up / error trail on the comma, for checking why the reader isn't showing anything."""
+  try:
+    os.makedirs(log_dir, exist_ok=True)
+    path = os.path.join(log_dir, "status.txt")
+    mode = "a" if os.path.exists(path) and os.path.getsize(path) < 64_000 else "w"
+    with open(path, mode) as f:
+      f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}\n")
+  except OSError:
+    pass
+
+
+def idle_with_error(error: str) -> None:
+  """Stay up (no crash loop) and keep telling the screen what went wrong."""
+  status(f"STOPPED: {error}")
+  while True:
+    write_state({"running": False, "error": error, "updated": time.monotonic()})
+    time.sleep(HEARTBEAT)
 
 
 def write_state(state: dict, path: str = STATE_PATH) -> None:
@@ -78,23 +99,24 @@ def main():
   except (AttributeError, OSError):
     pass
 
+  status("starting")
   import openpilot.cereal.messaging as messaging
   from msgq.visionipc import VisionIpcClient, VisionStreamType
 
   try:
     MNN, modes, meta = load_model()
-  except Exception:
+  except Exception as e:
     # don't crash-loop (manager would restart it every few seconds): say so on screen state and idle
     cloudlog.exception("fork sign reader: model or MNN runtime failed to load")
-    write_state({"running": False, "error": "model failed to load"})
-    while True:
-      time.sleep(60)
+    status("model load failed:\n" + traceback.format_exc())
+    idle_with_error(f"model failed to load: {type(e).__name__}")
+  status("model loaded")
   numbers, texts = meta["numbers"], meta["text"]
   outputs = {name: i for i, name in enumerate(meta["outputs"])}
   for needed in ("nextFrameId", "nextMode", "speedLimit"):
     if needed not in outputs:
-      cloudlog.error(f"fork sign reader: model has no {needed} output, stopping")
-      return
+      cloudlog.error(f"fork sign reader: model has no {needed} output")
+      idle_with_error(f"model has no {needed} output")
 
   gps_service = get_gps_location_service(Params())
   sm = messaging.SubMaster(sorted(set(needed_services(numbers + texts)) | {gps_service, "deviceState"}))
@@ -107,6 +129,8 @@ def main():
   while not client.connect(False):
     time.sleep(0.1)
   cloudlog.info("fork sign reader: connected to road camera")
+  status("connected to road camera, reading")
+  first_run = True
 
   state = np.zeros(len(outputs), np.float32)
   while True:
@@ -125,7 +149,15 @@ def main():
       text_in = MNN.expr.const(text, [text.size], MNN.expr.NCHW, MNN.expr.uint8)
       context_in = MNN.expr.const(context, [context.size], MNN.expr.NCHW, MNN.expr.float)
       mode = int(state[outputs["nextMode"]])
-      state = modes[mode if mode in (0, 1) else 0].forward([frame_in, text_in, context_in])[0].read()
+      try:
+        state = modes[mode if mode in (0, 1) else 0].forward([frame_in, text_in, context_in])[0].read()
+      except Exception as e:
+        cloudlog.exception("fork sign reader: model run failed")
+        status("model run failed:\n" + traceback.format_exc())
+        idle_with_error(f"model run failed: {type(e).__name__}")
+      if first_run:
+        first_run = False
+        status(f"first model run ok ({buf.width}x{buf.height})")
 
       if hold.update(float(state[outputs["speedLimit"]]), now):
         st = hold.state(time.monotonic())

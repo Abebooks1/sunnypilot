@@ -47,11 +47,15 @@ def load_state(path: str = STATE_PATH) -> dict | None:
 
 
 def sign_view(state: dict | None, now: float, metric: bool) -> SignView | None:
-  """None: draw nothing (reader off or stopped). has_sign False: reader running, no sign read yet this drive ("--")."""
-  if not state or not state.get("running"):
+  """None: draw nothing (reader off). has_sign False: no sign read yet this drive ("--"), or "!" when the reader is
+  stuck on an error (see /data/media/0/fork_sign_reader/status.txt)."""
+  if not state:
     return None
   if now - float(state.get("updated", 0)) > STALE_TIME:
     return None
+  if not state.get("running"):
+    # reader is up but stopped on an error: "!" so it's plain it isn't working (details in status.txt)
+    return SignView("!", False) if state.get("error") else None
   value = int(state.get("kph" if metric else "mph") or 0)
   if value <= 0:
     return SignView("--", False)
