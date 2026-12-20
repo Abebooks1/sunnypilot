@@ -165,6 +165,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkBrakeGlow", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkCabinCamLocalOnly", {PERSISTENT | BACKUP, BOOL, "1"}},  // on: cabin video never uploaded
     {"ForkCoastLeadTime", {PERSISTENT | BACKUP, INT, "6"}},  // s, early coasting starts this long before the follow gap (2-15)
+    {"ForkCruiseClassic", {PERSISTENT | BACKUP, BOOL, "0"}},  // remembered cruise mode: 1 classic, 0 smart (not a setting)
     {"ForkCruiseModeDisplay", {PERSISTENT | BACKUP, BOOL, "1"}},  // smart / classic cruise indicator bottom-left on the driving screen
     {"ForkCruiseModes", {PERSISTENT | BACKUP, BOOL, "1"}},  // smart/classic cruise, no Autospeed
     {"ForkDecelProfile", {PERSISTENT | BACKUP, INT, "1"}},  // set-speed braking: 0 stock, 1 eco (default), 2 eco+ coasting

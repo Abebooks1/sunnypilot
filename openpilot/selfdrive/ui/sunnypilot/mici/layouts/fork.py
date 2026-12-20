@@ -141,9 +141,8 @@ class ForkLayoutMici(NavScroller):
       toggle("top speed 180 km/h", "ForkHighCruise",
              "Raises the planning cap from 145 to 180 km/h. The model is untested above 145 km/h.", offroad_only=True),
       toggle("smart and classic cruise", "ForkCruiseModes",
-             "No Autospeed. Starts in smart cruise, which slows for the car ahead.\n" +
-             "While engaged, hold the distance button 1 s or tap it twice quickly for classic cruise (above 30 km/h):\n" +
-             "steady speed, you handle traffic ahead. Do it again to go back.", offroad_only=True),
+             "No Autospeed. Smart cruise slows for the car ahead; classic holds a steady speed, you handle traffic ahead.\n" +
+             "With the cruise button on, hold the distance button 1 s or tap it twice to switch. Your choice is kept.", offroad_only=True),
       toggle("red light stops", "ForkRedLightStops",
              "In smart cruise, still stop for red lights and stop signs when no car is ahead.", offroad_only=True),
       toggle("human-like following", "ForkHumanFollowing",
@@ -164,8 +163,8 @@ class ForkLayoutMici(NavScroller):
       toggle("speed limit chime", "ForkSpeedLimitChime", "Chime and show the new limit when the speed limit changes."),
       toggle("brake glow", "ForkBrakeGlow", "Red glow along the bottom of the screen while braking."),
       toggle("cruise mode on driving screen", "ForkCruiseModeDisplay",
-             "Shows SMART or CLASSIC (amber) in the bottom-left corner while cruise is on.\n" +
-             "Dim SMART: main button on, no speed set yet (every start is smart). Dim OFF: main button off."),
+             "Shows SMART or CLASSIC (amber) in the bottom-left corner while the cruise button is on, OFF when it's off.\n" +
+             "A bar fills while you hold the distance button; the mode lights up briefly when it switches."),
       toggle("radar distance on driving screen", "ForkRadarDistance",
              "Shows the distance to the car ahead in the bottom-right corner, as the car's own radar measures it.\n" +
              "Only radar figures are shown: with no radar target ahead it reads --, never a camera estimate."),

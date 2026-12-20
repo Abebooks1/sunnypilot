@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 
-from openpilot.sunnypilot.fork.cruise_indicator import cruise_indicator, indicator_from_sm, SMART, CLASSIC, READY, OFF
+from openpilot.sunnypilot.fork.cruise_indicator import cruise_indicator, indicator_from_sm, SMART, CLASSIC, OFF
 
 
 def test_engaged_smart_and_classic():
@@ -9,9 +9,9 @@ def test_engaged_smart_and_classic():
   assert ind.kind == CLASSIC and ind.value == "CLASSIC"
 
 
-def test_main_on_without_set_speed_shows_the_mode_the_next_start_uses():
-  ind = cruise_indicator(True, False, True, False)
-  assert ind.kind == READY and ind.value == "SMART"
+def test_main_on_without_set_speed_shows_the_chosen_mode():
+  assert cruise_indicator(True, False, True, False) == ("cruise ready", "SMART", SMART)
+  assert cruise_indicator(True, False, True, True) == ("cruise ready", "CLASSIC", CLASSIC)
 
 
 def test_main_off():
@@ -81,8 +81,11 @@ def test_hold_bar_and_switch_highlight():
   assert cues.update(classic, True, 0.1 + HOLD_TIME) == (1.0, True)
   assert cues.update(classic, False, 0.2 + HOLD_TIME) == (None, True)
   assert cues.update(classic, False, 0.2 + HOLD_TIME + HIGHLIGHT_TIME) == (None, False)
-  # no bar with cruise not engaged, and engaging is not a switch
+  # no bar with the main button off, and turning it on is not a switch
   off = cruise_indicator(True, False, False, False)
   cues = CueTracker()
   assert cues.update(off, True, 0.0) == (None, False)
   assert cues.update(smart, False, 0.1) == (None, False)
+  # bar with the main button on but not engaged (switching works there too)
+  ready = cruise_indicator(True, False, True, False)
+  assert cues.update(ready, True, 0.2) == (0.0, False)

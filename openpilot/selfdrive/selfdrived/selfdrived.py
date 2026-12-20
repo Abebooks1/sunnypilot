@@ -32,7 +32,7 @@ from openpilot.sunnypilot.selfdrive.car.car_specific import CarSpecificEventsSP
 from openpilot.sunnypilot.selfdrive.car.intelligent_cruise_button_management.controller import IntelligentCruiseButtonManagement
 from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import ButtonStateTracker
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
-from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, SWITCHED_CLASSIC, SWITCHED_SMART, CLASSIC_UNAVAILABLE
+from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, SWITCHED_CLASSIC, SWITCHED_SMART
 from openpilot.sunnypilot.fork.params import ForkParams
 from openpilot.sunnypilot.fork.nudge_lane_keep import nudge_mode as fork_nudge_mode
 
@@ -187,9 +187,9 @@ class SelfdriveD:
 
     self.button_state_tracker = ButtonStateTracker()
 
-    # Camry fork: smart / classic cruise on the distance button (resets to smart at every start)
+    # Camry fork: smart / classic cruise on the distance button; the last choice is remembered (ForkCruiseClassic)
     self.fork_params = ForkParams(bool_keys=("ForkCruiseModes", "ForkNudgeLaneKeep"))
-    self.fork_cruise_modes = CruiseModes()
+    self.fork_cruise_modes = CruiseModes(classic=self.params.get_bool("ForkCruiseClassic"))
 
   def update_events(self, CS):
     """Compute onroadEvents from carState"""
@@ -533,18 +533,19 @@ class SelfdriveD:
     if CS.gearShifter == car.CarState.GearShifter.park and self.mads.enabled:
       self.events.remove(EventName.canBusMissing)
 
-    # Camry fork: holding the distance button switches smart / classic cruise
+    # Camry fork: holding the distance button (or a double tap) switches smart / classic cruise whenever the cruise
+    # main button is on, engaged or not; the choice is saved so the next engagement, drive and restart keep it
     fork_release_used = False
-    if self.fork_params["ForkCruiseModes"] or self.fork_cruise_modes.classic:
+    if self.fork_params["ForkCruiseModes"]:
       gap_presses = [be.pressed for be in CS.buttonEvents if be.type == ButtonType.gapAdjustCruise]
-      fork_active = self.fork_params["ForkCruiseModes"] and self.enabled and self.CP.openpilotLongitudinalControl
-      change, fork_release_used = self.fork_cruise_modes.update(gap_presses, CS.vEgo, self.sm.frame * DT_CTRL, fork_active)
+      fork_available = self.CP.openpilotLongitudinalControl and (self.enabled or CS.cruiseState.available)
+      change, fork_release_used = self.fork_cruise_modes.update(gap_presses, self.sm.frame * DT_CTRL, fork_available)
+      if change is not None:
+        self.params.put_bool_nonblocking("ForkCruiseClassic", self.fork_cruise_modes.classic)
       if change == SWITCHED_CLASSIC:
         self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassic)
       elif change == SWITCHED_SMART:
         self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseSmart)
-      elif change == CLASSIC_UNAVAILABLE:
-        self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassicUnavailable)
 
     # Camry fork: a double tap of the distance button switched cruise mode, so give back the first tap's distance step
     if self.CP.openpilotLongitudinalControl and fork_release_used and self.fork_cruise_modes.undo_tap:

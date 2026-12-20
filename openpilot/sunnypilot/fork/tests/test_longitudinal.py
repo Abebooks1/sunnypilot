@@ -7,7 +7,8 @@ from openpilot.sunnypilot.fork.longitudinal import ForkLongitudinal, StopLightDe
   MIN_T_FOLLOW_SLOWER_LEAD, human_t_follow
 
 T = np.array(ModelConstants.T_IDXS)
-NO_LEAD = NS(leadOne=NS(present=False, dRel=0., vLead=0., aLeadK=0.))
+NO_LEAD = NS(leadOne=NS(present=False, dRel=0., vLead=0., vRel=0., aLeadK=0.),
+             leadTwo=NS(present=False, dRel=0., vLead=0., vRel=0., aLeadK=0.))
 STOPPED_LEAD = NS(leadOne=NS(present=True, dRel=20., vLead=0., aLeadK=0.))
 
 
@@ -72,6 +73,38 @@ class TestCruiseModes:
       out = fl.plan_candidates(self._sm(True, stop=True), 20., self.MPC, self.CRUISE, self.E2E)
     assert out == [self.CRUISE]
 
+  def _guard_sm(self, lead_one, classic=True):
+    return {'modelV2': _model(20., False), 'radarState': NS(leadOne=lead_one, leadTwo=_lead(0., 0., present=False)),
+            'carState': NS(standstill=False), 'selfdriveStateSP': NS(forkClassicCruise=classic)}
+
+  def test_classic_ignores_slower_moving_traffic(self):
+    fl = self._fl()
+    out = fl.plan_candidates(self._guard_sm(_lead(40., 15., v_ego=20.)), 20., self.MPC, self.CRUISE, self.E2E)
+    assert out == [self.CRUISE]
+
+  def test_classic_guard_for_a_stopped_car_ahead(self):
+    fl = self._fl()
+    out = fl.plan_candidates(self._guard_sm(_lead(25., 0., v_ego=0.)), 0., self.MPC, self.CRUISE, self.E2E)
+    assert out == [self.CRUISE, self.MPC]   # min() keeps the following law: no pulling away into a stopped car
+    out = fl.plan_candidates(self._guard_sm(_lead(80., 0., v_ego=25.)), 25., self.MPC, self.CRUISE, self.E2E)
+    assert self.MPC in out                  # stopped car within 4 s at speed
+
+  def test_classic_guard_when_impact_is_close_or_mpc_sees_a_crash(self):
+    fl = self._fl()
+    out = fl.plan_candidates(self._guard_sm(_lead(30., 5., v_ego=25.)), 25., self.MPC, self.CRUISE, self.E2E)
+    assert self.MPC in out                  # 30 m at 20 m/s closing: 1.5 s
+    fl = self._fl()
+    out = fl.plan_candidates(self._guard_sm(_lead(60., 15., v_ego=20.)), 20., self.MPC, self.CRUISE, self.E2E, crash_cnt=1)
+    assert self.MPC in out
+
+  def test_classic_guard_lets_go_a_second_after(self):
+    from openpilot.sunnypilot.fork.longitudinal import CLASSIC_GUARD_HOLD
+    fl = self._fl()
+    fl.plan_candidates(self._guard_sm(_lead(25., 0., v_ego=0.)), 0., self.MPC, self.CRUISE, self.E2E)
+    moving = self._guard_sm(_lead(25., 5., v_ego=0.))
+    outs = [fl.plan_candidates(moving, 0., self.MPC, self.CRUISE, self.E2E) for _ in range(int(CLASSIC_GUARD_HOLD / 0.05) + 2)]
+    assert self.MPC in outs[0] and outs[-1] == [self.CRUISE]
+
   def test_classic_ignored_when_toggle_off(self):
     out = self._fl(modes=False).plan_candidates(self._sm(True), 20., self.MPC, self.CRUISE, self.E2E)
     assert out == [self.MPC, self.CRUISE, self.E2E]
@@ -123,8 +156,9 @@ from openpilot.sunnypilot.fork.longitudinal import (
 KPH = 1 / 3.6
 
 
-def _lead(d, v, a=0., present=True):
-  return NS(present=present, dRel=d, vLead=v, aLeadK=a)
+def _lead(d, v, a=0., present=True, v_ego=None):
+  v_rel = 0. if v_ego is None else v - v_ego
+  return NS(present=present, dRel=d, vLead=v, vRel=v_rel, aLeadK=a)
 
 
 class TestDecelProfile:

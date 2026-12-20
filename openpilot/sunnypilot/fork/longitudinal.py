@@ -333,6 +333,48 @@ class NoLeadCoast:
     return float(out)
 
 
+CLASSIC_GUARD_STOPPED_SPEED = 1.0   # m/s, a car ahead slower than this counts as stopped
+CLASSIC_GUARD_MIN_DIST = 30.        # m, a stopped car this close (or within CLASSIC_GUARD_HEADWAY) brings the guard on
+CLASSIC_GUARD_HEADWAY = 4.          # s at the current speed
+CLASSIC_GUARD_TTC = 2.0             # s to impact at the current closing speed
+CLASSIC_GUARD_HOLD = 1.0            # s the guard stays on after the last reason went away
+
+
+class ClassicGuard:
+  """Classic cruise ignores the car ahead, at any speed. This keeps the normal following law (the MPC) in the
+  planner's min() while a car is stopped close ahead, a collision is less than CLASSIC_GUARD_TTC away, or the MPC
+  itself sees a crash coming, so classic cruise never pulls away from a stop into a stopped car or drives into one.
+  Slower moving traffic is still the driver's to handle."""
+  def __init__(self, dt: float = DT_MDL):
+    self.dt = dt
+    self.hold = 0.
+
+  @property
+  def active(self) -> bool:
+    return self.hold > 0.
+
+  def reset(self) -> None:
+    self.hold = 0.
+
+  @staticmethod
+  def reason(lead, v_ego: float, crash_cnt: float) -> bool:
+    if crash_cnt > 0:
+      return True
+    if not lead.present:
+      return False
+    if lead.vLead < CLASSIC_GUARD_STOPPED_SPEED and lead.dRel < max(CLASSIC_GUARD_MIN_DIST, v_ego * CLASSIC_GUARD_HEADWAY):
+      return True
+    closing = -lead.vRel
+    return closing > 0.5 and lead.dRel / closing < CLASSIC_GUARD_TTC
+
+  def update(self, lead_one, lead_two, v_ego: float, crash_cnt: float) -> bool:
+    if self.reason(lead_one, v_ego, crash_cnt) or self.reason(lead_two, v_ego, 0.):
+      self.hold = CLASSIC_GUARD_HOLD
+    else:
+      self.hold = max(self.hold - self.dt, 0.)
+    return self.active
+
+
 class ForkLongitudinal:
   BOOL_KEYS = ("ForkCruiseModes", "ForkRedLightStops", "ForkHumanFollowing", "ForkTrafficCoast", "ForkAdaptiveFollowing",
                "ForkNoLeadCoast")
@@ -344,6 +386,7 @@ class ForkLongitudinal:
     self.traffic_coast = TrafficCoast(dt)
     self.adaptive = AdaptiveFollowing()
     self.no_lead_coast = NoLeadCoast(dt)
+    self.classic_guard = ClassicGuard(dt)
 
   def _flag(self, key: str) -> bool:
     try:
@@ -451,7 +494,8 @@ class ForkLongitudinal:
                       prev_a_target: float = 0., v_cruise: float | None = None, long_active: bool = False) -> list:
     """The planner's (accel, source, should_stop) candidates for this frame.
 
-    Classic cruise keeps only the set-speed law: the lead car no longer slows or stops the car.
+    Classic cruise keeps only the set-speed law: the lead car no longer slows or stops the car, except that the
+    normal following law joins in while ClassicGuard sees a stopped car close ahead or a collision coming.
     The MPC still runs every frame, so the forward collision warning keeps sounding.
     Early coasting only touches the lead-following candidate; red-light stops are left alone.
     Coasting on a clear road only touches the set-speed law, and only while no car is close.
@@ -459,7 +503,12 @@ class ForkLongitudinal:
     if self.classic_active(sm):
       self.stop_light.reset()
       self.traffic_coast.reset()
-      return [self.apply_no_lead_coast(sm, v_ego, cruise, v_cruise, crash_cnt, long_active)]
+      candidates = [self.apply_no_lead_coast(sm, v_ego, cruise, v_cruise, crash_cnt, long_active)]
+      radar = sm['radarState']
+      if self.classic_guard.update(radar.leadOne, radar.leadTwo, v_ego, crash_cnt):
+        candidates.append(mpc)
+      return candidates
+    self.classic_guard.reset()
     extra = []
     if t_follow is not None:
       mpc, extra = self.apply_traffic_coast(sm, v_ego, mpc, t_follow, crash_cnt, prev_a_target)

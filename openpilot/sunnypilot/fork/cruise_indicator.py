@@ -1,22 +1,22 @@
 """
 Camry fork: which cruise mode is on, for the corner of the driving screen (param ForkCruiseModeDisplay).
 
-Smart and classic cruise (sunnypilot/fork/cruise_modes.py) only exist while ForkCruiseModes is on and cruise is
-engaged; every engagement starts in smart. So the indicator shows:
-  engaged, smart          SMART    (white)
-  engaged, classic        CLASSIC  (amber, like the top CLASSIC CRUISE label)
-  main button on, no set  SMART    (dim: what the next engagement starts in)
+Smart and classic cruise (sunnypilot/fork/cruise_modes.py) can be picked whenever the cruise main button is on, and the
+choice is remembered. So the indicator shows the chosen mode while the main button is on:
+  smart                   SMART    (white)
+  classic                 CLASSIC  (amber, like the top CLASSIC CRUISE label)
+  caption "cruise" while engaged, "cruise ready" with the main button on and no speed set
   main button off         OFF      (dim)
 With ForkCruiseModes off, cruise is stock sunnypilot and nothing is shown.
 
-While the distance button is down with cruise engaged, the screen also fills a bar over HOLD_TIME, so it's plain whether
+While the distance button is down with the main button on, the screen also fills a bar over HOLD_TIME, so it's plain whether
 the car reports the hold at all (gap_button_down). A mode switch highlights the indicator for HIGHLIGHT_TIME.
 """
 from typing import NamedTuple
 
 from openpilot.sunnypilot.fork.cruise_modes import HOLD_TIME
 
-SMART, CLASSIC, READY, OFF = "smart", "classic", "ready", "off"
+SMART, CLASSIC, OFF = "smart", "classic", "off"
 GAP_ADJUST_CRUISE = 11   # car.capnp CarState.ButtonEvent.Type.gapAdjustCruise
 HIGHLIGHT_TIME = 2.0     # s
 
@@ -30,10 +30,9 @@ class CruiseIndicator(NamedTuple):
 def cruise_indicator(cruise_modes_on: bool, enabled: bool, main_on: bool, classic: bool) -> CruiseIndicator | None:
   if not cruise_modes_on:
     return None
-  if enabled:
-    return CruiseIndicator("cruise", "CLASSIC", CLASSIC) if classic else CruiseIndicator("cruise", "SMART", SMART)
-  if main_on:
-    return CruiseIndicator("cruise ready", "SMART", READY)
+  if enabled or main_on:
+    caption = "cruise" if enabled else "cruise ready"
+    return CruiseIndicator(caption, "CLASSIC", CLASSIC) if classic else CruiseIndicator(caption, "SMART", SMART)
   return CruiseIndicator("cruise", "OFF", OFF)
 
 
@@ -64,7 +63,7 @@ class CueTracker:
     self._switched_at = -1e9
 
   def update(self, ind: CruiseIndicator | None, button_down: bool, now: float) -> tuple[float | None, bool]:
-    """Returns (hold progress 0..1 while the button is down with cruise engaged, else None; highlight on)."""
+    """Returns (hold progress 0..1 while the button is down with the main button on, else None; highlight on)."""
     kind = ind.kind if ind is not None else None
     if kind in (SMART, CLASSIC) and self._prev_kind in (SMART, CLASSIC) and kind != self._prev_kind:
       self._switched_at = now

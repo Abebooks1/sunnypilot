@@ -3,11 +3,12 @@ import re
 from pathlib import Path
 
 PARAMS_KEYS = Path(__file__).resolve().parents[3] / "common" / "params_keys.h"
+STATE_KEYS = {"ForkCruiseClassic"}  # remembered state, not a setting: starts off, not on the settings page
 FORK_KEY = re.compile(r'\{"(Fork\w+)", \{[^,]+, (BOOL|INT), "([^"]*)"\}\}')
 
 
 def _fork_defaults() -> dict[str, tuple[str, str]]:
-  return {key: (kind, default) for key, kind, default in FORK_KEY.findall(PARAMS_KEYS.read_text())}
+  return {key: (kind, default) for key, kind, default in FORK_KEY.findall(PARAMS_KEYS.read_text()) if key not in STATE_KEYS}
 
 
 def test_every_fork_toggle_defaults_on():
@@ -27,3 +28,8 @@ def test_settings_page_lists_every_fork_param():
   page = (PARAMS_KEYS.parents[1] / "selfdrive/ui/sunnypilot/mici/layouts/fork.py").read_text()
   for key in _fork_defaults():
     assert f'"{key}"' in page, key
+
+
+def test_remembered_cruise_mode_starts_smart():
+  found = {k: (t, d) for k, t, d in FORK_KEY.findall(PARAMS_KEYS.read_text())}
+  assert found["ForkCruiseClassic"] == ("BOOL", "0")
