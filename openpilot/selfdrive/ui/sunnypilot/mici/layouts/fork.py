@@ -144,7 +144,7 @@ class ForkLayoutMici(NavScroller):
 
     self._toggles: list[BigParamControl] = [
       toggle("staged driver monitoring", "ForkStagedDM",
-             "Alerts at about 8, 12 and 15 s of not watching the road, with no hands-on-wheel fallback.\n" +
+             "Alerts at about 90, 120 and 240 s of not watching the road, with no hands-on-wheel fallback.\n" +
              "A steering press clears the alert. Changes in Park take effect at once.", offroad_only=True),
       toggle("top speed 180 km/h", "ForkHighCruise",
              "Raises the planning cap from 145 to 180 km/h. The model is untested above 145 km/h.", offroad_only=True),

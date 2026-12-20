@@ -1610,7 +1610,7 @@
               "key": "ForkStagedDM",
               "widget": "toggle",
               "title": "Staged Driver Monitoring",
-              "description": "Alerts at about 8, 12 and 15 seconds of not watching the road, with no hands-on-wheel fallback when the face isn't seen. A steering press clears the alert. Changes in Park take effect at once.",
+              "description": "Alerts at about 90, 120 and 240 seconds of not watching the road, with no hands-on-wheel fallback when the face isn't seen. A steering press clears the alert. Changes in Park take effect at once.",
               "enablement": [
                 {
                   "type": "any",
