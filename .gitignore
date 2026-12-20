@@ -105,3 +105,6 @@ SKILL.md
 !.idea/customTargets.xml
 !.idea/tools/*
 !.run/*
+
+# camry fork sign reader: vendored MNN runtime (python 3.12 aarch64)
+!openpilot/third_party/mnn_py/*.so
