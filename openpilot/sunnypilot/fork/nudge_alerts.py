@@ -1,7 +1,7 @@
 """
 Camry fork: chimes for nudge-only lane keeping (param ForkNudgeLaneKeep).
 
-In nudge-only mode (MADS lane keeping on, cruise off) the comma steers only in short nudges
+In nudge-only mode (MADS lane keeping on, cruise main button fully off) the comma steers only in short nudges
 of at most 5 s, like the Camry's own lane keeping assist, so driver monitoring does not count
 distraction there (see selfdrive/monitoring/policy.py). Instead:
 
@@ -9,7 +9,7 @@ distraction there (see selfdrive/monitoring/policy.py). Instead:
 - NUDGES_FOR_WARNING nudges within WINDOW seconds bring up a "Drifting: Stay Alert" warning,
   at most once every WARNING_COOLDOWN seconds.
 
-With cruise on, or with the nudge toggle off, nothing here runs and monitoring works as usual.
+With the cruise main button on (set speed or not), or with the nudge toggle off, nothing here runs and monitoring works as usual.
 """
 from collections import deque
 

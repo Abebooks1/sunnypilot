@@ -35,6 +35,7 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, SWITCHED_CLASSIC, SWITCHED_SMART, CLASSIC_UNAVAILABLE
 from openpilot.sunnypilot.fork.params import ForkParams
 from openpilot.sunnypilot.fork.nudge_alerts import NudgeAlerts, CHIME, DRIFTING
+from openpilot.sunnypilot.fork.nudge_lane_keep import nudge_mode as fork_nudge_mode
 
 REPLAY = "REPLAY" in os.environ
 SIMULATION = "SIMULATION" in os.environ
@@ -546,7 +547,7 @@ class SelfdriveD:
         self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassicUnavailable)
 
     # Camry fork: nudge-only lane keeping chimes on each nudge and warns when nudges come often
-    nudge_mode = self.fork_params["ForkNudgeLaneKeep"] and self.mads.active and not self.enabled
+    nudge_mode = fork_nudge_mode(self.fork_params["ForkNudgeLaneKeep"], self.mads.active, CS, self.enabled)
     nudge = self.fork_nudge_alerts.update(nudge_mode, self.sm['carControl'].latActive, self.sm.frame * DT_CTRL)
     if nudge == CHIME:
       self.events_sp.add(custom.OnroadEventSP.EventName.forkNudgeStart)

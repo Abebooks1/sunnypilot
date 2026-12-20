@@ -10,6 +10,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
 from openpilot.common.stat_live import RunningStatFilter
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
+from openpilot.sunnypilot.fork.nudge_lane_keep import cruise_main_on
 
 AlertLevel = log.DriverMonitoringState.AlertLevel
 MonitoringPolicy = log.DriverMonitoringState.MonitoringPolicy
@@ -535,10 +536,11 @@ class DriverMonitoring:
     else:
       car_speed = sm['carState'].vEgo
       enabled = sm['selfdriveState'].enabled or sm['carControl'].latActive
-      if self.fork_nudge_lane_keep and not sm['selfdriveState'].enabled:
-        # fork: with cruise off, nudge-only lane keeping steers only in short nudges like the car's own
-        # lane keeping assist, so distraction isn't counted; each nudge chimes and frequent nudges warn
-        # instead (sunnypilot/fork/nudge_alerts.py). With cruise on, monitoring runs as usual.
+      if self.fork_nudge_lane_keep and not cruise_main_on(sm['carState'], sm['selfdriveState'].enabled):
+        # fork: with the cruise main button fully off, nudge-only lane keeping steers only in short nudges like
+        # the car's own lane keeping assist, so distraction isn't counted; each nudge chimes and frequent nudges
+        # warn instead (sunnypilot/fork/nudge_alerts.py). With the main button on (set speed or not), monitoring
+        # runs as usual.
         enabled = False
       wrong_gear = sm['carState'].gearShifter not in (car.CarState.GearShifter.drive, car.CarState.GearShifter.low)
       lowspeed = car_speed < self.settings._ALERT_MIN_SPEED

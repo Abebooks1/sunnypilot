@@ -17,7 +17,7 @@ from openpilot.sunnypilot.livedelay.helpers import get_lat_delay
 from openpilot.sunnypilot.modeld_v2.modeld_base import ModelStateBase
 from openpilot.sunnypilot.selfdrive.controls.lib.blinker_pause_lateral import BlinkerPauseLateral
 from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_v0 import LatControlTorque as LatControlTorqueV0
-from openpilot.sunnypilot.fork.nudge_lane_keep import NudgeLaneKeep
+from openpilot.sunnypilot.fork.nudge_lane_keep import NudgeLaneKeep, nudge_mode
 
 
 class ControlsExt(ModelStateBase):
@@ -66,8 +66,8 @@ class ControlsExt(ModelStateBase):
     ss_sp = sm['selfdriveStateSP']
     if ss_sp.mads.available:
       mads_active = bool(ss_sp.mads.active)
-      # fork: with cruise off, lane keeping only nudges back when drifting toward a line
-      if self.fork_nudge_enabled and mads_active and not sm['selfdriveState'].enabled:
+      # fork: with the cruise main button fully off, lane keeping only nudges back when drifting toward a line
+      if nudge_mode(self.fork_nudge_enabled, mads_active, sm['carState'], sm['selfdriveState'].enabled):
         return self.nudge_lane_keep.should_nudge(sm['modelV2'], sm['carState'])
       self.nudge_lane_keep.reset()
       return mads_active

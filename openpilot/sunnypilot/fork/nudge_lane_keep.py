@@ -1,7 +1,8 @@
 """
 Camry fork: OEM-style nudge-only lane keeping (param ForkNudgeLaneKeep).
 
-Used while MADS lane keeping is on and cruise is not engaged. Instead of centring all the time,
+Used while MADS lane keeping is on and the cruise main button is fully off (no set speed is not enough:
+with the main button on, MADS centres as stock). Instead of centring all the time,
 steering only switches on when the car gets close to a visible lane line (now or about half a
 second ahead) and switches off again once the car is back near the lane centre. While it is on,
 the normal lateral controller steers toward the model's path, inside the panda's usual torque
@@ -23,6 +24,17 @@ MIN_ACTIVE_TIME = 1.0         # s
 MAX_ACTIVE_TIME = 5.0         # s, a single nudge never steers longer than this
 BLINKER_COOLDOWN = 3.0        # s
 TIMEOUT_COOLDOWN = 2.0        # s, pause after a nudge hits MAX_ACTIVE_TIME
+
+
+def cruise_main_on(car_state, enabled: bool) -> bool:
+  """The car's cruise main button is on (carState.cruiseState.available), with or without a set speed."""
+  return bool(enabled or car_state.cruiseState.available)
+
+
+def nudge_mode(toggle_on: bool, mads_active: bool, car_state, enabled: bool) -> bool:
+  """Nudge-only lane keeping is in charge: toggle on, MADS lane keeping on, cruise main button fully off.
+  As soon as the cruise main button is on, even before a speed is set, MADS centres as stock."""
+  return bool(toggle_on and mads_active and not cruise_main_on(car_state, enabled))
 
 
 def _line_y(line, x_ahead: float) -> float:
