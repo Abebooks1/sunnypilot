@@ -87,7 +87,7 @@ def test_hold_switches_saves_and_alerts_without_crashing():
   used = _hold(sd, int(HOLD_TIME / 0.01) + 5)
   assert sd.fork_cruise_modes.classic and sd.params.store["ForkCruiseClassic"] is True
   assert used[-1] is True            # the release is not a following-distance press
-  assert len(sd.events_sp.names) == 1
+  assert sd.events_sp.names == []   # no alert banner: the bottom-left label flashes instead
   _hold(sd, int(HOLD_TIME / 0.01) + 5)
   assert not sd.fork_cruise_modes.classic and sd.params.store["ForkCruiseClassic"] is False
 

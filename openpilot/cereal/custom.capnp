@@ -362,8 +362,8 @@ struct OnroadEventSP @0xda96579883444c35 {
     laneChangeRoadEdge @24;
     bigModelReady @25;
     forkSpeedLimitChime @26;  # Camry fork
-    forkCruiseClassic @27;  # Camry fork
-    forkCruiseSmart @28;  # Camry fork
+    forkCruiseClassic @27;  # Camry fork: no longer raised (the mode label flashes instead), ordinal kept
+    forkCruiseSmart @28;  # Camry fork: no longer raised (the mode label flashes instead), ordinal kept
     forkCruiseClassicUnavailable @29;  # Camry fork: no longer raised (classic works at all speeds), ordinal kept
     forkNudgeStart @30;  # Camry fork: no longer raised (nudges are silent), ordinal kept
     forkNudgeDrifting @31;  # Camry fork: no longer raised (nudges are silent), ordinal kept

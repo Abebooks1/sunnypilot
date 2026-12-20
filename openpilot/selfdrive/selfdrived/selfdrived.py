@@ -33,7 +33,7 @@ from openpilot.sunnypilot.selfdrive.car.car_specific import CarSpecificEventsSP
 from openpilot.sunnypilot.selfdrive.car.intelligent_cruise_button_management.controller import IntelligentCruiseButtonManagement
 from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import ButtonStateTracker
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
-from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, SWITCHED_CLASSIC, SWITCHED_SMART, classic_min_speed
+from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, classic_min_speed
 from openpilot.sunnypilot.fork.params import ForkParams
 from openpilot.sunnypilot.fork.nudge_lane_keep import nudge_mode as fork_nudge_mode
 
@@ -566,16 +566,8 @@ class SelfdriveD:
       # optional classic minimum speed: with classic chosen, smart runs below it and classic comes back above it
       # (the remembered choice stays classic); the switch alert only while engaged, the screen label always follows
       min_kph = classic_min_speed(self.fork_params["ForkClassicMinSpeedOn"], self.fork_params["ForkClassicMinSpeed"])
-      auto_change = self.fork_cruise_modes.apply_min_speed(CS.vEgo * CV.MS_TO_KPH, min_kph)
-      if change is not None:
-        # the alert names the mode that actually runs (picking classic below the minimum speed still runs smart)
-        change = SWITCHED_CLASSIC if self.fork_cruise_modes.classic else SWITCHED_SMART
-      elif auto_change is not None and self.enabled:
-        change = auto_change
-      if change == SWITCHED_CLASSIC:
-        self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassic)
-      elif change == SWITCHED_SMART:
-        self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseSmart)
+      self.fork_cruise_modes.apply_min_speed(CS.vEgo * CV.MS_TO_KPH, min_kph)
+      # no alert banner on a switch (the user's choice): the bottom-left mode label flashes instead
 
     return fork_release_used
 

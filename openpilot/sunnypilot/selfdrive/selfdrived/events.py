@@ -264,23 +264,6 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.PERMANENT: fork_speed_limit_chime_alert,
   },
 
-  # Camry fork: smart / classic cruise, switched by holding the distance button
-  EventNameSP.forkCruiseClassic: {
-    ET.PERMANENT: Alert(
-      "Classic Cruise: Steady Speed",
-      "You handle traffic ahead",
-      AlertStatus.userPrompt, AlertSize.mid,
-      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
-  },
-
-  EventNameSP.forkCruiseSmart: {
-    ET.PERMANENT: Alert(
-      "Smart Cruise",
-      "Slows for the car ahead",
-      AlertStatus.normal, AlertSize.mid,
-      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
-  },
-
   EventNameSP.bigModelReady: {
     ET.PERMANENT: Alert(
       "Big Model Ready",

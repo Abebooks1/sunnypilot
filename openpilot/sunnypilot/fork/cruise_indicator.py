@@ -4,7 +4,7 @@ Camry fork: which cruise mode is on, for the corner of the driving screen (param
 Smart and classic cruise (sunnypilot/fork/cruise_modes.py) can be picked whenever the cruise main button is on, and the
 choice is remembered. So the indicator shows the chosen mode while the main button is on:
   smart                   SMART    (white)
-  classic                 CLASSIC  (amber, like the top CLASSIC CRUISE label)
+  classic                 CLASSIC  (amber)
   caption "cruise" while engaged, "cruise ready" with the main button on and no speed set
   main button off         OFF      (dim)
 With ForkCruiseModes off, cruise is stock sunnypilot and nothing is shown.
