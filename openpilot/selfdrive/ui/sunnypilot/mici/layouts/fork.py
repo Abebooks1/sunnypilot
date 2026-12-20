@@ -16,6 +16,7 @@ from openpilot.sunnypilot.fork.footage.net import page_url
 from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_MIN,
                                                     CLASSIC_MIN_SPEED_STEP)
 from openpilot.sunnypilot.fork.longitudinal import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
+from openpilot.sunnypilot.fork.park import settings_unlocked
 from openpilot.sunnypilot.fork.thermal import heat_summary
 from openpilot.system.ui.lib.application import FontWeight
 from openpilot.system.ui.widgets import Widget
@@ -28,6 +29,11 @@ def _heat_lines() -> tuple[str, str]:
     return "no reading", ""
   s = heat_summary(ui_state.sm['deviceState'])
   return f"{s.max_c:.0f}°C {s.status}", f"cpu {s.cpu_c:.0f}  gpu {s.gpu_c:.0f}  memory {s.memory_c:.0f} °C"
+
+
+def _unlocked() -> bool:
+  # driving settings change with the car off, or on and parked: in Park, stopped, not engaged (cruise or MADS steering)
+  return settings_unlocked(ui_state.started, ui_state.sm)
 
 
 class HeatInfo(Widget):
@@ -132,14 +138,14 @@ class ForkLayoutMici(NavScroller):
     def toggle(text, param, description, offroad_only=False):
       control = BigParamControl(text, param, description=description)
       if offroad_only:
-        # driving behaviour: only change while parked, so nothing switches mid-drive
-        control.set_enabled(lambda: not ui_state.started)
+        # driving behaviour: changes with the car off or parked in Park (not engaged), so nothing switches mid-drive
+        control.set_enabled(_unlocked)
       return control
 
     self._toggles: list[BigParamControl] = [
       toggle("staged driver monitoring", "ForkStagedDM",
              "Alerts at about 8, 12 and 15 s of not watching the road, with no hands-on-wheel fallback.\n" +
-             "A steering press clears the alert. Applies from the next start.", offroad_only=True),
+             "A steering press clears the alert. Changes in Park take effect at once.", offroad_only=True),
       toggle("top speed 180 km/h", "ForkHighCruise",
              "Raises the planning cap from 145 to 180 km/h. The model is untested above 145 km/h.", offroad_only=True),
       toggle("smart and classic cruise", "ForkCruiseModes",
@@ -183,8 +189,8 @@ class ForkLayoutMici(NavScroller):
              "View only: no driver camera, no microphone, nothing can be sent to the car. Adds some heat while a phone watches.",
              offroad_only=True),
       toggle("footage page", "ForkFootagePage",
-             "While the car is off, open the address shown above on a phone or computer on the same Wi-Fi or hotspot\n" +
-             "to watch drives, save clips as MP4, keep clips from being cleaned up, and delete drives. Asks for the PIN."),
+             "While parked in Park (or with the car off), open the address above on a phone or computer on the same Wi-Fi\n" +
+             "or hotspot to watch drives, save clips as MP4, keep clips and delete drives. Asks for the PIN. Closes when you drive."),
       toggle("keep cabin video on device", "ForkCabinCamLocalOnly",
              "Driver camera video is never uploaded or sent as a clip, even when recorded.\n" +
              "The footage page doesn't show it either while this is on."),
@@ -195,16 +201,16 @@ class ForkLayoutMici(NavScroller):
     self._new_pin.set_click_callback(self._make_new_pin)
     self._accel_profile = BigMultiParamToggle("acceleration profile", "ForkAccelProfile", ["stock", "eco", "normal", "sport"],
                                               description="Caps how hard the car accelerates. Braking is not changed.")
-    self._accel_profile.set_enabled(lambda: not ui_state.started)
+    self._accel_profile.set_enabled(_unlocked)
     self._decel_profile = BigMultiParamToggle("braking profile", "ForkDecelProfile", ["stock", "eco", "eco+ coast"],
                                               description="How hard the car slows when you lower the set speed and nothing is ahead.\n" +
                                                           "eco brakes gently, eco+ mostly coasts. Cars ahead keep normal braking.")
-    self._decel_profile.set_enabled(lambda: not ui_state.started)
+    self._decel_profile.set_enabled(_unlocked)
     self._coast_lead_time = StepParamButton("coasting starts", "ForkCoastLeadTime", COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX, 1,
                                             COAST_LEAD_TIME_DEFAULT, "s early",
                                             description="How long before reaching the normal gap to a slower car the gas comes off.\n" +
                                                         "Higher starts coasting further back. Tap to step up, it wraps after 15.")
-    self._coast_lead_time.set_enabled(lambda: not ui_state.started)
+    self._coast_lead_time.set_enabled(_unlocked)
     self._classic_min_toggle = toggle("classic minimum speed", "ForkClassicMinSpeedOn",
                                       "Off: classic cruise works at every speed. On, with classic picked: smart runs below\n" +
                                       "the speed set just below and classic comes back 5 km/h above it.", offroad_only=True)
@@ -212,15 +218,15 @@ class ForkLayoutMici(NavScroller):
                                               CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_STEP, CLASSIC_MIN_SPEED_DEFAULT, "km/h",
                                               description="Used only with classic minimum speed on.\n" +
                                                           "Tap to step up by 5 km/h, it wraps after 180.")
-    self._classic_min_speed.set_enabled(lambda: not ui_state.started and self._classic_min_toggle._checked)
+    self._classic_min_speed.set_enabled(lambda: _unlocked() and self._classic_min_toggle._checked)
     self._nudge_point = BigMultiParamToggle("nudge starts", "ForkNudgePoint", ["early", "at the line", "late"],
                                             description="When a lane keeping nudge starts. early: the tyre is about 10 cm from the line.\n" +
                                                         "at the line: the tyre reaches the paint. late: the tyre is about halfway onto it.")
-    self._nudge_point.set_enabled(lambda: not ui_state.started)
+    self._nudge_point.set_enabled(_unlocked)
     self._nudge_strength = BigMultiParamToggle("nudge strength", "ForkNudgeStrength", ["gentle", "firm", "strong"],
                                                description="How hard a nudge steers you back from the line.\n" +
                                                            "gentle follows the lane path only; firm and strong push harder, within the usual limits.")
-    self._nudge_strength.set_enabled(lambda: not ui_state.started)
+    self._nudge_strength.set_enabled(_unlocked)
 
     self._scroller.add_widgets([HeatInfo(), *self._toggles[:3], self._classic_min_toggle, self._classic_min_speed,
                                 self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:7],

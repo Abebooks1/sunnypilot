@@ -1609,12 +1609,21 @@
             {
               "key": "ForkStagedDM",
               "widget": "toggle",
-              "needs_onroad_cycle": true,
               "title": "Staged Driver Monitoring",
-              "description": "Alerts at about 8, 12 and 15 seconds of not watching the road, with no hands-on-wheel fallback when the face isn't seen. A steering press clears the alert. Applies from the next start.",
+              "description": "Alerts at about 8, 12 and 15 seconds of not watching the road, with no hands-on-wheel fallback when the face isn't seen. A steering press clears the alert. Changes in Park take effect at once.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1625,7 +1634,17 @@
               "description": "Raises the planning cap from 145 to 180 km/h. The driving model is untested above 145 km/h.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1636,7 +1655,17 @@
               "description": "The set speed is the cruising speed and the driving model no longer slows for curves on its own. Smart cruise slows for the car ahead. Classic cruise holds a steady speed and you handle traffic ahead while the comma keeps steering; it still brakes for a car stopped close ahead or a collision that is about to happen. To switch, hold the steering wheel distance button for 1 second, with the cruise main button on or off, engaged or not, at any speed, or tap the mode label at the bottom left of the driving screen. The last choice is kept for the next drive.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1647,7 +1676,17 @@
               "description": "Off, classic cruise works at every speed. On, with classic picked, smart runs below the speed set below and classic comes back by itself 5 km/h above it. Your picked mode stays classic.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 },
                 {
                   "type": "param",
@@ -1670,7 +1709,17 @@
               },
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 },
                 {
                   "type": "param",
@@ -1686,7 +1735,17 @@
               "description": "In smart cruise, still stop when the driving model sees a red light or stop sign ahead and no car is in front. Classic cruise never stops for them.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1715,7 +1774,17 @@
               ],
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1726,7 +1795,17 @@
               "description": "Follows a little closer when the car ahead pulls away or traffic is slow, and keeps the normal gap when closing in.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1737,7 +1816,17 @@
               "description": "Uses the close following gap below 60 km/h, for city traffic, and goes back to your chosen gap above 70 km/h. The screen keeps showing your choice.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1762,7 +1851,17 @@
               ],
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1773,7 +1872,17 @@
               "description": "In smart cruise, lets off the gas early when the car ahead is slower, then brakes gently and evenly. After a cut-in it rolls with no gas and no braking until the gap is back or the car ahead pulls away. Normal braking takes over at once when it gets tight (under 4 seconds to impact, the car ahead braking hard, or a very short gap).",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1791,7 +1900,17 @@
               },
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 },
                 {
                   "type": "param",
@@ -1807,7 +1926,17 @@
               "description": "With no car close ahead, the car rolls instead of braking gently near the set speed, and may run up to 5 km/h over it on a downhill before normal braking brings it back. Off whenever a car is within 3 seconds or 25 m, a car ahead is stopped or being closed on within 8 seconds, a red light or stop sign is coming, or a collision warning is building.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1818,7 +1947,17 @@
               "description": "With the cruise button fully off and MADS on, steer only when the car drifts to the edge of its lane, above 20 km/h, like the car's own lane keeping assist. It uses any lane line the driving model sees, the road edge where there is no line, and on unmarked roads the model's own path. Nudges are silent (no chimes, no lane departure or stay-alert warnings); the cruise mode label reads \"lane nudge\" when ready and \"nudging\" while it steers. Driver monitoring doesn't count distraction in this mode. With the cruise button on, even before a speed is set, MADS centres in the lane and driver monitoring works as usual.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1843,7 +1982,17 @@
               ],
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 },
                 {
                   "type": "param",
@@ -1873,7 +2022,17 @@
               ],
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 },
                 {
                   "type": "param",
@@ -1920,7 +2079,17 @@
               "description": "Reads speed limit signs with the comma's road camera and shows the latest one in the left column of the driving screen, in place of the following distance bars, engaged or not. Display only, cruise and the set speed never use it. It can misread and is still being tested.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1937,7 +2106,17 @@
               "description": "While driving, lets the opview app on a phone on the same Wi-Fi or hotspot show the road camera with the driving overlay. View only, with no driver camera or microphone, and nothing can be sent to the car. The video encoder runs only while a phone is watching, which adds some heat.",
               "enablement": [
                 {
-                  "type": "offroad_only"
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
                 }
               ]
             },
@@ -1945,7 +2124,7 @@
               "key": "ForkFootagePage",
               "widget": "toggle",
               "title": "Footage Page",
-              "description": "While the car is off, a page on the comma lets a phone or computer on the same Wi-Fi or hotspot watch drives, save clips as MP4, keep clips from being cleaned up, and delete drives. The address and PIN are on the comma under Settings, camry fork."
+              "description": "While parked in Park (or with the car off), a page on the comma lets a phone or computer on the same Wi-Fi or hotspot watch drives, save clips as MP4, keep clips from being cleaned up, and delete drives. It closes when you shift out of Park. The address and PIN are on the comma under Settings, camry fork."
             },
             {
               "key": "ForkCabinCamLocalOnly",

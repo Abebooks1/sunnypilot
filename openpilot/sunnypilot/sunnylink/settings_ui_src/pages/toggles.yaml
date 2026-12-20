@@ -53,18 +53,17 @@ sections:
   items:
   - key: ForkStagedDM
     widget: toggle
-    needs_onroad_cycle: true
     title: Staged Driver Monitoring
     description: Alerts at about 8, 12 and 15 seconds of not watching the road, with no hands-on-wheel fallback when the face
-      isn't seen. A steering press clears the alert. Applies from the next start.
+      isn't seen. A steering press clears the alert. Changes in Park take effect at once.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkHighCruise
     widget: toggle
     title: Top Cruise Speed 180 km/h
     description: Raises the planning cap from 145 to 180 km/h. The driving model is untested above 145 km/h.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkCruiseModes
     widget: toggle
     title: Smart and Classic Cruise (No Autospeed)
@@ -74,14 +73,14 @@ sections:
       steering wheel distance button for 1 second, with the cruise main button on or off, engaged or not, at any speed,
       or tap the mode label at the bottom left of the driving screen. The last choice is kept for the next drive.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkClassicMinSpeedOn
     widget: toggle
     title: Classic Minimum Speed
     description: Off, classic cruise works at every speed. On, with classic picked, smart runs below the speed set below
       and classic comes back by itself 5 km/h above it. Your picked mode stays classic.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
     - type: param
       key: ForkCruiseModes
       equals: true
@@ -96,7 +95,7 @@ sections:
       metric: km/h
       imperial: km/h
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
     - type: param
       key: ForkClassicMinSpeedOn
       equals: true
@@ -106,7 +105,7 @@ sections:
     description: In smart cruise, still stop when the driving model sees a red light or stop sign ahead and no car is in front.
       Classic cruise never stops for them.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkAccelProfile
     widget: multiple_button
     title: Acceleration Profile
@@ -121,21 +120,21 @@ sections:
     - value: 3
       label: Sport
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkHumanFollowing
     widget: toggle
     title: Human-like Following
     description: Follows a little closer when the car ahead pulls away or traffic is slow, and keeps the normal gap when
       closing in.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkAdaptiveFollowing
     widget: toggle
     title: Adaptive Following
     description: Uses the close following gap below 60 km/h, for city traffic, and goes back to your chosen gap above 70
       km/h. The screen keeps showing your choice.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkDecelProfile
     widget: multiple_button
     title: Braking Profile
@@ -149,7 +148,7 @@ sections:
     - value: 2
       label: Eco+ Coast
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkTrafficCoast
     widget: toggle
     title: Early Coasting for Traffic
@@ -157,7 +156,7 @@ sections:
       a cut-in it rolls with no gas and no braking until the gap is back or the car ahead pulls away. Normal braking takes
       over at once when it gets tight (under 4 seconds to impact, the car ahead braking hard, or a very short gap).
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkCoastLeadTime
     widget: option
     title: Coasting Starts
@@ -170,7 +169,7 @@ sections:
       metric: s
       imperial: s
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
     - type: param
       key: ForkTrafficCoast
       equals: true
@@ -182,7 +181,7 @@ sections:
       a car ahead is stopped or being closed on within 8 seconds, a red light or stop sign is coming, or a collision warning
       is building.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkNudgeLaneKeep
     widget: toggle
     title: Nudge-only Lane Keeping
@@ -193,7 +192,7 @@ sections:
       monitoring doesn't count distraction in this mode. With the cruise button on, even before a speed is set, MADS
       centres in the lane and driver monitoring works as usual.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkNudgePoint
     widget: multiple_button
     title: Nudge Starts
@@ -208,7 +207,7 @@ sections:
     - value: 2
       label: Late
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
     - type: param
       key: ForkNudgeLaneKeep
       equals: true
@@ -225,7 +224,7 @@ sections:
     - value: 2
       label: Strong
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
     - type: param
       key: ForkNudgeLaneKeep
       equals: true
@@ -259,7 +258,7 @@ sections:
       the driving screen, in place of the following distance bars, engaged or not. Display only, cruise and the set
       speed never use it. It can misread and is still being tested.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkLeadSpeed
     widget: toggle
     title: Car-Ahead Speed on Driving Screen
@@ -272,13 +271,13 @@ sections:
       driving overlay. View only, with no driver camera or microphone, and nothing can be sent to the car. The video
       encoder runs only while a phone is watching, which adds some heat.
     enablement:
-    - $ref: '#/macros/offroad'
+    - $ref: '#/macros/fork_parked'
   - key: ForkFootagePage
     widget: toggle
     title: Footage Page
-    description: While the car is off, a page on the comma lets a phone or computer on the same Wi-Fi or hotspot watch
-      drives, save clips as MP4, keep clips from being cleaned up, and delete drives. The address and PIN are on the
-      comma under Settings, camry fork.
+    description: While parked in Park (or with the car off), a page on the comma lets a phone or computer on the same
+      Wi-Fi or hotspot watch drives, save clips as MP4, keep clips from being cleaned up, and delete drives. It closes
+      when you shift out of Park. The address and PIN are on the comma under Settings, camry fork.
   - key: ForkCabinCamLocalOnly
     widget: toggle
     title: Keep Cabin Video on Device

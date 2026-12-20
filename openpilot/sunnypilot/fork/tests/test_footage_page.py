@@ -190,11 +190,22 @@ def test_cabin_video_stays_on_device(site):
   assert call(srv, "GET", f"/video/{ROUTE}/0-0/cabin.mp4?k={token()}")[0] == 200
 
 
+class ClosedGate:
+  allowed = False
+  onroad = True
+  reason = "not in Park"
+
+
 def test_nothing_while_driving(site):
-  srv, params, _ = site
-  params.values["IsOffroad"] = False
+  srv, _, _ = site
+  srv.app.gate = ClosedGate()  # car on and out of Park (or engaged): everything but the page itself is refused
   assert call(srv, "GET", f"/video/{ROUTE}/0-0/road.mp4?k={token()}")[0] == 409
+  assert call(srv, "GET", f"/api/drives?k={token()}")[0] == 409
+  assert call(srv, "GET", f"/hls/{ROUTE}.m3u8?k={token()}")[0] == 409
   assert call(srv, "POST", "/api/delete", {"route": ROUTE}, headers={"Cookie": f"{auth.COOKIE}={token()}"})[0] == 409
+  _, _, raw = call(srv, "GET", f"/api/drives?k={token()}")
+  assert "Park" in json.loads(raw)["error"]
+  assert call(srv, "GET", "/")[0] == 200
 
 
 def test_keep_and_delete(site):

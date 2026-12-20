@@ -9,6 +9,14 @@ macros:
   offroad:
     - {type: offroad_only}
 
+  # Camry fork: car off, or on and parked in Park, stopped and not engaged (device fills capability fork_parked live
+  # and refuses the save itself when it isn't true, sunnylinkd saveParams).
+  fork_parked:
+    - type: any
+      conditions:
+        - {type: offroad_only}
+        - {type: capability, field: fork_parked, equals: true}
+
   # Writable while not engaged (started, but selfdrive/MADS not active).
   not_engaged:
     - {type: not_engaged}

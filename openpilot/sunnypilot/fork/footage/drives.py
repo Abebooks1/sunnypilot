@@ -12,6 +12,7 @@ from openpilot.sunnypilot.fork.footage.media import CAMERA_FILES, ts_timing
 
 NAME_RE = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
 SEGMENT_SECONDS = 60.
+LIVE_SECONDS = 20.  # a minute with a lock file that changed this recently is being recorded right now
 
 
 def split_name(name: str) -> tuple[str, int] | None:
@@ -41,8 +42,14 @@ class Segment:
   end_time: float  # newest file change, about when the minute ended
   bookmarked: bool = False
   kept: bool = False
-  locked: bool = False  # still being written
+  locked: bool = False  # has a .lock file (being written, or left behind when power was cut)
   duration: float = SEGMENT_SECONDS
+
+  @property
+  def live(self) -> bool:
+    """Being recorded right now (the car is on and loggerd writes this minute). The Camry cuts the comma's power at
+    switch-off, so the last minute of every drive keeps a stale lock file; that one is old and counts as finished."""
+    return self.locked and time.time() - self.end_time < LIVE_SECONDS  # noqa: TID251 (file times are wall clock)
 
   @property
   def size(self) -> int:
@@ -190,12 +197,19 @@ class Library:
       return None
     return path
 
+  def segment(self, name: str) -> Segment | None:
+    """One minute by folder name, read fresh (so .live is current); None if it isn't a minute folder here."""
+    if self.segment_path(name) is None:
+      return None
+    return self._segment(name)
+
   def delete_segments(self, segments: list[Segment]) -> tuple[int, int]:
-    """Remove minutes that are not being written. Returns (removed, skipped)."""
+    """Remove minutes that are not being recorded right now. Returns (removed, skipped)."""
     removed = skipped = 0
     for s in segments:
       path = self.segment_path(s.name)
-      if path is None or s.locked or any(n.endswith(".lock") for n in os.listdir(path)):
+      fresh = self._segment(s.name) if path is not None else None  # look again: recording may have started since
+      if path is None or fresh is None or s.live or fresh.live:
         skipped += 1
         continue
       try:

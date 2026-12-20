@@ -36,6 +36,7 @@ from openpilot.sunnypilot.selfdrive.car.sync_sunnylink_params import update_car_
 from openpilot.sunnypilot.sunnylink.api import SunnylinkApi
 from openpilot.sunnypilot.sunnylink.utils import sunnylink_need_register, sunnylink_ready, get_param_as_byte, save_param_from_base64_encoded_string
 from openpilot.sunnypilot.sunnylink.capabilities import generate_capabilities, CAPABILITY_LABELS, CAR_CAPABILITY_FIELDS
+from openpilot.sunnypilot.fork import park as fork_park
 from openpilot.sunnypilot.sunnylink.tools.generate_settings_schema import generate_schema
 
 SUNNYLINK_ATHENA_HOST = os.getenv('SUNNYLINK_ATHENA_HOST', 'wss://athena.sunnylink.ai')
@@ -186,7 +187,7 @@ def getParamsMetadata() -> str:
   """
   try:
     schema = generate_schema()
-    schema["capabilities"] = generate_capabilities()
+    schema["capabilities"] = generate_capabilities(fork_parked=fork_park.read_settings_unlocked(params))
     schema["capability_labels"] = CAPABILITY_LABELS
     schema["car_capability_fields"] = CAR_CAPABILITY_FIELDS
     schema["default_model"] = DEFAULT_MODEL
@@ -243,11 +244,21 @@ def getParams(params_keys: list[str], compression: bool = False) -> str | dict[s
 
 @dispatcher.add_method(params_to_update=dict_of(PARAM_KEY, BASE64), compression=boolean)
 def saveParams(params_to_update: dict[str, str], compression: bool = False) -> None:
+  fork_unlocked: bool | None = None
   for key, value in params_to_update.items():
     # disallow modifications to blocked parameters
     if key in BLOCKED_PARAMS:
       cloudlog.warning(f"sunnylinkd.saveParams.blocked: Attempted to modify blocked parameter '{key}'")
       continue
+
+    # Camry fork: driving settings change only with the car off or parked in Park, not engaged (checked here too, since
+    # an open sunnylink page can be older than the car leaving Park)
+    if key in fork_park.FORK_DRIVING_KEYS:
+      if fork_unlocked is None:
+        fork_unlocked = fork_park.read_settings_unlocked(params)
+      if not fork_unlocked:
+        cloudlog.warning(f"sunnylinkd.saveParams.fork_locked: '{key}' changes only in Park")
+        continue
 
     try:
       save_param_from_base64_encoded_string(key, value, compression)

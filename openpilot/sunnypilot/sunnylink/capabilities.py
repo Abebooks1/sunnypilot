@@ -47,6 +47,7 @@ CAPABILITY_FIELDS = (
   "toyota_enhanced_bsm_available",
   "toyota_tss2",
   "custom_model_active",
+  "fork_parked",
 )
 
 CAPABILITY_LABELS: dict[str, str] = {
@@ -72,6 +73,7 @@ CAPABILITY_LABELS: dict[str, str] = {
   "toyota_enhanced_bsm_available": "Toyota Enhanced BSM available",
   "toyota_tss2": "Toyota TSS2 platform",
   "custom_model_active": "Non-Default model selected",
+  "fork_parked": "car off, or parked in Park and not engaged",
 }
 
 # Fields read from the car (CarParams*, CarPlatformBundle). Until a car is seen these stay at
@@ -151,7 +153,7 @@ def _resolve_brand_capabilities(caps: dict, bundle_platform: str, CP) -> None:
       caps["toyota_enhanced_bsm_available"] = not bool(CP.flags & ToyotaFlags.SECOC)
 
 
-def generate_capabilities(params: Params | None = None) -> dict:
+def generate_capabilities(params: Params | None = None, fork_parked: bool = False) -> dict:
   """Generate a SettingsCapabilities dict from CarParams + boolean params.
 
   When CarPlatformBundle is present, brand and platform come from the bundle
@@ -174,6 +176,9 @@ def generate_capabilities(params: Params | None = None) -> dict:
 
   # runner the manager launches (process_config.is_tinygrad_model); with a chestnut the big slot decides
   caps["custom_model_active"] = params.get("ModelRunnerTypeCache") == custom.ModelManagerSP.Runner.tinygrad
+
+  # Camry fork: driving settings open with the car off or parked in Park (sunnylinkd reads it live, fork/park.py)
+  caps["fork_parked"] = bool(fork_parked)
 
   bundle = params.get("CarPlatformBundle")
   bundle_brand = _bundle_field(bundle, "brand")

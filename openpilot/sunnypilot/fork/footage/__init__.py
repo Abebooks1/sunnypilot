@@ -1,7 +1,7 @@
 """
 Camry fork: footage page (param ForkFootagePage).
 
-A small web page served by the comma itself on the local network (port 5050) while the car is off.
+A small web page served by the comma itself on the local network (port 5050) while parked in Park (or with the car off).
 From a phone or computer on the same Wi-Fi or hotspot it lists the drives on the device, plays them,
 downloads any stretch of a drive as one MP4, keeps clips safe from the space cleaner, and deletes drives.
 

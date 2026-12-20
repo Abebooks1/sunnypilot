@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """
-Camry fork footage page: http://<comma's address>:5050 on the same Wi-Fi or hotspot, while the car is off.
+Camry fork footage page: http://<comma's address>:5050 on the same Wi-Fi or hotspot, while parked in Park with the car
+on (or with the car off). It closes when the car leaves Park or openpilot engages (park_gate.py), and stays light while
+the car is on: lowest priority, a few streams at a time, capped speed, the minute being recorded left out.
 
 Protection: answers only devices on the local network, refuses outside web names (DNS rebinding), asks for
 the PIN shown on the comma (Settings > camry fork) and slows down guessing. Nothing is uploaded anywhere.
 With ForkCabinCamLocalOnly on, cabin (driver camera) video is not offered or served by this page at all.
 """
+import ctypes
 import hmac
 import json
 import os
+import platform
 import re
+import socket
 import threading
 import time
 from http import HTTPStatus
@@ -21,12 +26,19 @@ from urllib.parse import parse_qs, urlparse
 from openpilot.common.params import Params
 from openpilot.sunnypilot.fork.footage import auth, keep, media, net, thumbs
 from openpilot.sunnypilot.fork.footage.drives import Drive, Library, Segment
+from openpilot.sunnypilot.fork.footage.park_gate import AlwaysOpen, ParkGate
 
 PARAM = "ForkFootagePage"
 PAGE = Path(__file__).with_name("index.html")
 CLEANER_MIN_BYTES = 5 * 1024 ** 3  # system/loggerd/deleter.py MIN_BYTES
 CLEANER_MIN_PERCENT = 10
 MAX_JOIN_MINUTES = 90
+# car on and parked: share the comma gently with the driving software that keeps running
+ONROAD_MAX_STREAMS = 2
+ONROAD_STREAM_WAIT = 20.  # s a third video waits for a free slot before "busy"
+ONROAD_BYTES_PER_SECOND = 8 << 20  # per video
+CLOSED_MESSAGE = "The footage page works while parked in Park. Shift to Park (not engaged) and refresh."
+OPEN_WHEN_CLOSED = ("/", "/index.html", "/api/session")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9 ._()-]+")
 CSP = "; ".join([
   "default-src 'self'", "img-src 'self' data:", "media-src 'self' blob:", "style-src 'self' 'unsafe-inline'",
@@ -37,14 +49,6 @@ CSP = "; ".join([
 def _cabin_allowed(params) -> bool:
   try:
     return not params.get_bool("ForkCabinCamLocalOnly")
-  except Exception:
-    return False
-
-
-def _onroad(params) -> bool:
-  try:
-    # openpilot has no IsOnroad param (get_bool raised, so this always said "parked"); IsOffroad is the real one
-    return not params.get_bool("IsOffroad")
   except Exception:
     return False
 
@@ -70,14 +74,41 @@ def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
 
 
 class FootageApp:
-  def __init__(self, log_root: str, params=None):
+  def __init__(self, log_root: str, params=None, gate=None):
     self.params = params if params is not None else Params()
+    self.gate = gate if gate is not None else AlwaysOpen()
     self.library = Library(log_root)
+    self._conns: set[socket.socket] = set()
+    self._conns_lock = threading.Lock()
+    self.onroad_streams = threading.BoundedSemaphore(ONROAD_MAX_STREAMS)
+    self.onroad_heavy = threading.BoundedSemaphore(1)  # one video index or picture at a time with the car on
     self.guard = auth.LoginGuard()
     self._video_cache = media.LRU(3)
     self._video_locks: dict[tuple, threading.Lock] = {}
     self._locks_lock = threading.Lock()
     self._pin_cache: tuple[float, str | None] = (-1e9, None)
+
+  def add_conn(self, conn) -> None:
+    with self._conns_lock:
+      self._conns.add(conn)
+
+  def drop_conn(self, conn) -> None:
+    with self._conns_lock:
+      self._conns.discard(conn)
+
+  def cut_streams(self) -> None:
+    """The car left Park (or engaged, or the comma got hot): end every open connection at once."""
+    with self._conns_lock:
+      conns = list(self._conns)
+    for c in conns:
+      try:
+        c.shutdown(socket.SHUT_RDWR)
+      except OSError:
+        pass
+
+  def heavy(self):
+    """With the car on, one video index or picture at a time; with the car off, no limit."""
+    return _Limit(self.onroad_heavy if self.gate.onroad else None, 30.)
 
   def pin(self) -> str | None:
     now = time.monotonic()
@@ -95,7 +126,7 @@ class FootageApp:
     cams = self.cameras_for(s)
     out = {"n": s.num, "name": s.name, "start": s.start_time, "duration": round(s.duration, 2), "size": s.size,
            "cams": cams, "sizes": {c: s.files.get(media.CAMERA_FILES[c], 0) for c in cams},
-           "bookmarked": s.bookmarked, "kept": s.kept, "recording": s.locked,
+           "bookmarked": s.bookmarked, "kept": s.kept, "recording": s.live,
            "thumb": any(fn.startswith("qlog") for fn in s.files)}
     if "preview" in cams:
       try:
@@ -106,13 +137,13 @@ class FootageApp:
 
   def drive_json(self, d: Drive, with_segments: bool = False) -> dict:
     # a picture from about a minute in; fall back to any minute that has a drive log
-    order = d.segments[1:2] + d.segments[:1] + d.segments[2:]
+    order = [s for s in d.segments[1:2] + d.segments[:1] + d.segments[2:] if not s.live] or d.segments
     thumb_seg = next((s for s in order if any(fn.startswith("qlog") for fn in s.files)), order[0])
     out = {
       "route": d.route, "start": d.start_time, "end": d.end_time, "duration": round(d.duration, 1), "size": d.size,
       "minutes": len(d.segments), "first": d.segments[0].num, "last": d.segments[-1].num,
       "bookmarks": sum(s.bookmarked for s in d.segments), "kept": sum(s.kept for s in d.segments),
-      "kept_size": sum(s.size for s in d.segments if s.kept), "recording": any(s.locked for s in d.segments),
+      "kept_size": sum(s.size for s in d.segments if s.kept), "recording": any(s.live for s in d.segments),
       "thumb": thumb_seg.name, "cams": sorted({c for s in d.segments for c in self.cameras_for(s)}),
     }
     if with_segments:
@@ -128,11 +159,12 @@ class FootageApp:
     return {
       "drives": [self.drive_json(d) for d in drives],
       "disk": {**disk, "footage": footage, "kept": kept_size, "cleaner_at": cleaner_at},
-      "cabin_allowed": _cabin_allowed(self.params), "onroad": _onroad(self.params),
+      "cabin_allowed": _cabin_allowed(self.params), "onroad": bool(self.gate.onroad),
     }
 
-  def segments_in(self, d: Drive, a: int, b: int) -> list[Segment]:
-    return [s for s in d.segments if a <= s.num <= b]
+  def segments_in(self, d: Drive, a: int, b: int, include_live: bool = False) -> list[Segment]:
+    # videos leave out the minute being recorded right now (it is still growing); it shows once the next minute starts
+    return [s for s in d.segments if a <= s.num <= b and (include_live or not s.live)]
 
   def video(self, route: str, a: int, b: int, cam: str):
     key = (route, a, b, cam)
@@ -150,7 +182,8 @@ class FootageApp:
           raise ValueError(f"pick at most {MAX_JOIN_MINUTES} minutes at a time")
         sig = tuple((s.name, s.files.get(media.CAMERA_FILES[cam], 0)) for s in segs)
         skipped: list[str] = []
-        vf = media.build_video([s.path for s in segs], cam, segs[0].start_time, skipped)
+        with self.heavy():
+          vf = media.build_video([s.path for s in segs], cam, segs[0].start_time, skipped)
         vf.skipped = len(skipped)
         return sig, vf
       sig, vf = self._video_cache.get(key, make)
@@ -165,9 +198,47 @@ class FootageApp:
       return vf
 
 
+class _Limit:
+  def __init__(self, sem, timeout):
+    self.sem, self.timeout, self.held = sem, timeout, False
+
+  def __enter__(self):
+    if self.sem is not None:
+      self.held = self.sem.acquire(timeout=self.timeout)
+      if not self.held:
+        raise BusyError("the comma is busy with another video; try again in a moment")
+    return self
+
+  def __exit__(self, *exc):
+    if self.held:
+      self.sem.release()
+    return False
+
+
+class BusyError(Exception):
+  pass
+
+
 def make_handler(app: FootageApp):
   class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+
+    def setup(self):
+      super().setup()
+      app.add_conn(self.connection)
+
+    def finish(self):
+      try:
+        super().finish()
+      finally:
+        app.drop_conn(self.connection)
+
+    def _closed(self) -> bool:
+      """True (and answered 409) when the page is closed: car not in Park, engaged, or comma too hot."""
+      if app.gate.allowed:
+        return False
+      self._error(HTTPStatus.CONFLICT, CLOSED_MESSAGE)
+      return True
     server_version = "CamryFootage/1"
     sys_version = ""
 
@@ -242,6 +313,13 @@ def make_handler(app: FootageApp):
       return True
 
     def _send_stream(self, size: int, chunks, ctype: str, extra: dict, rng: tuple[int, int] | None):
+      if self.command != "HEAD" and app.gate.onroad:
+        with _Limit(app.onroad_streams, ONROAD_STREAM_WAIT):
+          self._send_stream_body(size, chunks, ctype, extra, rng, ONROAD_BYTES_PER_SECOND)
+      else:
+        self._send_stream_body(size, chunks, ctype, extra, rng, None)
+
+    def _send_stream_body(self, size: int, chunks, ctype: str, extra: dict, rng: tuple[int, int] | None, rate):
       start, end = rng if rng else (0, size)
       self._started = True
       self.send_response(HTTPStatus.PARTIAL_CONTENT if rng else HTTPStatus.OK)
@@ -256,15 +334,17 @@ def make_handler(app: FootageApp):
       self.end_headers()
       if self.command == "HEAD":
         return
-      sent, next_check = 0, 32 << 20
+      sent, t0 = 0, time.monotonic()
       for piece in chunks(start, end):
+        if not app.gate.allowed:
+          self.close_connection = True  # left Park, engaged or too hot: stop sending at once
+          return
         self.wfile.write(piece)
         sent += len(piece)
-        if sent >= next_check:
-          next_check += 32 << 20
-          if _onroad(app.params):
-            self.close_connection = True  # car started: stop sending
-            return
+        if rate:
+          ahead = sent / rate - (time.monotonic() - t0)
+          if ahead > 0:
+            time.sleep(min(ahead, 0.5))
 
     # ---- routes ----
     def do_HEAD(self):
@@ -280,6 +360,8 @@ def make_handler(app: FootageApp):
         self._safe_error(HTTPStatus.NOT_FOUND, str(e) or "not found")
       except ValueError as e:
         self._safe_error(HTTPStatus.BAD_REQUEST, str(e))
+      except BusyError as e:
+        self._safe_error(HTTPStatus.SERVICE_UNAVAILABLE, str(e))
       except Exception as e:
         self._safe_error(HTTPStatus.INTERNAL_SERVER_ERROR, f"something went wrong: {type(e).__name__}")
 
@@ -319,6 +401,8 @@ def make_handler(app: FootageApp):
                     "wait": round(app.guard.wait_seconds(self.client_address[0]))})
         return
 
+      if self._closed():
+        return
       if not self._authed(query):
         self._error(HTTPStatus.UNAUTHORIZED, "enter the PIN shown on the comma")
         return
@@ -336,8 +420,11 @@ def make_handler(app: FootageApp):
 
       m = re.fullmatch(r"/thumb/([0-9A-Za-z_-]+)\.jpg", path)
       if m:
-        seg_path = app.library.segment_path(m.group(1))
-        jpg = thumbs.segment_thumbnail(seg_path) if seg_path else None
+        seg = app.library.segment(m.group(1))
+        if seg is None or seg.live:
+          raise FileNotFoundError("no picture")
+        with app.heavy():
+          jpg = thumbs.segment_thumbnail(seg.path)
         if jpg is None:
           raise FileNotFoundError("no picture")
         self._send(200, jpg, "image/jpeg", {"Cache-Control": "private, max-age=86400"})
@@ -350,7 +437,7 @@ def make_handler(app: FootageApp):
           raise FileNotFoundError("drive not found")
         token = self._token(query)
         entries = [(s.num, os.path.join(s.path, "qcamera.ts"), f"/ts/{s.name}.ts?k={token}")
-                   for s in d.segments if s.files.get("qcamera.ts", 0) > 0]
+                   for s in d.segments if s.files.get("qcamera.ts", 0) > 0 and not s.live]
         if not entries:
           raise FileNotFoundError("no preview video")
         playlist, _ = media.hls_playlist(entries)
@@ -359,8 +446,8 @@ def make_handler(app: FootageApp):
 
       m = re.fullmatch(r"/ts/([0-9A-Za-z_-]+)\.ts", path)
       if m:
-        seg_path = app.library.segment_path(m.group(1))
-        fn = os.path.join(seg_path, "qcamera.ts") if seg_path else None
+        seg = app.library.segment(m.group(1))
+        fn = os.path.join(seg.path, "qcamera.ts") if seg is not None and not seg.live else None
         if not fn or not os.path.isfile(fn):
           raise FileNotFoundError("no preview video")
         size = os.path.getsize(fn)
@@ -391,9 +478,6 @@ def make_handler(app: FootageApp):
           return
         if b < a:
           a, b = b, a
-        if _onroad(app.params):
-          self._error(HTTPStatus.CONFLICT, "the car is on; footage opens when it is off")
-          return
         vf = app.video(route, a, b, cam)
         try:
           rng = parse_range(self.headers.get("Range"), vf.size)
@@ -435,11 +519,10 @@ def make_handler(app: FootageApp):
         self._json({"ok": True}, headers={"Set-Cookie": f"{auth.COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"})
         return
 
+      if self._closed():
+        return
       if not self._authed({}):
         self._error(HTTPStatus.UNAUTHORIZED, "enter the PIN shown on the comma")
-        return
-      if _onroad(app.params):
-        self._error(HTTPStatus.CONFLICT, "the car is on; changes wait until it is off")
         return
 
       body = self._read_json()
@@ -452,7 +535,7 @@ def make_handler(app: FootageApp):
       b = int(body.get("to", d.segments[-1].num))
       if b < a:
         a, b = b, a
-      segs = app.segments_in(d, a, b)
+      segs = app.segments_in(d, a, b, include_live=True)  # delete skips (and counts) the minute being recorded
 
       if path == "/api/keep":
         want = bool(body.get("keep", True))
@@ -478,6 +561,7 @@ class FootageServer(ThreadingHTTPServer):
   daemon_threads = True
   allow_reuse_address = True
   request_queue_size = 16
+  app: FootageApp
 
   def handle_error(self, request, client_address):
     import sys
@@ -486,25 +570,46 @@ class FootageServer(ThreadingHTTPServer):
     super().handle_error(request, client_address)
 
 
-def serve(log_root: str | None = None, host: str = "0.0.0.0", port: int = net.PORT, params=None) -> FootageServer:
+def serve(log_root: str | None = None, host: str = "0.0.0.0", port: int = net.PORT, params=None, gate=None) -> FootageServer:
   if log_root is None:
     from openpilot.common.hardware.hw import Paths
     log_root = Paths.log_root()
-  app = FootageApp(log_root, params)
+  app = FootageApp(log_root, params, gate)
   try:
     auth.ensure_pin(app.params)
   except Exception:
     pass  # disk full: the settings page makes one later
 
-  return FootageServer((host, port), make_handler(app))
+  server = FootageServer((host, port), make_handler(app))
+  server.app = app
+  return server
+
+
+IOPRIO_SET = {"aarch64": 30, "x86_64": 251}  # syscall numbers
+
+
+def lowest_priority() -> None:
+  """Lowest CPU priority and lowest best-effort disk priority, so recording and driving always come first."""
+  try:
+    os.setpriority(os.PRIO_PROCESS, 0, 19)
+  except OSError:
+    pass
+  nr = IOPRIO_SET.get(platform.machine())
+  if nr is not None:
+    try:
+      # ioprio_set(IOPRIO_WHO_PROCESS, this process, class best-effort (2) << 13 | level 7); threads made later inherit it
+      ctypes.CDLL(None, use_errno=True).syscall(nr, 1, 0, (2 << 13) | 7)
+    except Exception:
+      pass
 
 
 def main():
-  try:
-    os.nice(10)  # never compete with anything else on the comma
-  except OSError:
-    pass
-  server = serve()
+  lowest_priority()
+  params = Params()
+  gate = ParkGate(params)
+  server = serve(params=params, gate=gate)
+  gate._on_close = server.app.cut_streams
+  gate.start()
   try:
     server.serve_forever(poll_interval=1.0)
   except KeyboardInterrupt:

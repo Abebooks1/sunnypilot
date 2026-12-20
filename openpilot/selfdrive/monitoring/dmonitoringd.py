@@ -40,6 +40,7 @@ def dmonitoringd_thread():
       DM.always_on = params.get_bool("AlwaysOnDM")
       demo_mode = params.get_bool("IsDriverViewEnabled")
       DM.fork_nudge_lane_keep = params.get_bool("ForkNudgeLaneKeep")
+      DM.set_fork_staged(params.get_bool("ForkStagedDM"))  # camry fork: the toggle changes in Park now
 
     # save rhd virtual toggle every 5 mins
     if (sm['driverStateV2'].frameId % 6000 == 0 and not demo_mode and

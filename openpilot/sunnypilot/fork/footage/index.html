@@ -598,7 +598,7 @@ async function route() {
     }
   } catch (e) {
     if (!$("login").classList.contains("hidden")) return;
-    toast(e.message === "Failed to fetch" ? "Couldn't reach the comma. Is the car off and on the same Wi-Fi?" : e.message);
+    toast(e.message === "Failed to fetch" ? "Couldn't reach the comma. Is the car in Park and on the same Wi-Fi?" : e.message);
   }
 }
 window.addEventListener("hashchange", route);

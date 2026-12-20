@@ -179,6 +179,14 @@ def apply_fork_staged_timers(settings):
   return settings
 
 
+def apply_stock_vision_timers(settings):
+  stock = DRIVER_MONITOR_SETTINGS()
+  settings._VISION_POLICY_ALERT_1_TIMEOUT = stock._VISION_POLICY_ALERT_1_TIMEOUT
+  settings._VISION_POLICY_ALERT_2_TIMEOUT = stock._VISION_POLICY_ALERT_2_TIMEOUT
+  settings._VISION_POLICY_ALERT_3_TIMEOUT = stock._VISION_POLICY_ALERT_3_TIMEOUT
+  return settings
+
+
 class DriverMonitoring:
   def __init__(self, rhd_saved=False, settings=None, always_on=False, fork_staged=False):
     self.fork_staged = fork_staged
@@ -235,6 +243,24 @@ class DriverMonitoring:
     self.awareness = 1.
     self.last_vision_awareness = 1.
     self.last_wheeltouch_awareness = 1.
+
+  def set_fork_staged(self, on: bool) -> bool:
+    """Camry fork: switch staged monitoring while running (the toggle now changes in Park). Applied only while no
+    countdown is under way (awareness full, no alert), so a switch can never cut an alert short or start one;
+    otherwise it waits for the next call. Returns whether the setting now matches."""
+    on = bool(on)
+    if on == self.fork_staged:
+      return True
+    if self.awareness < 1. or self.alert_level != AlertLevel.none:
+      return False
+    if on:
+      apply_fork_staged_timers(self.settings)
+    else:
+      apply_stock_vision_timers(self.settings)
+    self.fork_staged = on
+    self._reset_awareness()
+    self._set_policy(self.active_policy)  # recompute the alert thresholds and step for the new timers
+    return True
 
   def _set_policy(self, target_policy):
     if self.active_policy == MonitoringPolicy.vision and self.awareness <= self.threshold_alert_2:
