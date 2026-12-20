@@ -10,7 +10,8 @@ ring means the reader is running but hasn't read a sign yet this drive. Reads th
 (sunnypilot/fork/sign_reader) twice a second.
 
 With ForkSignMapFallback on, the slot shows the map speed limit (the speed limit chime's source) until the camera reads
-a sign, and again whenever the map limit changes after the last sign (display.SlotChooser).
+a sign, and again whenever the map limit changes after the last sign (display.SlotChooser). The ring is red when the
+number was read from a road sign and orange when it comes from the map (the driver asked for that difference).
 
 Slot (mici, 240 px tall): driver icon 60 px centred at y 36 (ends y 66), wheel 52 px ending 10 px above the bottom
 (starts y 178). The sign is centred at y 122, the stock indicator's own centre, and at most 64 px across, so it fits the
@@ -32,7 +33,8 @@ FONT_FRACTION = 0.47   # two digits
 FONT_FRACTION_SMALL = 0.38   # three digits
 REFRESH = 0.5          # s between state file reads
 WHITE = rl.Color(255, 255, 255, 240)
-RED = rl.Color(220, 30, 30, 255)
+RED = rl.Color(220, 30, 30, 255)      # number read from a road sign
+ORANGE = rl.Color(255, 140, 0, 255)   # number from the map (fallback)
 BLACK = rl.Color(0, 0, 0, 255)
 DIM_RING = rl.Color(255, 255, 255, 110)
 DIM_TEXT = rl.Color(255, 255, 255, 150)
@@ -80,7 +82,7 @@ class SignDisplay:
     center = rl.Vector2(cx, cy)
     if view.has_sign:
       rl.draw_circle_v(center, r, WHITE)
-      rl.draw_ring(center, r - ring, r, 0, 360, 48, RED)
+      rl.draw_ring(center, r - ring, r, 0, 360, 48, ORANGE if view.from_map else RED)
       text_color = BLACK
     else:
       rl.draw_ring(center, r - ring / 2, r, 0, 360, 48, DIM_RING)

@@ -418,23 +418,23 @@ def test_slot_chooser():
   none_yet = SignView("--", False)
   assert c.pick(None, 80, 0., True) is None                       # reader off: stock indicator
   assert c.pick(none_yet, 0, 1., True) == none_yet                 # nothing known
-  assert c.pick(none_yet, 80, 2., True) == SignView("80", True)    # map before any sign
+  assert c.pick(none_yet, 80, 2., True) == SignView("80", True, from_map=True)    # map before any sign
   assert c.pick(none_yet, 80, 2., False) == none_yet               # fallback off
   assert c.pick(SignView("120", True), 80, 3., True) == SignView("120", True)  # camera sign read after the map limit
   assert c.pick(SignView("120", True), 80, 4., True) == SignView("120", True)
-  assert c.pick(SignView("120", True), 60, 5., True) == SignView("60", True)   # map changed after the sign: new road
+  assert c.pick(SignView("120", True), 60, 5., True) == SignView("60", True, from_map=True)   # map changed after the sign: new road
   assert c.pick(SignView("100", True), 60, 6., True) == SignView("100", True)  # new sign read
   assert c.pick(SignView("100", True), 0, 7., True) == SignView("100", True)   # map lost
   assert c.pick(SignView("!", False), 0, 8., True) == SignView("!", False)
-  assert c.pick(SignView("!", False), 70, 9., True) == SignView("70", True)    # reader stuck: map still helps
+  assert c.pick(SignView("!", False), 70, 9., True) == SignView("70", True, from_map=True)    # reader stuck: map still helps
 
 
 def test_slot_chooser_uses_reader_seen_time():
   from openpilot.sunnypilot.fork.sign_reader.display import SignView, SlotChooser
   c = SlotChooser()
-  assert c.pick(SignView("--", False), 80, 5., True) == SignView("80", True)
+  assert c.pick(SignView("--", False), 80, 5., True) == SignView("80", True, from_map=True)
   assert c.pick(SignView("120", True, seen=6.), 80, 6.5, True) == SignView("120", True)
-  assert c.pick(SignView("120", True, seen=6.), 100, 8., True) == SignView("100", True)  # map changed: new road
+  assert c.pick(SignView("120", True, seen=6.), 100, 8., True) == SignView("100", True, from_map=True)  # map changed: new road
   # the camera reads the same 120 sign again: that's newer than the map change
   assert c.pick(SignView("120", True, seen=9.), 100, 9.5, True) == SignView("120", True)
 
@@ -444,7 +444,7 @@ def test_slot_chooser_new_drive_same_sign_value():
   c = SlotChooser()
   assert c.pick(SignView("120", True), 0, 1., True) == SignView("120", True)
   # next drive: reader starts over with no sign, map known
-  assert c.pick(SignView("--", False), 80, 50., True) == SignView("80", True)
+  assert c.pick(SignView("--", False), 80, 50., True) == SignView("80", True, from_map=True)
   # first camera sign of the new drive has the same value as last drive's: it must still win over the map
   assert c.pick(SignView("120", True), 80, 51., True) == SignView("120", True)
 
@@ -458,3 +458,143 @@ def test_hold_reports_when_sign_last_seen():
   h.update(ms, 20.)
   assert h.state(20.)["seen"] == 20.
   assert sign_view(h.state(20.), 20., True).seen == 20.
+
+
+# --- our own Kuwait sign model (kuwait/, ForkSignOwnModel) ---
+
+def _scene_with_sign(value: int, cx: int, cy: int, d: int):
+  """A comma four NV12 frame with a round red-ring speed sign drawn into it."""
+  from PIL import Image, ImageDraw, ImageFont
+  w, h = 1344, 760
+  img = Image.new("RGB", (w, h), (150, 180, 220))
+  dr = ImageDraw.Draw(img)
+  dr.rectangle([0, 380, w, h], fill=(90, 90, 90))
+  dr.ellipse([cx - d // 2, cy - d // 2, cx + d // 2, cy + d // 2], fill=(210, 25, 35))
+  r = d * 0.39
+  dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(240, 240, 235))
+  f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", int(d * (0.36 if value >= 100 else 0.44)))
+  dr.text((cx, cy), str(value), font=f, fill=(10, 10, 10), anchor="mm")
+  a = np.asarray(img).astype(np.float32)
+  y = 0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2]
+  u = (a[..., 2] - y) * 0.564 + 128
+  v = (a[..., 0] - y) * 0.713 + 128
+  uv = np.stack([u[::2, ::2], v[::2, ::2]], axis=-1)
+  return np.concatenate([np.clip(y, 0, 255).astype(np.uint8).ravel(), np.clip(uv, 0, 255).astype(np.uint8).ravel()])
+
+
+def test_ring_finder_finds_the_sign():
+  import pytest
+  pytest.importorskip("PIL")
+  from openpilot.sunnypilot.fork.sign_reader.kuwait.ringfind import RingFinder
+  frame = _scene_with_sign(80, 1000, 260, 60)
+  rings = RingFinder().find(frame, 1344, 760, 1344, 1344 * 760)
+  assert rings and abs(rings[0][0] - 1000) < 8 and abs(rings[0][1] - 260) < 8
+  assert 22 <= rings[0][2] <= 36
+
+
+def test_ring_finder_empty_frame():
+  from openpilot.sunnypilot.fork.sign_reader.kuwait.ringfind import RingFinder
+  f = np.full(1344 * 760 * 3 // 2, 128, np.uint8)
+  assert RingFinder().find(f, 1344, 760, 1344, 1344 * 760) == []
+
+
+def test_kuwait_engine_reads_a_clear_sign():
+  import pytest
+  pytest.importorskip("PIL")
+  from openpilot.sunnypilot.fork.sign_reader.kuwait.engine import OUTPUTS, KuwaitSignEngine
+  eng = KuwaitSignEngine()
+  right = 0
+  for value in (40, 60, 80, 100, 120):
+    limit, state = eng.look(_scene_with_sign(value, 1050, 250, 64), 1344, 760, 1344, 1344 * 760)
+    assert round(limit * 3.6) in (0, value), (value, state)   # never a wrong number; unsure reads show nothing
+    if limit:
+      right += 1
+      assert state[OUTPUTS["heldSignConfidence"]] >= 0.95
+  assert right >= 4
+
+
+def test_kuwait_engine_shows_nothing_without_a_sign():
+  from openpilot.sunnypilot.fork.sign_reader.kuwait.engine import KuwaitSignEngine
+  rng = np.random.default_rng(1)
+  f = np.concatenate([rng.integers(0, 255, 1344 * 760, dtype=np.uint8), np.full(1344 * 760 // 2, 128, np.uint8)])
+  limit, _ = KuwaitSignEngine().look(f, 1344, 760, 1344, 1344 * 760)
+  assert limit == 0
+
+
+def test_kuwait_model_is_its_own_switch():
+  src = open(os.path.join(os.path.dirname(__file__), "..", "sign_reader", "reader.py")).read()
+  assert 'if Params().get_bool("ForkSignOwnModel"):' in src and "return _run_kuwait()" in src
+  keys = open(os.path.join(os.path.dirname(__file__), "..", "..", "..", "common", "params_keys.h")).read()
+  assert '{"ForkSignOwnModel", {PERSISTENT | BACKUP, BOOL, "1"}}' in keys
+
+
+def test_digit_weights_shipped():
+  from openpilot.sunnypilot.fork.sign_reader.kuwait.classifier import WEIGHTS, DigitReader
+  from openpilot.sunnypilot.fork.sign_reader.kuwait.features import FEATURE_LEN
+  assert os.path.getsize(WEIGHTS) < 8_000_000
+  r = DigitReader()
+  assert r.mean.shape == (FEATURE_LEN,)
+
+
+def test_map_number_is_marked_for_the_orange_ring():
+  from openpilot.sunnypilot.fork.sign_reader.display import SignView, SlotChooser
+  c = SlotChooser()
+  assert c.pick(SignView("--", False), 80, 1., True).from_map
+  assert not c.pick(SignView("120", True, seen=2.), 80, 2., True).from_map
+  src = open(os.path.join(os.path.dirname(__file__), "..", "..", "..", "selfdrive", "ui", "sunnypilot", "mici", "onroad",
+                          "sign_display.py")).read()
+  assert "ORANGE if view.from_map else RED" in src
+
+
+# --- Kuwait and GCC offline maps (ForkGccMaps) ---
+
+class _P:
+  def __init__(self, **kv):
+    self.d = dict(kv)
+
+  def get_bool(self, k):
+    return bool(self.d.get(k))
+
+  def get(self, k):
+    return self.d.get(k)
+
+  def put(self, k, v):
+    self.d[k] = v
+
+  def put_bool(self, k, v):
+    self.d[k] = bool(v)
+
+  def remove(self, k):
+    self.d.pop(k, None)
+
+
+def test_gcc_maps_requests_kuwait_and_gcc(tmp_path):
+  from openpilot.sunnypilot.fork.gcc_maps import NATIONS, GccMaps
+  asked = []
+  p, mem = _P(ForkGccMaps=True), _P()
+  g = GccMaps()
+  assert g.tick(p, mem, str(tmp_path), asked.append, now=0., wall=1e9)
+  assert asked == [NATIONS] and "KW" in NATIONS and "SA" in NATIONS
+  assert p.d["OsmLocal"] and p.d["OsmLocationName"] == "KW"
+  # nothing arrived yet (no internet): asks again only after the retry gap
+  assert not g.tick(p, mem, str(tmp_path), asked.append, now=60., wall=1e9 + 60)
+  assert g.tick(p, mem, str(tmp_path), asked.append, now=700., wall=1e9 + 700)
+
+
+def test_gcc_maps_waits_while_downloading_and_when_current(tmp_path):
+  from openpilot.sunnypilot.fork.gcc_maps import NATIONS, GccMaps
+  asked = []
+  (tmp_path / "offline" / "x").mkdir(parents=True)
+  (tmp_path / "offline" / "x" / "tile").write_bytes(b"1")
+  p = _P(ForkGccMaps=True, OsmLocal=True, OsmLocationName="KW", OsmDownloadedDate=str(1e9), ForkGccMapsNations=",".join(NATIONS))
+  g = GccMaps()
+  assert not g.tick(p, _P(), str(tmp_path), asked.append, now=0., wall=1e9 + 86400)         # current: nothing to do
+  assert g.tick(p, _P(), str(tmp_path), asked.append, now=0., wall=1e9 + 31 * 86400)       # a month old: refresh
+  p2 = _P(ForkGccMaps=True, OSMDownloadProgress={"total_files": 10, "downloaded_files": 3})
+  assert not GccMaps().tick(p2, _P(), str(tmp_path), asked.append, now=0., wall=1e9)      # mid-download: leave it
+  assert not GccMaps().tick(_P(), _P(), str(tmp_path), asked.append)                      # switched off
+
+
+def test_mapd_manager_calls_gcc_maps():
+  src = open(os.path.join(os.path.dirname(__file__), "..", "..", "mapd", "mapd_manager.py")).read()
+  assert "gcc_maps.tick(params, mem_params, Paths.mapd_root(), request_refresh_osm_location_data)" in src

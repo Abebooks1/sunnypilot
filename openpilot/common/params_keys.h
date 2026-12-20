@@ -185,6 +185,9 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkRadarDistance", {PERSISTENT | BACKUP, BOOL, "1"}},  // radar-measured distance to the car ahead on the driving screen
     {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used in smart cruise (ForkCruiseModes)
     {"ForkSignReader", {PERSISTENT | BACKUP, BOOL, "1"}},  // camera speed limit sign reader, display only, in the left column
+    {"ForkGccMaps", {PERSISTENT | BACKUP, BOOL, "1"}},  // download and refresh offline speed limit maps for Kuwait and the GCC (mapd)
+    {"ForkGccMapsNations", {PERSISTENT, STRING}},  // which countries ForkGccMaps last asked mapd for (not a setting)
+    {"ForkSignOwnModel", {PERSISTENT | BACKUP, BOOL, "1"}},  // sign reader uses our own Kuwait sign model instead of FrogPilot's (US) model
     {"ForkSignMapFallback", {PERSISTENT | BACKUP, BOOL, "1"}},  // sign reader slot shows the map speed limit when no newer sign was read
     {"ForkSignReaderDefaultOn", {PERSISTENT, BOOL}},  // one-time switch-on done for installs that had the old "off" default (not a setting)
     {"ForkSpeedLimitChime", {PERSISTENT | BACKUP, BOOL, "1"}},

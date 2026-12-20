@@ -25,18 +25,19 @@ def slot_geometry(rect_x: float, rect_y: float, rect_w: float, compact: bool = F
 
 
 class SignView:
-  __slots__ = ("has_sign", "seen", "text")
+  __slots__ = ("from_map", "has_sign", "seen", "text")
 
-  def __init__(self, text: str, has_sign: bool, seen: float = 0.):
+  def __init__(self, text: str, has_sign: bool, seen: float = 0., from_map: bool = False):
     self.text = text
     self.has_sign = has_sign
     self.seen = seen  # time.monotonic() the reader last read this sign (0: unknown); not part of equality
+    self.from_map = from_map  # number from the map fallback: drawn with an orange ring, a road sign with a red one
 
   def __eq__(self, other):
-    return isinstance(other, SignView) and (self.text, self.has_sign) == (other.text, other.has_sign)
+    return isinstance(other, SignView) and (self.text, self.has_sign, self.from_map) == (other.text, other.has_sign, other.from_map)
 
   def __repr__(self):
-    return f"SignView({self.text!r}, {self.has_sign})"
+    return f"SignView({self.text!r}, {self.has_sign}{', map' if self.from_map else ''})"
 
 
 def load_state(path: str = STATE_PATH) -> dict | None:
@@ -105,5 +106,5 @@ class SlotChooser:
     if not fallback or self._map <= 0:
       return view
     if not view.has_sign or self._map_at > self._sign_at:
-      return SignView(str(self._map), True)
+      return SignView(str(self._map), True, from_map=True)
     return view

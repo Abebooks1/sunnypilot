@@ -133,6 +133,8 @@ def main():
 
 
 def _run():
+  if Params().get_bool("ForkSignOwnModel"):
+    return _run_kuwait()
   import openpilot.cereal.messaging as messaging
   from msgq.visionipc import VisionIpcClient
   from openpilot.cereal.visionipc import VisionStreamType  # openpilot 1.0: not in msgq.visionipc any more
@@ -221,6 +223,87 @@ def _run():
           "lon": round(gps.longitude, 5) if fix else "",
         })
         cloudlog.info(f"fork sign reader: new sign {st['kph']} km/h")
+
+    if now - last_write > HEARTBEAT:
+      write_state(hold.state(time.monotonic()))
+      last_write = now
+
+
+KUWAIT_EVERY = 6          # frames between looks (about 3 a second at the camera's 20 fps)
+KUWAIT_EVERY_STOPPED = 40  # car standing still: about once every 2 s
+
+
+def _run_kuwait():
+  """Our own Kuwait sign model (kuwait/): red ring finder + digit reader, numpy only, no MNN."""
+  import openpilot.cereal.messaging as messaging
+  from msgq.visionipc import VisionIpcClient
+  from openpilot.cereal.visionipc import VisionStreamType
+  from openpilot.sunnypilot.fork.sign_reader.kuwait.engine import OUTPUTS, KuwaitSignEngine
+
+  try:
+    engine = KuwaitSignEngine()
+  except Exception as e:
+    cloudlog.exception("fork sign reader: Kuwait sign model failed to load")
+    status("Kuwait model load failed:\n" + traceback.format_exc())
+    idle_with_error(f"Kuwait model failed to load: {type(e).__name__}")
+  status("Kuwait model loaded")
+
+  gps_service = get_gps_location_service(Params())
+  sm = messaging.SubMaster(["carState", "deviceState", gps_service])
+  hold = SignHold()
+  write_state(hold.state(time.monotonic()))
+  last_write = time.monotonic()
+
+  client = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_NARROW_ROAD, True)
+  while not client.connect(False):
+    time.sleep(0.1)
+  status("connected to road camera, reading (Kuwait model)")
+  _rotate_crops(LOG_DIR)
+  debug = SignDebug(LOG_DIR)
+  first_run, last_look = True, -1e9
+
+  while True:
+    buf = client.recv(1000)
+    sm.update(0)
+    now = time.monotonic()
+    v_ego = sm["carState"].vEgo if sm.seen["carState"] else 0.
+    every = KUWAIT_EVERY if v_ego > 1. else KUWAIT_EVERY_STOPPED
+    hot = sm.seen["deviceState"] and overheated(sm["deviceState"])
+    if buf is not None and not hot and client.frame_id - last_look >= every:
+      last_look = client.frame_id
+      try:
+        frame = frame_array(buf)
+        limit, state = engine.look(frame, buf.width, buf.height, buf.stride, buf.uv_offset, client.frame_id)
+      except Exception as e:
+        cloudlog.exception("fork sign reader: Kuwait model run failed")
+        status("Kuwait model run failed:\n" + traceback.format_exc())
+        idle_with_error(f"Kuwait model run failed: {type(e).__name__}")
+      if first_run:
+        first_run = False
+        status(f"first Kuwait model run ok ({buf.width}x{buf.height}, {time.monotonic() - now:.3f} s)")
+
+      gps = sm[gps_service]
+      fix = bool(sm.valid[gps_service] and getattr(gps, "hasFix", False))
+      try:  # debug log and crops must never stop the reader
+        debug.add(now, OUTPUTS, state, v_ego, fix)
+        debug.maybe_crop(now, OUTPUTS, state, frame, buf.width, buf.height, buf.stride)
+      except Exception:
+        cloudlog.exception("fork sign reader: debug log failed")
+
+      if hold.update(limit, now):
+        st = hold.state(time.monotonic())
+        write_state(st)
+        last_write = now
+        log_sign({
+          "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+          "kph": st["kph"],
+          "source": "kuwait",
+          "speed_kph": round(v_ego * 3.6),
+          "agreement": round(float(state[OUTPUTS["signAgreement"]]), 3),
+          "lat": round(gps.latitude, 5) if fix else "",
+          "lon": round(gps.longitude, 5) if fix else "",
+        })
+        cloudlog.info(f"fork sign reader: new sign {st['kph']} km/h (Kuwait model)")
 
     if now - last_write > HEARTBEAT:
       write_state(hold.state(time.monotonic()))
