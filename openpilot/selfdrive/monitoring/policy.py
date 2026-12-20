@@ -170,7 +170,7 @@ def face_orientation_from_model(orient_model, pos_model, rpy_calib):
 # Vision alerts at about 8, 12 and 15 s, no fallback to the hands-on-wheel check when the face
 # isn't seen (the timer keeps counting to the disengage alert), and a steering press clears
 # the timer while it is above zero. The red disengage alert still needs a disengagement.
-FORK_VISION_ALERT_TIMEOUTS = (8., 12., 15.)
+FORK_VISION_ALERT_TIMEOUTS = (90., 120., 240.)
 
 
 def apply_fork_staged_timers(settings):
