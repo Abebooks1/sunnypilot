@@ -27,7 +27,10 @@ from the boundary on top of the model's path (controlsd adds it to the desired c
 the start point and fades out as the car moves back inside or heads back at PUSH_STOP_SPEED. The panda's
 usual torque limits still apply. Driver intent always wins: blinker on, or a steering press, ends or blocks a nudge.
 
-Frames: modelV2 y is to the right; curvature and push_accel are to the left (openpilot's usual signs).
+Frames: modelV2 y is to the right, and so is openpilot's curvature (controlsd's desired and actual curvature: a
+positive curvature turns right; tools/lateral_maneuvers' "step right" is a positive lateral acceleration, and
+controlsd's actual curvature is minus the vehicle model's left-positive steering curvature). push_accel is kept
+left-positive here for readability and is turned into openpilot's right-positive curvature in curvature_offset().
 """
 import math
 
@@ -163,10 +166,11 @@ class NudgeLaneKeep:
     self.push_accel = 0.
 
   def curvature_offset(self, v_ego: float) -> float:
-    """Extra desired curvature (1/m, + = left) for a firmer push away from the boundary, 0 when not nudging."""
+    """Extra desired curvature for controlsd (1/m, openpilot's sign: + = right) that pushes away from the boundary,
+    0 when not nudging. push_accel is left-positive, hence the minus."""
     if not self.active:
       return 0.
-    return self.push_accel / max(v_ego, MIN_SPEED) ** 2
+    return -self.push_accel / max(v_ego, MIN_SPEED) ** 2
 
   # --- reading the model -------------------------------------------------------------------------------------
   def _read_boundaries(self, model) -> None:
@@ -218,13 +222,14 @@ class NudgeLaneKeep:
     self.dists = dists
 
   def _read_path(self, model, v_ego: float, curvature: float | None) -> None:
-    """How far right of the model's planned path the car will be within PATH_TIME, on its actual curvature (+ left)."""
+    """How far right of the model's planned path the car will be within PATH_TIME, on its actual curvature
+    (controlsd's self.curvature, openpilot's sign: + = right, like the model's y)."""
     plan_y = _at_time(getattr(model, 'position', None), PATH_TIME)
     if plan_y is None or curvature is None or not math.isfinite(curvature):
       self.path_drift = None
       return
     dist = v_ego * PATH_TIME
-    car_y = -0.5 * curvature * dist ** 2    # y is to the right, curvature to the left
+    car_y = 0.5 * curvature * dist ** 2    # both right-positive
     self.path_drift = car_y - plan_y
 
   def _path_toward(self, side: int) -> float | None:
@@ -235,7 +240,7 @@ class NudgeLaneKeep:
 
   # --- deciding ----------------------------------------------------------------------------------------------
   def should_nudge(self, model, CS, curvature: float | None = None) -> bool:
-    """curvature: the car's actual curvature (1/m, + left; controlsd's self.curvature). Without it only lines and edges count."""
+    """curvature: the car's actual curvature (1/m, + right; controlsd's self.curvature). Without it only lines and edges count."""
     if CS.leftBlinker or CS.rightBlinker:
       self.blinker_time = 0.
     else:

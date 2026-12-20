@@ -216,7 +216,7 @@ class TestNoLines:
     road = Road()
     n = settled(road, prob=0.1)
     v, plan = 25., -3.0
-    k = -2 * plan / v ** 2
+    k = 2 * plan / v ** 2   # openpilot's curvature is right-positive, like the model's y: a left bend is negative
     assert not any(drive(n, road, 60, offset=0., prob=0.1, plan_y1=plan, curvature=k))
     out = drive(n, road, 60, offset=0., prob=0.1, plan_y1=plan, curvature=k * 0.8)   # turning in too little
     assert out[-1] and n.side == nlk.RIGHT
@@ -301,7 +301,7 @@ class TestPush:
     n = settled(road)
     drive(n, road, 230, offset=offset_for_right_gap(TRIGGER_POINTS[1] - 0.05))
     assert n.active and n.push_accel == nlk.PUSH_ACCELS[1]   # right line: push to the left (+)
-    assert n.curvature_offset(25.) > 0.
+    assert n.curvature_offset(25.) < 0.   # openpilot's curvature: negative turns left
     drive(n, road, 40, offset=offset_for_right_gap(TRIGGER_POINTS[1] + 0.15))   # heading back slowly
     assert n.active and 0. < n.push_accel < nlk.PUSH_ACCELS[1]
 
@@ -315,7 +315,7 @@ class TestPush:
     road = Road(step=0.004)
     n = settled(road)
     drive(n, road, 230, offset=-offset_for_right_gap(TRIGGER_POINTS[1] - 0.05))
-    assert n.push_accel < 0. and n.curvature_offset(25.) < 0.   # left line: push to the right
+    assert n.push_accel < 0. and n.curvature_offset(25.) > 0.   # left line: push to the right (openpilot: + = right)
 
   def test_strength_options(self):
     for strength, accel in enumerate(nlk.PUSH_ACCELS):
@@ -365,3 +365,48 @@ def test_brief_steering_wobble_off_the_path_is_ignored():
   frames = int(nlk.PATH_CONFIRM_TIME / 0.05) - 2
   assert not any(drive(n, road, frames, offset=0., prob=0.1, plan_y1=-0.8, curvature=0.))
   assert not any(drive(n, road, 20, offset=0., prob=0.1, plan_y1=0., curvature=0.))
+
+
+class TestSteersAwayFromTheLine:
+  """The push must steer the car away from the line in openpilot's own sign convention.
+
+  openpilot's curvature is right-positive (tools/lateral_maneuvers/lateral_maneuversd.py: "step right" is +0.5 m/s^2,
+  desiredCurvature = baseline + accel / v^2; controlsd's actual curvature is minus the vehicle model's left-positive
+  steering curvature). An earlier build added the push with the opposite sign, so it steered toward the line it was
+  meant to keep the car off. This drives a point-mass car on the controlsd curvature, model path left out (gentle
+  steering straight ahead), and checks that a nudge moves the car back inside.
+  """
+  @staticmethod
+  def _run(side_sign):
+    road = Road(step=1.0)
+    n = settled(road)
+    v, dt = 25., 0.01
+    y = side_sign * offset_for_right_gap(TRIGGER_POINTS[1] - 0.05)   # m right of the lane centre, past the start point
+    psi = 0.                                                         # heading, right-positive like y
+    start = y
+    nudged = False
+    for i in range(int(1.5 / dt)):
+      if i % CTRL_PER_MODEL == 0:
+        m = road.model(offset=y, jump=True)
+      nudged = n.should_nudge(m, _cs(vEgo=v), 0.) or nudged
+      curvature = n.curvature_offset(v)          # what controlsd adds to the model's curvature (+ = right)
+      psi += v * curvature * dt
+      y += v * np.sin(psi) * dt
+    return start, y, nudged
+
+  def test_right_line_pushes_left(self):
+    start, end, nudged = self._run(+1)
+    assert nudged and end < start - 0.1
+
+  def test_left_line_pushes_right(self):
+    start, end, nudged = self._run(-1)
+    assert nudged and end > start + 0.1
+
+
+def test_path_drift_follows_openpilots_curvature_sign():
+  # straight plan, the car turning right on its own (openpilot: + curvature): heading off the path to the right
+  road = Road()
+  n = settled(road, prob=0.1)
+  k = 2 * (nlk.PATH_TRIGGERS[1] + 0.1) / 25. ** 2
+  out = drive(n, road, 40, offset=0., prob=0.1, plan_y1=0., curvature=k)
+  assert out[-1] and n.side == nlk.RIGHT and n.curvature_offset(25.) < 0.   # pushes back left
