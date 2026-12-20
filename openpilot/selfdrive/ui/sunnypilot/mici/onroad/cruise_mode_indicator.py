@@ -56,7 +56,7 @@ class CruiseModeIndicator:
     if not ui_state.fork_cruise_mode_display:
       self._indicator = None
       return
-    self._indicator = indicator_from_sm(ui_state.sm, ui_state.fork_cruise_modes)
+    self._indicator = indicator_from_sm(ui_state.sm, ui_state.fork_cruise_modes, ui_state.fork_nudge_lane_keep)
     self._hold_progress, self._highlight = self._cues.update(self._indicator, gap_button_down(ui_state.sm), rl.get_time())
 
   def render(self, rect: rl.Rectangle, x_offset: float = 0.) -> None:

@@ -104,3 +104,36 @@ def test_hold_bar_and_switch_highlight():
   # bar with the main button on but not engaged (switching works there too)
   ready = cruise_indicator(True, False, True, False)
   assert cues.update(ready, True, 0.2) == (0.0, False)
+
+
+def test_nudge_cue_caption():
+  assert cruise_indicator(True, False, False, False, nudge_ready=True).caption == "lane nudge"
+  assert cruise_indicator(True, False, False, True, nudge_ready=True, nudging=True).caption == "nudging"
+  assert cruise_indicator(True, False, True, False, nudge_ready=True, nudging=True).caption == "cruise ready"
+  assert cruise_indicator(True, False, False, False).caption == "cruise off"
+
+
+def test_nudge_cue_from_messages():
+  def sm(main_on=False, mads=True, v=25., lat=False):
+    return _SM(selfdriveState=NS(enabled=False), carState=NS(cruiseState=NS(available=main_on), vEgo=v),
+               selfdriveStateSP=NS(forkClassicCruise=False, mads=NS(active=mads)), carControl=NS(latActive=lat))
+  assert indicator_from_sm(sm(), True, True).caption == "lane nudge"
+  assert indicator_from_sm(sm(lat=True), True, True).caption == "nudging"
+  assert indicator_from_sm(sm(mads=False), True, True).caption == "cruise off"
+  assert indicator_from_sm(sm(v=4.), True, True).caption == "cruise off"
+  assert indicator_from_sm(sm(), True, False).caption == "cruise off"   # nudge toggle off
+
+
+def test_nudge_cue_fields_in_schema():
+  import re
+  from pathlib import Path
+  fork = Path(__file__).resolve().parents[1]
+  cereal = fork.parents[1] / "cereal"
+  custom = (cereal / "custom.capnp").read_text()
+  start = custom.index("struct ModularAssistiveDrivingSystem")
+  assert re.search(r"^\s*active @\d+ :Bool", custom[start:start + 600], re.MULTILINE)
+  assert re.search(r"^\s*mads @\d+ :ModularAssistiveDrivingSystem", custom, re.MULTILINE)
+  car = (fork.parents[2] / "opendbc_repo/opendbc/car/car.capnp").read_text()
+  cc = car.index("struct CarControl {")
+  assert re.search(r"^\s*latActive @\d+\s*:\s*Bool", car[cc:cc + 1500], re.MULTILINE)
+  assert re.search(r"^\s*vEgo @\d+ :Float32", car, re.MULTILINE)

@@ -59,6 +59,7 @@ class UIStateSP:
     self.fork_brake_glow: bool = False  # Camry fork
     self.fork_cruise_mode_display: bool = False  # Camry fork
     self.fork_cruise_modes: bool = False  # Camry fork
+    self.fork_nudge_lane_keep: bool = False  # Camry fork: shows "lane nudge" / "nudging" on the cruise mode label
     self.fork_radar_distance: bool = False  # Camry fork
     self.fork_sign_reader: bool = False  # Camry fork
     self.fork_lead_speed: bool = False  # Camry fork
@@ -189,6 +190,7 @@ class UIStateSP:
     self.fork_brake_glow = self.params.get_bool("ForkBrakeGlow")
     self.fork_cruise_mode_display = self.params.get_bool("ForkCruiseModeDisplay")
     self.fork_cruise_modes = self.params.get_bool("ForkCruiseModes")
+    self.fork_nudge_lane_keep = self.params.get_bool("ForkNudgeLaneKeep")
     self.fork_radar_distance = self.params.get_bool("ForkRadarDistance")
     self.fork_sign_reader = self.params.get_bool("ForkSignReader")
     self.fork_lead_speed = self.params.get_bool("ForkLeadSpeed")

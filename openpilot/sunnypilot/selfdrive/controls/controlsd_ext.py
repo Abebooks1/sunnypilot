@@ -74,9 +74,10 @@ class ControlsExt(ModelStateBase):
     ss_sp = sm['selfdriveStateSP']
     if ss_sp.mads.available:
       mads_active = bool(ss_sp.mads.active)
-      # fork: with the cruise main button fully off, lane keeping only nudges back when drifting toward a line
+      # fork: with the cruise main button fully off, lane keeping only nudges back when drifting to the lane's edge
       if nudge_mode(self.fork_nudge_enabled, mads_active, sm['carState'], sm['selfdriveState'].enabled):
-        self.fork_nudging = self.nudge_lane_keep.should_nudge(sm['modelV2'], sm['carState'])
+        # actual curvature (controlsd sets it from the steering angle just before this) lets unmarked roads use the model's path
+        self.fork_nudging = self.nudge_lane_keep.should_nudge(sm['modelV2'], sm['carState'], getattr(self, 'curvature', None))
         return self.fork_nudging
       self.nudge_lane_keep.reset()
       return mads_active

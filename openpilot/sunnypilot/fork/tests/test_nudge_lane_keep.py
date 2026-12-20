@@ -19,7 +19,9 @@ class Road:
     self.frame = 0
     self.offset = 0.
 
-  def model(self, offset, prob=0.9, std=0.08, width=None, jump=False):
+  def model(self, offset, prob=0.9, std=0.08, width=None, jump=False, edge_gap=None, edge_std=0.3, plan_y1=None):
+    """edge_gap: (left, right) m from the car's centre to each road edge (None: no road edges);
+    plan_y1: the model's planned path, m to the right at PATH_TIME (None: no plan)."""
     # offset > 0: the car's centre is right of the lane centre, so the right line is closer
     width = self.width if width is None else width
     self.frame += 1
@@ -30,7 +32,14 @@ class Road:
     ry = width / 2 - offset - CAMERA_OFFSET
     lines = [NS(x=X.tolist(), y=[ly - 3.6] * len(X)), NS(x=X.tolist(), y=[ly] * len(X)),
              NS(x=X.tolist(), y=[ry] * len(X)), NS(x=X.tolist(), y=[ry + 3.6] * len(X))]
-    return NS(frameId=self.frame, laneLines=lines, laneLineProbs=[0.5, prob, prob, 0.5], laneLineStds=[0.3, std, std, 0.3])
+    edges, edge_stds = [], []
+    if edge_gap is not None:
+      lg, rg = edge_gap
+      edges = [NS(x=X.tolist(), y=[-lg - CAMERA_OFFSET] * len(X)), NS(x=X.tolist(), y=[rg - CAMERA_OFFSET] * len(X))]
+      edge_stds = [edge_std, edge_std]
+    position = NS(t=[], y=[]) if plan_y1 is None else NS(t=[0., 1., 2.], y=[0., plan_y1, 2 * plan_y1])
+    return NS(frameId=self.frame, laneLines=lines, laneLineProbs=[0.5, prob, prob, 0.5], laneLineStds=[0.3, std, std, 0.3],
+              roadEdges=edges, roadEdgeStds=edge_stds, position=position)
 
 
 def _cs(**kw):
@@ -44,14 +53,14 @@ def offset_for_right_gap(gap):
   return 1.8 - gap
 
 
-def drive(nudge, road, frames, cs=None, **model_kw):
+def drive(nudge, road, frames, cs=None, curvature=None, **model_kw):
   """Feed `frames` model frames, each seen by 5 control frames; returns the nudge state per control frame."""
   cs = cs or _cs()
   out = []
   for _ in range(frames):
     m = road.model(**model_kw)
     for _ in range(CTRL_PER_MODEL):
-      out.append(nudge.should_nudge(m, cs))
+      out.append(nudge.should_nudge(m, cs, curvature))
   return out
 
 
@@ -128,42 +137,41 @@ class TestTriggerPoint:
     assert n.side == nlk.LEFT
 
 
-class TestPoorLines:
-  def test_low_probability_or_wide_spread_ignored(self):
+class TestLines:
+  def test_weak_lines_ignored(self):
     road = Road()
-    n = settled(road, prob=0.4)
-    assert not any(drive(n, road, 90, offset=0.9, prob=0.4))
+    n = settled(road, prob=0.3)
+    assert not any(drive(n, road, 90, offset=0.9, prob=0.3))
     road = Road()
-    n = settled(road, std=0.35)
-    assert not any(drive(n, road, 90, offset=0.9, std=0.35))
+    n = settled(road, std=0.85)
+    assert not any(drive(n, road, 90, offset=0.9, std=0.85))
 
-  def test_new_line_must_settle_first(self):
+  def test_faint_lines_still_count(self):
+    # any line the model reports with fair confidence counts (the earlier strict line test made nudges rare)
+    road = Road()
+    n = settled(road, prob=0.45, std=0.35)
+    assert drive(n, road, 60, offset=0.9, prob=0.45, std=0.35)[-1]
+
+  def test_no_wait_for_a_line_to_settle(self):
+    # the half-second steady-line rule is gone: a line already at the start point acts after NEAR_CONFIRM_TIME
     road = Road()
     n = NudgeLaneKeep()
-    out = drive(n, road, 30, offset=0.9, jump=True)
-    assert out.index(True) >= int(nlk.LINE_SETTLE_TIME / 0.05) * CTRL_PER_MODEL
+    out = drive(n, road, 10, offset=0.9, jump=True)
+    assert out.index(True) <= int(nlk.NEAR_CONFIRM_TIME / n.dt) + CTRL_PER_MODEL
+    assert not hasattr(nlk, "LINE_SETTLE_TIME") and not hasattr(nlk, "LINE_JUMP")
 
-  def test_jumping_line_ignored(self):
-    # a construction-zone line that jumps between frames never settles, so it never starts a nudge
+  def test_jumpy_line_at_the_start_point_still_nudges(self):
     road = Road()
     n = NudgeLaneKeep()
     out = []
     for i in range(60):
-      out += drive(n, road, 1, offset=0.9 if i % 2 else 0.4, jump=True)
-    assert not any(out)
-
-  def test_one_glitch_waits_again(self):
-    road = Road()
-    n = settled(road)
-    assert not any(drive(n, road, 60, offset=0.6))
-    drive(n, road, 1, offset=0.9 + 0.4, jump=True)  # a single 40 cm jump
-    out = drive(n, road, 20, offset=0.9, jump=True)
-    assert not any(out[:5 * CTRL_PER_MODEL]) and out[-1]
+      out += drive(n, road, 1, offset=0.92 if i % 2 else 0.88, jump=True)
+    assert any(out)
 
   def test_odd_lane_width_ignored(self):
-    road = Road(width=5.4)  # two sets of lines in a work zone, or a lost line
+    road = Road(width=5.8)  # two sets of lines in a work zone, or a lost line: no road edge, no path, nothing to go on
     n = settled(road)
-    assert not any(drive(n, road, 90, offset=1.8))
+    assert not any(drive(n, road, 90, offset=2.0))
 
   def test_line_lost_mid_nudge_lets_go(self):
     road = Road()
@@ -171,6 +179,82 @@ class TestPoorLines:
     assert drive(n, road, 60, offset=0.9)[-1]
     out = drive(n, road, 20, offset=0.9, prob=0.2)
     assert not out[-1]
+
+
+class TestNoLines:
+  """Worn paint, construction, dirt roads: road edges and the model's planned path."""
+  def test_road_edge_nudges_inside_the_edge(self):
+    road = Road()
+    n = settled(road, prob=0.1, edge_gap=(3., 2.))
+    trigger = TRIGGER_POINTS[1] + nlk.EDGE_MARGIN
+    assert not any(drive(n, road, 60, offset=0., prob=0.1, edge_gap=(3., trigger + 0.15)))
+    out = drive(n, road, 60, offset=0., prob=0.1, edge_gap=(3., trigger - 0.05))
+    assert out[-1] and n.side == nlk.RIGHT and n.mode == nlk.LINE_MODE and n.push_accel > 0.
+
+  def test_uncertain_road_edge_ignored(self):
+    road = Road()
+    n = settled(road, prob=0.1)
+    assert not any(drive(n, road, 60, offset=0., prob=0.1, edge_gap=(3., 1.0), edge_std=0.9))
+
+  def test_nearer_of_line_and_edge(self):
+    road = Road()
+    n = settled(road, edge_gap=(5., 5.))
+    # line still 1.4 m away, kerb right next to the car: the kerb decides
+    out = drive(n, road, 60, offset=offset_for_right_gap(1.4), edge_gap=(5., TRIGGER_POINTS[1] + nlk.EDGE_MARGIN - 0.05))
+    assert out[-1] and n.side == nlk.RIGHT
+
+  def test_path_nudges_on_an_unmarked_road(self):
+    road = Road()
+    n = settled(road, prob=0.1)
+    # straight wheel, the model's path bends 0.3 m left of the car's line within 1 s: not yet
+    assert not any(drive(n, road, 40, offset=0., prob=0.1, plan_y1=-0.3, curvature=0.))
+    out = drive(n, road, 40, offset=0., prob=0.1, plan_y1=-(nlk.PATH_TRIGGERS[1] + 0.05), curvature=0.)
+    assert out[-1] and n.mode == nlk.PATH_MODE and n.side == nlk.RIGHT and n.push_accel > 0.   # heading right: push left
+
+  def test_path_uses_the_cars_actual_curvature(self):
+    # on a left bend the model's path is far left of a straight line; a car already turning with it is fine
+    road = Road()
+    n = settled(road, prob=0.1)
+    v, plan = 25., -3.0
+    k = -2 * plan / v ** 2
+    assert not any(drive(n, road, 60, offset=0., prob=0.1, plan_y1=plan, curvature=k))
+    out = drive(n, road, 60, offset=0., prob=0.1, plan_y1=plan, curvature=k * 0.8)   # turning in too little
+    assert out[-1] and n.side == nlk.RIGHT
+
+  def test_path_left_side_and_release(self):
+    road = Road()
+    n = settled(road, prob=0.1)
+    assert drive(n, road, 40, offset=0., prob=0.1, plan_y1=0.6, curvature=0.)[-1]
+    assert n.side == nlk.LEFT and n.push_accel < 0.
+    out = drive(n, road, 40, offset=0., prob=0.1, plan_y1=0.05, curvature=0.)
+    assert not out[-1]
+
+  def test_path_waits_where_there_is_a_line(self):
+    # with a good line on that side the line decides, so drifting inside the lane doesn't nudge early
+    road = Road()
+    n = settled(road)
+    assert not any(drive(n, road, 60, offset=0.3, plan_y1=-0.9, curvature=0.))
+
+  def test_no_path_without_actual_curvature(self):
+    road = Road()
+    n = settled(road, prob=0.1)
+    assert not any(drive(n, road, 40, offset=0., prob=0.1, plan_y1=-0.9))
+
+  def test_path_options(self):
+    for point, trig in enumerate(nlk.PATH_TRIGGERS):
+      road = Road()
+      n = settled(road, prob=0.1)
+      n.set_options(point, 1)
+      assert not any(drive(n, road, 30, offset=0., prob=0.1, plan_y1=-(trig - 0.05), curvature=0.))
+      assert drive(n, road, 30, offset=0., prob=0.1, plan_y1=-(trig + 0.05), curvature=0.)[-1]
+
+
+def test_armed_cue_logic():
+  assert nlk.nudge_armed(True, True, False, 25.)
+  assert not nlk.nudge_armed(True, True, True, 25.)      # cruise main on: full centring instead
+  assert not nlk.nudge_armed(True, False, False, 25.)    # MADS lane keeping off
+  assert not nlk.nudge_armed(False, True, False, 25.)
+  assert not nlk.nudge_armed(True, True, False, 19 / 3.6)
 
 
 class TestNudgeLifecycle:
@@ -273,3 +357,11 @@ class TestNudgeMode:
     from openpilot.sunnypilot.fork.nudge_lane_keep import nudge_mode
     assert not nudge_mode(True, True, self._cs(True), True)
     assert not nudge_mode(True, True, self._cs(False), True)
+
+
+def test_brief_steering_wobble_off_the_path_is_ignored():
+  road = Road()
+  n = settled(road, prob=0.1)
+  frames = int(nlk.PATH_CONFIRM_TIME / 0.05) - 2
+  assert not any(drive(n, road, frames, offset=0., prob=0.1, plan_y1=-0.8, curvature=0.))
+  assert not any(drive(n, road, 20, offset=0., prob=0.1, plan_y1=0., curvature=0.))

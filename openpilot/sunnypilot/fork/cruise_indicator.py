@@ -6,7 +6,9 @@ button on or off, and the choice is remembered. So the indicator always shows th
   smart                   SMART    (white)
   classic                 CLASSIC  (amber)
   caption "cruise" while engaged, "cruise ready" with the main button on and no speed set, "cruise off" with the
-  main button off (then the mode is drawn dim: it's what cruise will start in)
+  main button off (then the mode is drawn dim: it's what cruise will start in). With the main button off and
+  nudge-only lane keeping ready (sunnypilot/fork/nudge_lane_keep.py nudge_armed), the caption reads "lane nudge",
+  and "nudging" while a nudge steers: the silent nudges' only cue.
 With ForkCruiseModes off, cruise is stock sunnypilot and nothing is shown.
 
 While the distance button is down, the screen also fills a bar over HOLD_TIME, so it's plain whether the car reports the
@@ -16,6 +18,7 @@ switches the mode too (the screen bumps ForkCruiseModeTap; selfdrived switches a
 from typing import NamedTuple
 
 from openpilot.sunnypilot.fork.cruise_modes import HOLD_TIME
+from openpilot.sunnypilot.fork.nudge_lane_keep import nudge_armed
 
 SMART, CLASSIC = "smart", "classic"
 GAP_ADJUST_CRUISE = 11   # car.capnp CarState.ButtonEvent.Type.gapAdjustCruise
@@ -29,10 +32,16 @@ class CruiseIndicator(NamedTuple):
   dim: bool = False   # main button off: the mode cruise will start in
 
 
-def cruise_indicator(cruise_modes_on: bool, enabled: bool, main_on: bool, classic: bool) -> CruiseIndicator | None:
+def cruise_indicator(cruise_modes_on: bool, enabled: bool, main_on: bool, classic: bool,
+                     nudge_ready: bool = False, nudging: bool = False) -> CruiseIndicator | None:
   if not cruise_modes_on:
     return None
-  caption = "cruise" if enabled else ("cruise ready" if main_on else "cruise off")
+  if enabled:
+    caption = "cruise"
+  elif main_on:
+    caption = "cruise ready"
+  else:
+    caption = ("nudging" if nudging else "lane nudge") if nudge_ready else "cruise off"
   dim = not (enabled or main_on)
   if classic:
     return CruiseIndicator(caption, "CLASSIC", CLASSIC, dim)
@@ -48,15 +57,23 @@ def next_tap_value(current) -> int:
   return (n + 1) % 1_000_000
 
 
-def indicator_from_sm(sm, cruise_modes_on: bool) -> CruiseIndicator | None:
-  """Reads selfdriveState.enabled, carState.cruiseState.available and selfdriveStateSP.forkClassicCruise."""
+def indicator_from_sm(sm, cruise_modes_on: bool, nudge_toggle_on: bool = False) -> CruiseIndicator | None:
+  """Reads selfdriveState.enabled, carState.cruiseState.available and .vEgo, selfdriveStateSP.forkClassicCruise and
+  .mads.active, and carControl.latActive."""
   try:
     enabled = bool(sm.valid['selfdriveState'] and sm['selfdriveState'].enabled)
     main_on = bool(sm.valid['carState'] and sm['carState'].cruiseState.available)
     classic = bool(sm.valid['selfdriveStateSP'] and sm['selfdriveStateSP'].forkClassicCruise)
   except (KeyError, AttributeError):
     return None
-  return cruise_indicator(cruise_modes_on, enabled, main_on, classic)
+  nudge_ready = nudging = False
+  try:
+    if nudge_toggle_on and sm.valid['carState'] and sm.valid['selfdriveStateSP']:
+      nudge_ready = nudge_armed(True, bool(sm['selfdriveStateSP'].mads.active), main_on or enabled, float(sm['carState'].vEgo))
+      nudging = nudge_ready and bool(sm.valid['carControl'] and sm['carControl'].latActive)
+  except (KeyError, AttributeError, TypeError, ValueError):
+    nudge_ready = nudging = False
+  return cruise_indicator(cruise_modes_on, enabled, main_on, classic, nudge_ready, nudging)
 
 
 def gap_button_down(sm) -> bool:
