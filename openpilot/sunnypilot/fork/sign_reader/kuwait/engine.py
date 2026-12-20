@@ -56,10 +56,12 @@ class KuwaitSignEngine:
     kph = SPEEDS[k]
     state[OUTPUTS["signAgreement"]] = conf
     state[OUTPUTS["signSpeedLimit"]] = kph / 3.6
-    if conf < SHOW_CONFIDENCE:
-      return 0., state
+    # the box of the ring read best, sure or not: the debug log saves a few of these as small pictures per drive, so
+    # real signs the reader isn't sure about can be checked and trained on (no road pictures are kept)
     x, y, r = kept[i]
-    state[OUTPUTS["heldSignConfidence"]] = conf
+    state[OUTPUTS["heldSignConfidence"]] = max(conf, 1e-3)
     state[[OUTPUTS["heldSignLeft"], OUTPUTS["heldSignTop"], OUTPUTS["heldSignRight"], OUTPUTS["heldSignBottom"]]] = \
       (x - r, y - r, x + r, y + r)
+    if conf < SHOW_CONFIDENCE:
+      return 0., state
     return kph / 3.6, state

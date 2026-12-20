@@ -64,15 +64,17 @@ def sign_view(state: dict | None, now: float, metric: bool) -> SignView | None:
   return SignView(str(value), True, float(state.get("seen", 0) or 0))
 
 
-def map_limit_ms(resolver) -> float:
-  """The map speed limit (m/s, 0 = none) from longitudinalPlanSP.speedLimit.resolver: the same limit the speed limit
-  chime uses, current if valid, else the last valid one."""
-  if resolver is None:
-    return 0.
-  if getattr(resolver, "speedLimitValid", False) and resolver.speedLimit > 0:
-    return float(resolver.speedLimit)
-  if getattr(resolver, "speedLimitLastValid", False) and resolver.speedLimitLast > 0:
-    return float(resolver.speedLimitLast)
+def map_limit_ms(resolver, live_map=None) -> float:
+  """The map speed limit (m/s, 0 = none). First longitudinalPlanSP.speedLimit.resolver: the same limit the speed limit
+  chime uses, current if valid, else the last valid one. If the resolver has none (it drops map data whose GPS fix is
+  a little old), mapd's own current limit from liveMapDataSP."""
+  if resolver is not None:
+    if getattr(resolver, "speedLimitValid", False) and resolver.speedLimit > 0:
+      return float(resolver.speedLimit)
+    if getattr(resolver, "speedLimitLastValid", False) and resolver.speedLimitLast > 0:
+      return float(resolver.speedLimitLast)
+  if live_map is not None and getattr(live_map, "speedLimitValid", False) and live_map.speedLimit > 0:
+    return float(live_map.speedLimit)
   return 0.
 
 

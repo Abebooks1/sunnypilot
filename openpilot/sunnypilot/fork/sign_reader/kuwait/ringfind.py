@@ -18,7 +18,8 @@ RING_IN, RING_OUT, HOLE = 0.68, 1.05, 0.55     # ring band and the inside that m
 def red_mask(u: np.ndarray, v: np.ndarray) -> np.ndarray:
   """Red in NV12 chroma (BT.601): Cr well above neutral and above Cb's excess."""
   cr, cb = v.astype(np.int16) - 128, u.astype(np.int16) - 128
-  return ((cr > 16) & (cr > 2 * cb + 10)).astype(np.float32)
+  # loose on purpose: sun-faded signs turn pink and dusk makes them dark; the digit reader rejects what isn't a sign
+  return ((cr > 11) & (cr > 1.5 * cb + 6)).astype(np.float32)
 
 
 def _kernel(r: int, pad: int) -> np.ndarray:

@@ -64,8 +64,12 @@ class SignDisplay:
     try:
       resolver = ui_state.sm["longitudinalPlanSP"].speedLimit.resolver
     except Exception:
-      return 0
-    limit = map_limit_ms(resolver)
+      resolver = None
+    try:
+      live_map = ui_state.sm["liveMapDataSP"]
+    except Exception:
+      live_map = None
+    limit = map_limit_ms(resolver, live_map)
     return int(round(limit * (CV.MS_TO_KPH if ui_state.is_metric else CV.MS_TO_MPH))) if limit > 0 else 0
 
   def showing(self) -> bool:

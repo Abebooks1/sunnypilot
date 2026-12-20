@@ -126,7 +126,8 @@ class SignDebug:
     try:
       os.makedirs(self.crop_dir, exist_ok=True)
       sign = float(state[outputs["signSpeedLimit"]]) * MS_TO_KPH if "signSpeedLimit" in outputs else 0
-      name = f"{time.strftime('%H%M%S')}_{self.crops_saved:02d}_{round(sign)}kph.png"
+      conf = round(100 * float(state[outputs["heldSignConfidence"]]))
+      name = f"{time.strftime('%H%M%S')}_{self.crops_saved:02d}_{round(sign)}kph_{conf}pct.png"
       with open(os.path.join(self.crop_dir, name), "wb") as f:
         f.write(png_gray(y))
     except OSError:

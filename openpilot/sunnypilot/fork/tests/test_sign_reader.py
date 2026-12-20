@@ -328,7 +328,7 @@ class TestDebug:
     frame = np.arange(stride * h * 3 // 2, dtype=np.uint32).astype(np.uint8)
     d = SignDebug(str(tmp_path))
     name = d.maybe_crop(10., self.OUTS, self.state(conf=0.8, sign_kph=60, box=(20., 10., 30., 20.)), frame, w, h, stride)
-    assert name and name.endswith("60kph.png")
+    assert name and "_60kph_" in name and name.endswith("pct.png")
     data = (tmp_path / "crops" / name).read_bytes()
     assert data.startswith(b"\x89PNG") and b"IEND" in data
     assert d.maybe_crop(11., self.OUTS, self.state(conf=0.8, box=(20., 10., 30., 20.)), frame, w, h, stride) is None  # rate limit
