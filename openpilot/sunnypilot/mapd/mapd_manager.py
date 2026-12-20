@@ -20,7 +20,6 @@ from openpilot.sunnypilot.mapd.live_map_data.osm_map_data import OsmMapData
 from openpilot.common.hardware.hw import Paths
 from openpilot.sunnypilot.mapd import MAPD_PATH
 from openpilot.sunnypilot.mapd.mapd_installer import VERSION, update_installed_version
-from openpilot.sunnypilot.fork.gcc_maps import GccMaps  # Camry fork: Kuwait and GCC offline maps (ForkGccMaps)
 
 # PFEIFER - MAPD {{
 params = Params()
@@ -133,7 +132,6 @@ def main_thread():
 
   rk = Ratekeeper(1, print_delay_threshold=None)
   live_map_sp = OsmMapData()
-  gcc_maps = GccMaps()
 
   # Create folder needed for OSM
   try:
@@ -152,10 +150,6 @@ def main_thread():
       params.remove("Mapd_ClearCache")
 
     update_osm_db()
-    try:  # Camry fork: the comma four screen has no map download page; fetch Kuwait and the GCC (fork/gcc_maps.py)
-      gcc_maps.tick(params, mem_params, Paths.mapd_root(), request_refresh_osm_location_data)
-    except Exception:
-      cloudlog.exception("fork: GCC map download request failed")
     live_map_sp.tick()
     rk.keep_time()
 

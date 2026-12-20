@@ -15,8 +15,3 @@ openpilot/sunnypilot/modeld_v2/models/*.pkl filter=lfs diff=lfs merge=lfs -text
 
 openpilot/selfdrive/car/tests/test_models_segs.txt filter=lfs diff=lfs merge=lfs -text
 openpilot/common/hardware/comma/updater filter=lfs diff=lfs merge=lfs -text
-
-# camry fork sign reader binaries
-*.mnn binary
-openpilot/third_party/mnn_py/** binary
-openpilot/sunnypilot/fork/sign_reader/kuwait/digits.npz -filter -diff -merge -text

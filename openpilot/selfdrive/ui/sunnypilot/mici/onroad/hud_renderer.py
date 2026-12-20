@@ -11,7 +11,6 @@ from openpilot.selfdrive.ui.sunnypilot.onroad.blind_spot_indicators import Blind
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.brake_glow import BrakeGlow
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.cruise_mode_indicator import CruiseModeIndicator
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.radar_distance import RadarDistance
-from openpilot.selfdrive.ui.sunnypilot.mici.onroad.sign_display import SignDisplay
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.lead_speed import LeadSpeed
 from openpilot.selfdrive.ui.ui_state import ui_state, ChestnutState
 
@@ -26,8 +25,7 @@ class HudRendererSP(HudRenderer):
     self.brake_glow = BrakeGlow()  # Camry fork
     self.cruise_mode_indicator = CruiseModeIndicator()  # Camry fork
     self.radar_distance = RadarDistance()  # Camry fork
-    self.sign_display = SignDisplay()  # Camry fork: drawn by the left panel in place of the distance indicator
-    self.lead_speed = LeadSpeed()  # Camry fork: car-ahead radar speed, left panel below the sign
+    self.lead_speed = LeadSpeed()  # Camry fork: car-ahead radar speed, left panel below the distance bars
     self._sp_engaged: bool = False
 
   def _update_state(self) -> None:
@@ -36,7 +34,6 @@ class HudRendererSP(HudRenderer):
     self.brake_glow.update()
     self.cruise_mode_indicator.update()
     self.radar_distance.update()
-    self.sign_display.update()
     self.lead_speed.update()
 
     sp_engaged = ui_state.engaged

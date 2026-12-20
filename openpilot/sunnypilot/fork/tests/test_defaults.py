@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 PARAMS_KEYS = Path(__file__).resolve().parents[3] / "common" / "params_keys.h"
-STATE_KEYS = {"ForkCruiseClassic", "ForkSignReaderDefaultOn", "ForkCruiseModeTap"}  # remembered state, not a setting: starts off, not on the settings page
+STATE_KEYS = {"ForkCruiseClassic", "ForkCruiseModeTap"}  # remembered state, not a setting: starts off, not on the settings page
 OFF_BY_DEFAULT = {"ForkClassicMinSpeedOn"}  # the user asked for this one to start off
 FORK_KEY = re.compile(r'\{"(Fork\w+)", \{[^,]+, (BOOL|INT), "([^"]*)"\}\}')
 

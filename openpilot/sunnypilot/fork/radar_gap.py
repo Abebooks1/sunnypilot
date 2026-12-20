@@ -9,9 +9,17 @@ NO_RADAR = "--"
 MS_TO_KPH = 3.6
 MS_TO_MPH = 2.2369363
 
-# left column slot for the car-ahead speed (ForkLeadSpeed), below the speed sign, above the steering wheel (starts y 178)
+# left column slot for the car-ahead speed (ForkLeadSpeed), below the following distance bars, above the steering wheel
+# (starts y 178)
 LEAD_CAPTION_Y = 134
 LEAD_VALUE_Y = 150
+
+# While the car-ahead speed shows, the stock following distance indicator (car + 3 bars, mici long_indicator.py) is drawn
+# smaller and higher so both fit between the driver icon (ends y 62) and the car-ahead speed caption.
+# Icon centre y: car, bar 1, bar 2, bar 3, then the speed dial shown without openpilot longitudinal.
+BARS_COMPACT_SCALE = 0.8
+BARS_COMPACT_Y = (80, 100, 111, 123)
+BARS_COMPACT_DIAL_Y = 97
 
 
 def radar_gap(radar_state) -> float | None:

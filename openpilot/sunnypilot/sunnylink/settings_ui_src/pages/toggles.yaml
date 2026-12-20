@@ -251,33 +251,6 @@ sections:
     title: Radar Distance on Driving Screen
     description: Shows the distance to the car ahead in the bottom-right corner, as the car's own radar measures it. Only
       radar figures are shown; with no radar target ahead it reads --, never a camera estimate.
-  - key: ForkSignReader
-    widget: toggle
-    title: Speed Sign Reader (Test)
-    description: Reads speed limit signs with the comma's road camera and shows the latest one in the left column of
-      the driving screen, in place of the following distance bars, engaged or not. Display only, cruise and the set
-      speed never use it. It can misread and is still being tested.
-    enablement:
-    - $ref: '#/macros/fork_parked'
-  - key: ForkSignOwnModel
-    widget: toggle
-    title: Kuwait Sign Model
-    description: The sign reader uses our own model for round red-ring speed signs in km/h (Kuwait), instead of
-      FrogPilot's model, which is made for US signs. It shows a number only when it is sure, twice in a row. Display
-      only.
-    enablement:
-    - $ref: '#/macros/fork_parked'
-  - key: ForkGccMaps
-    widget: toggle
-    title: Kuwait and GCC Maps
-    description: Downloads offline speed limit maps for Kuwait, Saudi Arabia, the UAE, Qatar and Oman over Wi-Fi or a
-      hotspot, and again every 30 days. The map speed limit needs them. Bahrain has no map in sunnypilot's map list.
-  - key: ForkSignMapFallback
-    widget: toggle
-    title: Map Speed Limit When No Sign Read
-    description: With the sign reader on, its spot in the left column shows the map's speed limit until the camera reads
-      a sign, and again whenever the map limit changes after the last sign. Same map limit as the speed limit chime.
-      Display only.
   - key: ForkLeadSpeed
     widget: toggle
     title: Car-Ahead Speed on Driving Screen

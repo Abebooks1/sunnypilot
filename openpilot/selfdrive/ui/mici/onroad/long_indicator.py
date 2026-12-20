@@ -6,6 +6,7 @@ from openpilot.selfdrive.ui.mici.onroad.status import StatusFade
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.widgets import Widget
+from openpilot.sunnypilot.fork.radar_gap import BARS_COMPACT_DIAL_Y, BARS_COMPACT_SCALE, BARS_COMPACT_Y
 
 
 class LongIndicator(Widget):
@@ -18,6 +19,7 @@ class LongIndicator(Widget):
     self._status = StatusFade(0.1)
     self._txt_speed_dial = self._texture('speed_dial', 56, 48)
     self._should_draw = self._has_lead = False
+    self._compact = False  # camry fork: smaller and higher while the car-ahead speed shows below it
 
   @staticmethod
   def _texture(name: str, width: int, height: int) -> rl.Texture:
@@ -29,22 +31,28 @@ class LongIndicator(Widget):
   def set_has_lead(self, has_lead: bool):
     self._has_lead = has_lead
 
+  def set_compact(self, compact: bool):
+    self._compact = compact
+
   def _render(self, rect: rl.Rectangle) -> None:
     long = ui_state.has_longitudinal_control
     dial_alpha, icons_alpha = self._alpha_filter.update(np.array([not long, long]) * self._should_draw).tolist()
     # sunnypilot: MADS lateral-only doesn't drive longitudinal, so the bars stay dimmed
     disengaged = self._status.weight(UIStatus.DISENGAGED) + self._status.weight(UIStatus.LAT_ONLY)
     dial_rect = rl.Rectangle(rect.x - 2, rect.y, rect.width, rect.height)
-    self._draw_centered(self._txt_speed_dial, dial_rect, 120, (0.9 - (0.9 - DIMMED_ICON_ALPHA) * disengaged) * dial_alpha)
+    scale = BARS_COMPACT_SCALE if self._compact else 1.0
+    self._draw_centered(self._txt_speed_dial, dial_rect, BARS_COMPACT_DIAL_Y if self._compact else 120,
+                        (0.9 - (0.9 - DIMMED_ICON_ALPHA) * disengaged) * dial_alpha, scale)
 
     live = ui_state.started and ui_state.received_since_started('selfdriveState')
     personality = ui_state.sm['selfdriveState'].personality.raw if live else ui_state.personality_param
     lit_alpha = 0.9 + (0.63 - 0.9) * disengaged
     for i, ((txt, y), f) in enumerate(zip(self._icons, self._lit_filters, strict=True)):
       lit = f.update(self._has_lead if i == 0 else i <= personality + 1)
-      self._draw_centered(txt, rect, y, (0.35 + (lit_alpha - 0.35) * lit) * icons_alpha)
+      self._draw_centered(txt, rect, BARS_COMPACT_Y[i] if self._compact else y,
+                          (0.35 + (lit_alpha - 0.35) * lit) * icons_alpha, scale)
 
   @staticmethod
-  def _draw_centered(texture: rl.Texture, rect: rl.Rectangle, y: float, alpha: float) -> None:
-    pos = rl.Vector2(rect.x + (rect.width - texture.width) / 2, rect.y + y - texture.height / 2)
-    rl.draw_texture_ex(texture, pos, 0.0, 1.0, rl.Color(255, 255, 255, round(255 * alpha)))
+  def _draw_centered(texture: rl.Texture, rect: rl.Rectangle, y: float, alpha: float, scale: float = 1.0) -> None:
+    pos = rl.Vector2(rect.x + (rect.width - texture.width * scale) / 2, rect.y + y - texture.height * scale / 2)
+    rl.draw_texture_ex(texture, pos, 0.0, scale, rl.Color(255, 255, 255, round(255 * alpha)))

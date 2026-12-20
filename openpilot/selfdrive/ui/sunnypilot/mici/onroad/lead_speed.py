@@ -1,11 +1,11 @@
 """
 Camry fork: speed of the car ahead from the car's own radar, in the left column of the driving screen
-(param ForkLeadSpeed), below the speed limit sign and above the steering wheel, captioned "lead", in the
+(param ForkLeadSpeed), below the following distance bars and above the steering wheel, captioned "lead", in the
 screen's own unit (km/h or mph). Display only.
 
 Only a radar-measured lead counts (sunnypilot/fork/radar_gap.py): radard gives the radar track's relative speed plus
 ours. With no radar lead it reads "--", never a camera estimate. While it shows, the stock following distance indicator
-(car + bars) gives up the column and the speed sign moves up a little (sign_reader/display.py compact slot).
+(car + bars) is drawn smaller and higher to make room (radar_gap.BARS_COMPACT_*).
 """
 import raylib_nb as rl
 

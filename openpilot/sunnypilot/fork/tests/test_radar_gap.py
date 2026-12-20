@@ -55,14 +55,30 @@ def test_lead_speed_from_radar_only():
   assert radar_lead_speed(NS(leadOne=NS(present=True, radar=True, dRel=5., vLead=-0.3))) == 0.
 
 
-def test_left_column_fits_sign_and_lead_speed():
-  from openpilot.sunnypilot.fork.radar_gap import LEAD_CAPTION_Y, LEAD_VALUE_Y
-  from openpilot.sunnypilot.fork.sign_reader import display as sd
-  for width in (72, 92):
-    _cx, cy, d = sd.slot_geometry(0., 0., width, compact=True)
-    assert cy - d / 2 >= 66                     # below the driver icon
-    assert cy + d / 2 <= LEAD_CAPTION_Y - 2     # above the lead speed caption
+def test_left_column_fits_bars_and_lead_speed():
+  import itertools
+  # compact following distance bars (mici long_indicator.py icon sizes x scale) sit between the driver icon and the
+  # car-ahead speed caption, in order and without overlapping
+  from openpilot.sunnypilot.fork.radar_gap import LEAD_CAPTION_Y, LEAD_VALUE_Y, BARS_COMPACT_SCALE, BARS_COMPACT_Y, \
+    BARS_COMPACT_DIAL_Y
+  heights = (31, 8, 9, 10)                      # car, distance_1, distance_2, distance_3
+  spans = [(y - h * BARS_COMPACT_SCALE / 2, y + h * BARS_COMPACT_SCALE / 2) for y, h in zip(BARS_COMPACT_Y, heights, strict=True)]
+  assert spans[0][0] >= 64                      # below the driver icon (ends y 62)
+  for (_, bottom), (top, _) in itertools.pairwise(spans):
+    assert top - bottom >= 3                    # a gap between icons
+  assert spans[-1][1] <= LEAD_CAPTION_Y - 4     # above the lead speed caption
+  dial = 48 * BARS_COMPACT_SCALE
+  assert BARS_COMPACT_DIAL_Y - dial / 2 >= 64 and BARS_COMPACT_DIAL_Y + dial / 2 <= LEAD_CAPTION_Y - 4
   assert LEAD_VALUE_Y + 26 <= 178               # value (26 px) ends above the steering wheel
+
+
+def test_left_column_keeps_the_distance_bars():
+  from pathlib import Path
+  src = (Path(__file__).resolve().parents[3] / "selfdrive/ui/mici/onroad/augmented_road_view.py").read_text()
+  start = src.index("def _render_left_panel")
+  body = src[start:src.index("\n  def ", start + 10)]
+  assert "self._long_indicator.render(left_rect)" in body and "set_compact(lead_on)" in body
+  assert "sign" not in body.lower().replace("design", "")
 
 
 def test_lead_speed_widget_reads_only_the_radar_helper():

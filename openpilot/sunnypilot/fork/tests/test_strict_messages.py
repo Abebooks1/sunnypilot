@@ -5,7 +5,6 @@ fail where the car would crash. Each test runs a fork process's hot path for a w
 """
 import numpy as np
 
-from openpilot.sunnypilot.fork.tests import strict_capnp as sc
 from openpilot.sunnypilot.fork.tests.strict_capnp import StrictSubMaster, new, service_message
 
 
@@ -109,13 +108,9 @@ class TestScreenLogic:
 
   def test_heat_reads_the_enum_without_int(self):
     from openpilot.sunnypilot.fork.thermal import heat_summary
-    from openpilot.sunnypilot.fork.sign_reader.reader import overheated
     ds = service_message("deviceState", cpuTempC=[60., 72.], gpuTempC=[65.], memoryTempC=50., maxTempC=72.,
                          thermalStatus="overheated")
     assert heat_summary(ds).level == 2
-    assert overheated(ds)
-    ds.thermalStatus = "green" if "green" in sc.find("log.DeviceState.ThermalStatus").values else 0
-    assert not overheated(ds)
 
 
 class TestCarAndSelfdrive:
@@ -139,13 +134,3 @@ class TestCarAndSelfdrive:
     change, _ = cm.update([], 1.1, True)
     assert change == "classic"
 
-
-def test_sign_reader_inputs_exist_in_this_schema():
-  """Every model input the reader maps to a real service must read without falling back to 0 on a missing field."""
-  from openpilot.sunnypilot.fork.sign_reader import inputs
-  fields = ["livePose.orientationNED.z", "livePose.inputsOK", "livePose.sensorsOK", "gpsLocation.hasFix",
-            "gpsLocationExternal.hasFix", "frogpilotCarState.vEgo"]
-  sm = StrictSubMaster(sorted(set(inputs.needed_services(fields))), carState={"vEgo": 12.})
-  for f in fields:
-    inputs.read_field(sm, f)   # raises AttributeError on a field the schema doesn't have
-  assert inputs.read_number(sm, "frogpilotCarState.vEgo") == 12.

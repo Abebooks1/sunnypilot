@@ -177,20 +177,6 @@ class ForkLayoutMici(NavScroller):
       toggle("radar distance on driving screen", "ForkRadarDistance",
              "Shows the distance to the car ahead in the bottom-right corner, as the car's own radar measures it.\n" +
              "Only radar figures are shown: with no radar target ahead it reads --, never a camera estimate."),
-      toggle("speed sign reader (test)", "ForkSignReader",
-             "Reads speed limit signs with the road camera and shows the latest one on the left, in place of the distance bars,\n" +
-             "engaged or not. Display only: cruise and the set speed never use it. Can misread; it's being tested.",
-             offroad_only=True),
-      toggle("Kuwait sign model", "ForkSignOwnModel",
-             "The sign reader uses our own model for round red-ring signs in km/h (Kuwait), instead of FrogPilot's\n" +
-             "model, which is made for US signs. Shows a number only when it's sure, twice in a row. Display only.",
-             offroad_only=True),
-      toggle("Kuwait and GCC maps", "ForkGccMaps",
-             "Downloads offline speed limit maps for Kuwait, Saudi Arabia, the UAE, Qatar and Oman over Wi-Fi or your\n" +
-             "hotspot, and again every 30 days. The map speed limit needs them. Bahrain has no map in sunnypilot's map list."),
-      toggle("map speed limit when no sign read", "ForkSignMapFallback",
-             "With the sign reader on, its spot shows the map's speed limit until the camera reads a sign,\n" +
-             "and again whenever the map limit changes after the last sign. Same map limit as the speed limit chime. Display only."),
       toggle("car-ahead speed on driving screen", "ForkLeadSpeed",
              "Shows the speed of the car ahead in the left column, as the car's own radar measures it.\n" +
              "Only radar figures: with no radar target ahead it reads --, never a camera estimate."),
@@ -241,8 +227,8 @@ class ForkLayoutMici(NavScroller):
     self._scroller.add_widgets([HeatInfo(), *self._toggles[:3], self._classic_min_toggle, self._classic_min_speed,
                                 self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:7],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
-                                *self._toggles[9:19], self._footage_info, self._toggles[19], self._new_pin,
-                                *self._toggles[20:]])
+                                *self._toggles[9:15], self._footage_info, self._toggles[15], self._new_pin,
+                                *self._toggles[16:]])
 
   def _make_new_pin(self):
     try:

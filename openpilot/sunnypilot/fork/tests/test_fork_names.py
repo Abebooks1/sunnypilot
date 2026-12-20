@@ -31,7 +31,7 @@ CHANGED_STOCK_FILES = [
   "system/loggerd/deleter.py", "system/loggerd/uploader.py", "system/manager/manager.py",
   "system/manager/process_config.py", "system/webrtc/webrtcd.py",
 ]
-FORK_UI_FILES = ["fork.py", "brake_glow.py", "cruise_mode_indicator.py", "lead_speed.py", "radar_distance.py", "sign_display.py"]
+FORK_UI_FILES = ["fork.py", "brake_glow.py", "cruise_mode_indicator.py", "lead_speed.py", "radar_distance.py"]
 
 
 def fork_files() -> list[Path]:
