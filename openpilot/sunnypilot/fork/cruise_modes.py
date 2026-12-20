@@ -33,7 +33,7 @@ HOLD_TIME = 1.0          # s the distance button is held to switch mode
 TAP_MAX = 0.8            # s, a press shorter than this is a tap
 DOUBLE_TAP_WINDOW = 0.7  # s between the two taps' releases
 CLASSIC_MIN_SPEED_DEFAULT = 30  # km/h, when the optional minimum speed is turned on
-CLASSIC_MIN_SPEED_MIN, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_STEP = 10, 120, 5
+CLASSIC_MIN_SPEED_MIN, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_STEP = 10, 180, 5  # 180 = the fork's top cruise speed
 CLASSIC_MIN_SPEED_HYST = 5.     # km/h above the minimum before classic comes back
 
 # what update() reports

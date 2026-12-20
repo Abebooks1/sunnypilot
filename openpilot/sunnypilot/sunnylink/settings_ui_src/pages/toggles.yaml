@@ -90,7 +90,7 @@ sections:
     title: Classic Changes to Smart Below
     description: Used only with Classic Minimum Speed on.
     min: 10
-    max: 120
+    max: 180
     step: 5
     unit:
       metric: km/h

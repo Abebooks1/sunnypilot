@@ -118,7 +118,7 @@ def test_classic_min_speed_option():
   assert classic_min_speed(False, 50) is None          # off by default: classic at every speed
   assert classic_min_speed(True, 50) == 50.
   assert classic_min_speed(True, None) == CLASSIC_MIN_SPEED_DEFAULT
-  assert classic_min_speed(True, 500) == 120. and classic_min_speed(True, 2) == 10.
+  assert classic_min_speed(True, 500) == 180. and classic_min_speed(True, 2) == 10.
 
 
 def test_min_speed_runs_smart_below_and_classic_above():

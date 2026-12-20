@@ -203,7 +203,7 @@ class ForkLayoutMici(NavScroller):
     self._classic_min_speed = StepParamButton("classic changes to smart below", "ForkClassicMinSpeed", CLASSIC_MIN_SPEED_MIN,
                                               CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_STEP, CLASSIC_MIN_SPEED_DEFAULT, "km/h",
                                               description="Used only with classic minimum speed on.\n" +
-                                                          "Tap to step up by 5 km/h, it wraps after 120.")
+                                                          "Tap to step up by 5 km/h, it wraps after 180.")
     self._classic_min_speed.set_enabled(lambda: not ui_state.started and self._classic_min_toggle._checked)
     self._nudge_point = BigMultiParamToggle("nudge starts", "ForkNudgePoint", ["early", "at the line", "late"],
                                             description="When a lane keeping nudge starts. early: the tyre is about 10 cm from the line.\n" +
