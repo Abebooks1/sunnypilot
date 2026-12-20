@@ -193,6 +193,10 @@ class ForkLayoutMici(NavScroller):
              "Driver camera video is never uploaded or sent as a clip, even when recorded.\n" +
              "The footage page doesn't show it either while this is on."),
     ]
+    self._seatbelt_toggle = toggle("allow engaging with seatbelt unbuckled", "ForkSeatbeltOptional",
+                                   "Like the car's own cruise and lane tracing: an unbuckled driver's belt doesn't stop steering or cruise\n" +
+                                   "from engaging or switch them off. A small Fasten Seatbelt notice shows instead. Off: stock check.",
+                                   offroad_only=True)
     self._footage_info = FootageInfo()
     self._new_pin = BigButton("new footage PIN", "", description="Makes a new PIN for the footage page.\n" +
                               "Phones and computers that used the old PIN have to enter the new one.")
@@ -226,7 +230,7 @@ class ForkLayoutMici(NavScroller):
                                                            "gentle follows the lane path only; firm and strong push harder, within the usual limits.")
     self._nudge_strength.set_enabled(_unlocked)
 
-    self._scroller.add_widgets([HeatInfo(), *self._toggles[:3], self._classic_min_toggle, self._classic_min_speed,
+    self._scroller.add_widgets([HeatInfo(), self._toggles[0], self._seatbelt_toggle, *self._toggles[1:3], self._classic_min_toggle, self._classic_min_speed,
                                 self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:7],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
                                 *self._toggles[9:15], self._footage_info, self._toggles[15], self._new_pin,
@@ -247,6 +251,7 @@ class ForkLayoutMici(NavScroller):
     self._decel_profile._load_value()
     self._coast_lead_time._load_value()
     self._classic_min_toggle.refresh()
+    self._seatbelt_toggle.refresh()
     self._classic_min_speed._load_value()
     self._nudge_point._load_value()
     self._nudge_strength._load_value()

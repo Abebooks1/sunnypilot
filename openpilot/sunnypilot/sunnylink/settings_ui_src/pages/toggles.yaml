@@ -58,6 +58,14 @@ sections:
       isn't seen. A steering press clears the alert. Changes in Park take effect at once.
     enablement:
     - $ref: '#/macros/fork_parked'
+  - key: ForkSeatbeltOptional
+    widget: toggle
+    title: Allow Engaging with Seatbelt Unbuckled
+    description: Like the car's own cruise and lane tracing, an unbuckled driver's seatbelt doesn't stop steering or cruise
+      from engaging and doesn't switch them off. A small, silent Fasten Seatbelt notice shows on the driving screen
+      instead. Turn off for the stock check. Changes in Park.
+    enablement:
+    - $ref: '#/macros/fork_parked'
   - key: ForkHighCruise
     widget: toggle
     title: Top Cruise Speed 180 km/h

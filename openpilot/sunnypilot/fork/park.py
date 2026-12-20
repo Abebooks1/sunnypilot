@@ -18,7 +18,7 @@ FORK_DRIVING_KEYS = (
   "ForkStagedDM", "ForkHighCruise", "ForkCruiseModes", "ForkClassicMinSpeedOn", "ForkClassicMinSpeed",
   "ForkRedLightStops", "ForkAccelProfile", "ForkDecelProfile", "ForkHumanFollowing", "ForkAdaptiveFollowing",
   "ForkTrafficCoast", "ForkCoastLeadTime", "ForkNoLeadCoast", "ForkNudgeLaneKeep", "ForkNudgePoint", "ForkNudgeStrength",
-  "ForkPhoneView",
+  "ForkPhoneView", "ForkSeatbeltOptional",
 )
 
 

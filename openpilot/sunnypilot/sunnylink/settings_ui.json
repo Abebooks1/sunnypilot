@@ -1628,6 +1628,27 @@
               ]
             },
             {
+              "key": "ForkSeatbeltOptional",
+              "widget": "toggle",
+              "title": "Allow Engaging with Seatbelt Unbuckled",
+              "description": "Like the car's own cruise and lane tracing, an unbuckled driver's seatbelt doesn't stop steering or cruise from engaging and doesn't switch them off. A small, silent Fasten Seatbelt notice shows on the driving screen instead. Turn off for the stock check. Changes in Park.",
+              "enablement": [
+                {
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
+                }
+              ]
+            },
+            {
               "key": "ForkHighCruise",
               "widget": "toggle",
               "title": "Top Cruise Speed 180 km/h",

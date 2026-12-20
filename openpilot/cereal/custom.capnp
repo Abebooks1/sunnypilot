@@ -367,6 +367,7 @@ struct OnroadEventSP @0xda96579883444c35 {
     forkCruiseClassicUnavailable @29;  # Camry fork: no longer raised (classic works at all speeds), ordinal kept
     forkNudgeStart @30;  # Camry fork: no longer raised (nudges are silent), ordinal kept
     forkNudgeDrifting @31;  # Camry fork: no longer raised (nudges are silent), ordinal kept
+    forkSeatbeltReminder @32;  # Camry fork: driver belt unlatched with ForkSeatbeltOptional on (notice only)
   }
 }
 

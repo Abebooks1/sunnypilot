@@ -35,6 +35,7 @@ from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import Butto
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, classic_min_speed
 from openpilot.sunnypilot.fork.params import ForkParams
+from openpilot.sunnypilot.fork.seatbelt import seatbelt_events
 from openpilot.sunnypilot.fork.nudge_lane_keep import nudge_mode as fork_nudge_mode
 
 REPLAY = "REPLAY" in os.environ
@@ -191,7 +192,7 @@ class SelfdriveD:
     self.button_state_tracker = ButtonStateTracker()
 
     # Camry fork: smart / classic cruise on the distance button; the last choice is remembered (ForkCruiseClassic)
-    self.fork_params = ForkParams(bool_keys=("ForkCruiseModes", "ForkNudgeLaneKeep", "ForkClassicMinSpeedOn"),
+    self.fork_params = ForkParams(bool_keys=("ForkCruiseModes", "ForkNudgeLaneKeep", "ForkClassicMinSpeedOn", "ForkSeatbeltOptional"),
                                   int_keys=("ForkClassicMinSpeed",))
     self.fork_cruise_modes = CruiseModes(classic=self.params.get_bool("ForkCruiseClassic"))
     # a tap on the screen's mode label bumps ForkCruiseModeTap; params_thread keeps fork_mode_tap current
@@ -298,6 +299,10 @@ class SelfdriveD:
 
       car_events_sp = self.car_events_sp.update(CS, self.events).to_msg()
       self.events_sp.add_from_msg(car_events_sp)
+
+      # Camry fork: belt unlatched with ForkSeatbeltOptional on: silent reminder only (car_events skips the block)
+      if seatbelt_events(CS.seatbeltUnlatched, self.fork_params["ForkSeatbeltOptional"])[1]:
+        self.events_sp.add(custom.OnroadEventSP.EventName.forkSeatbeltReminder)
 
       if self.CP.notCar:
         # wait for everything to init first
