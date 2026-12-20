@@ -24,6 +24,27 @@ def to_mph(limit_ms: float) -> int:
   return int(round(limit_ms * CV.MS_TO_MPH))
 
 
+SIGN_AGREEMENT_SHOW = 0.6   # model's own candidate shown when it's this sure, even if it didn't post it
+
+
+def display_limit(outputs: dict, state) -> tuple[float, str]:
+  """(limit m/s, source) to feed SignHold from one model run.
+
+  FrogPilot's model posts speedLimit only once it's settled, partly from map data that sunnypilot doesn't give it
+  (FrogPilot's mapdOut). Its live candidate signSpeedLimit with signAgreement (0-1) is used when nothing is posted, so
+  a clearly read sign still shows. Display only either way.
+  """
+  def get(name: str) -> float:
+    return float(state[outputs[name]]) if name in outputs else 0.
+
+  posted = get("speedLimit")
+  if posted >= MIN_LIMIT:
+    return posted, "posted"
+  if get("signAgreement") >= SIGN_AGREEMENT_SHOW and get("signSpeedLimit") >= MIN_LIMIT:
+    return get("signSpeedLimit"), "candidate"
+  return 0., ""
+
+
 class SignHold:
   def __init__(self):
     self.shown_ms = 0.            # 0 = no sign read yet this drive

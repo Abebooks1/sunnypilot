@@ -21,7 +21,8 @@ from openpilot.common.gps import get_gps_location_service
 from openpilot.common.params import Params
 from openpilot.common.realtime import set_core_affinity
 from openpilot.common.swaglog import cloudlog
-from openpilot.sunnypilot.fork.sign_reader.hold import SignHold
+from openpilot.sunnypilot.fork.sign_reader.debug import SignDebug
+from openpilot.sunnypilot.fork.sign_reader.hold import SignHold, display_limit
 from openpilot.sunnypilot.fork.sign_reader.inputs import needed_services, read_number, read_text
 from openpilot.sunnypilot.fork.sign_reader.reader_paths import LOG_DIR, STATE_PATH
 
@@ -65,6 +66,18 @@ def frame_array(buf) -> np.ndarray:
   buffer.data.size crashed here on the first frame, so the reader died as soon as the camera connected.
   """
   return np.frombuffer(buf.data, dtype=np.uint8)
+
+
+def _rotate_crops(log_dir: str) -> None:
+  """Keep the crops of this drive and the one before: crops -> crops.prev at each start."""
+  import shutil
+  crops, prev = os.path.join(log_dir, "crops"), os.path.join(log_dir, "crops.prev")
+  try:
+    if os.path.isdir(crops):
+      shutil.rmtree(prev, ignore_errors=True)
+      os.replace(crops, prev)
+  except OSError:
+    pass
 
 
 def write_state(state: dict, path: str = STATE_PATH) -> None:
@@ -151,6 +164,8 @@ def _run():
   cloudlog.info("fork sign reader: connected to road camera")
   status("connected to road camera, reading")
   first_run = True
+  _rotate_crops(LOG_DIR)
+  debug = SignDebug(LOG_DIR)
 
   state = np.zeros(len(outputs), np.float32)
   while True:
@@ -180,15 +195,23 @@ def _run():
         first_run = False
         status(f"first model run ok ({buf.width}x{buf.height})")
 
-      if hold.update(float(state[outputs["speedLimit"]]), now):
+      gps = sm[gps_service]
+      fix = bool(sm.valid[gps_service] and getattr(gps, "hasFix", False))
+      try:  # debug log and crops must never stop the reader
+        debug.add(now, outputs, state, read_number(sm, "frogpilotCarState.vEgo"), fix)
+        debug.maybe_crop(now, outputs, state, frame, buf.width, buf.height, buf.stride)
+      except Exception:
+        cloudlog.exception("fork sign reader: debug log failed")
+
+      limit, source = display_limit(outputs, state)
+      if hold.update(limit, now):
         st = hold.state(time.monotonic())
         write_state(st)
         last_write = now
-        gps = sm[gps_service]
-        fix = sm.valid[gps_service] and getattr(gps, "hasFix", False)
         log_sign({
           "time": time.strftime("%Y-%m-%d %H:%M:%S"),
           "kph": st["kph"],
+          "source": source,
           "speed_kph": round(read_number(sm, "frogpilotCarState.vEgo") * 3.6),
           "agreement": round(float(state[outputs["signAgreement"]]), 3) if "signAgreement" in outputs else "",
           "lat": round(gps.latitude, 5) if fix else "",

@@ -272,3 +272,64 @@ def test_camera_frame_is_a_memoryview_in_openpilot_1():
   if py.exists():  # the binding the device uses
     assert "def data(self) -> memoryview" in py.read_text()
   assert "buf.data.size" not in (FORK / "sign_reader" / "reader.py").read_text()
+
+
+class TestDebug:
+  OUTS = {n: i for i, n in enumerate(["frameId", "mode", "nextFrameId", "nextMode", "signAgreement", "signSpeedLimit",
+                                      "speedLimit", "heldSignConfidence", "heldSignLeft", "heldSignTop", "heldSignRight",
+                                      "heldSignBottom"])}
+
+  def state(self, agreement=0., sign_kph=0., posted_kph=0., conf=0., box=(0., 0., 0., 0.)):
+    import numpy as np
+    s = np.zeros(len(self.OUTS), np.float32)
+    s[self.OUTS["signAgreement"]] = agreement
+    s[self.OUTS["signSpeedLimit"]] = sign_kph * KPH
+    s[self.OUTS["speedLimit"]] = posted_kph * KPH
+    s[self.OUTS["heldSignConfidence"]] = conf
+    for n, v in zip(("heldSignLeft", "heldSignTop", "heldSignRight", "heldSignBottom"), box, strict=True):
+      s[self.OUTS[n]] = v
+    return s
+
+  def test_display_limit_prefers_posted_then_confident_candidate(self):
+    from openpilot.sunnypilot.fork.sign_reader.hold import display_limit
+    lim, src = display_limit(self.OUTS, self.state(agreement=0.9, sign_kph=80, posted_kph=100))
+    assert round(lim / KPH) == 100 and src == "posted"
+    lim, src = display_limit(self.OUTS, self.state(agreement=0.9, sign_kph=80))
+    assert round(lim / KPH) == 80 and src == "candidate"
+    assert display_limit(self.OUTS, self.state(agreement=0.3, sign_kph=80)) == (0., "")
+
+  def test_per_second_log_and_summary(self, tmp_path, capsys):
+    from openpilot.sunnypilot.fork.sign_reader.debug import SignDebug
+    d = SignDebug(str(tmp_path))
+    t = 0.
+    for _ in range(20):  # 2 s at 10 runs/s
+      d.add(t, self.OUTS, self.state(agreement=0.7, sign_kph=80, conf=0.5), 25.0, True)
+      t += 0.1
+    d.add(t + 1.0, self.OUTS, self.state(), 25.0, True)
+    rows = (tmp_path / "debug.csv").read_text().splitlines()
+    assert rows[0].startswith("time,speed_kph,runs,sign_kph")
+    assert len(rows) >= 3 and ",90," in rows[1] and ",80,0.7,0.5," in rows[1]
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("dbg", FORK.parents[2] / "tools" / "fork" / "sign_reader_debug.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.main(str(tmp_path))
+    out = capsys.readouterr().out
+    assert "80:" in out and "moving >= 20 km/h" in out
+
+  def test_crop_png(self, tmp_path):
+    import numpy as np
+    import zlib
+    from openpilot.sunnypilot.fork.sign_reader.debug import SignDebug, png_gray
+    w, h, stride = 64, 48, 64
+    frame = np.arange(stride * h * 3 // 2, dtype=np.uint32).astype(np.uint8)
+    d = SignDebug(str(tmp_path))
+    name = d.maybe_crop(10., self.OUTS, self.state(conf=0.8, sign_kph=60, box=(20., 10., 30., 20.)), frame, w, h, stride)
+    assert name and name.endswith("60kph.png")
+    data = (tmp_path / "crops" / name).read_bytes()
+    assert data.startswith(b"\x89PNG") and b"IEND" in data
+    assert d.maybe_crop(11., self.OUTS, self.state(conf=0.8, box=(20., 10., 30., 20.)), frame, w, h, stride) is None  # rate limit
+    assert d.maybe_crop(20., self.OUTS, self.state(conf=0.0, box=(20., 10., 30., 20.)), frame, w, h, stride) is None  # no sign held
+    png = png_gray(np.zeros((3, 4), np.uint8))
+    idat = png[png.index(b"IDAT") + 4:png.index(b"IEND") - 8]
+    assert zlib.decompress(idat) == (b"\x00" + b"\x00" * 4) * 3
