@@ -7,8 +7,8 @@ from openpilot.sunnypilot.fork.longitudinal import ForkLongitudinal, StopLightDe
   MIN_T_FOLLOW_SLOWER_LEAD, human_t_follow
 
 T = np.array(ModelConstants.T_IDXS)
-NO_LEAD = NS(leadOne=NS(status=False, dRel=0., vLead=0., aLeadK=0.))
-STOPPED_LEAD = NS(leadOne=NS(status=True, dRel=20., vLead=0., aLeadK=0.))
+NO_LEAD = NS(leadOne=NS(present=False, dRel=0., vLead=0., aLeadK=0.))
+STOPPED_LEAD = NS(leadOne=NS(present=True, dRel=20., vLead=0., aLeadK=0.))
 
 
 def _model(v0, stop):
@@ -112,7 +112,7 @@ class TestHumanFollowing:
 
   def test_off_returns_none(self):
     fl = ForkLongitudinal({"ForkHumanFollowing": False})
-    assert fl.t_follow(NS(leadOne=NS(status=True, dRel=30., vLead=10.)), 20., 1.45, True) is None
+    assert fl.t_follow(NS(leadOne=NS(present=True, dRel=30., vLead=10.)), 20., 1.45, True) is None
 
 
 # --- Eco braking, early coasting, adaptive following ---
@@ -123,8 +123,8 @@ from openpilot.sunnypilot.fork.longitudinal import (
 KPH = 1 / 3.6
 
 
-def _lead(d, v, a=0., status=True):
-  return NS(status=status, dRel=d, vLead=v, aLeadK=a)
+def _lead(d, v, a=0., present=True):
+  return NS(present=present, dRel=d, vLead=v, aLeadK=a)
 
 
 class TestDecelProfile:
@@ -149,7 +149,7 @@ class TestTrafficCoast:
     return TrafficCoast().update(lead, v_ego, t_follow, lead_time, 0., crash, prev)
 
   def test_no_lead(self):
-    assert self._update(_lead(50, 20, status=False), 20) is None
+    assert self._update(_lead(50, 20, present=False), 20) is None
 
   def test_far_slower_lead_left_to_stock(self):
     # 150 m back, 5 m/s closing: normal gap is ~24 s away, beyond the 6 s slider
@@ -247,7 +247,7 @@ class TestAdaptiveFollowing:
 
 from openpilot.sunnypilot.fork.longitudinal import NoLeadCoast, NO_LEAD_COAST_OVERSPEED
 
-NO_LEAD_ONE = _lead(0., 0., status=False)
+NO_LEAD_ONE = _lead(0., 0., present=False)
 DOWNHILL = -0.06  # rad, about 6 % down: rolling alone speeds the car up a little
 
 
@@ -335,7 +335,7 @@ class TestNoLeadCoast:
 
   def test_hazard_static(self):
     assert NoLeadCoast.hazard(_lead(30., 0.5), 25.)
-    assert not NoLeadCoast.hazard(_lead(0., 0., status=False), 25.)
+    assert not NoLeadCoast.hazard(_lead(0., 0., present=False), 25.)
 
   def test_long_downhill_stays_within_limit(self):
     fl = _coast_fl()

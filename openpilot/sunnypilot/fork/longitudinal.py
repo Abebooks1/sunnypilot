@@ -35,7 +35,7 @@ STOP_FILTER_TS = 1.5               # s
 
 
 def is_lead_relevant(lead, standstill: bool, v_ego: float, model_length: float) -> bool:
-  if not lead.status:
+  if not lead.present:
     return False
   following_speed = max(v_ego, CRUISING_SPEED)
   lead_speed = lead.vLead + min(lead.aLeadK, 0) * PLANNER_TIME / 2
@@ -197,7 +197,7 @@ class TrafficCoast:
              prev_a_target: float) -> tuple[float, float] | None:
     """Returns (floor for the lead-following accel, cap for the whole plan), or None to leave stock alone."""
     self.reset()
-    if not lead.status or crash_cnt > 0 or v_ego < COAST_MIN_SPEED or lead.aLeadK < COAST_LEAD_BRAKE_LIMIT:
+    if not lead.present or crash_cnt > 0 or v_ego < COAST_MIN_SPEED or lead.aLeadK < COAST_LEAD_BRAKE_LIMIT:
       return None
     v_lead = max(lead.vLead + min(lead.aLeadK, 0.) * COAST_LEAD_ACCEL_HORIZON, 0.)
     if v_lead < COAST_MIN_LEAD_SPEED:
@@ -294,7 +294,7 @@ class NoLeadCoast:
 
   @staticmethod
   def hazard(lead, v_ego: float) -> bool:
-    if not lead.status:
+    if not lead.present:
       return False
     if lead.vLead < NO_LEAD_STOPPED_SPEED:
       return True
@@ -433,7 +433,7 @@ class ForkLongitudinal:
     if not self.fork_params["ForkHumanFollowing"] or not long_active:
       return None
     lead = radar_state.leadOne
-    if not lead.status:
+    if not lead.present:
       return None
     return human_t_follow(base_t_follow, lead.dRel, v_ego, lead.vLead)
 
