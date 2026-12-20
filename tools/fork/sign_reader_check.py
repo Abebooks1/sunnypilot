@@ -82,8 +82,9 @@ def main():
   if MNN is not None and onroad:
     try:
       import numpy as np
-      from msgq.visionipc import VisionIpcClient, VisionStreamType
-      client = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_ROAD, True)
+      from msgq.visionipc import VisionIpcClient
+      from openpilot.cereal.visionipc import VisionStreamType
+      client = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_NARROW_ROAD, True)
       t0 = time.monotonic()
       while not client.connect(False) and time.monotonic() - t0 < 5:
         time.sleep(0.1)

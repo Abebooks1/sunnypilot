@@ -109,8 +109,19 @@ def main():
     pass
 
   status("starting")
+  try:
+    _run()
+  except Exception as e:
+    # anything that goes wrong before or while reading: no crash loop, a "!" on screen and the traceback in status.txt
+    cloudlog.exception("fork sign reader: stopped on an error")
+    status("stopped on an error:\n" + traceback.format_exc())
+    idle_with_error(f"{type(e).__name__}: {e}"[:160])
+
+
+def _run():
   import openpilot.cereal.messaging as messaging
-  from msgq.visionipc import VisionIpcClient, VisionStreamType
+  from msgq.visionipc import VisionIpcClient
+  from openpilot.cereal.visionipc import VisionStreamType  # openpilot 1.0: not in msgq.visionipc any more
 
   try:
     MNN, modes, meta = load_model()
@@ -134,7 +145,7 @@ def main():
   write_state(hold.state(time.monotonic()))
   last_write = time.monotonic()
 
-  client = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_ROAD, True)
+  client = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_NARROW_ROAD, True)
   while not client.connect(False):
     time.sleep(0.1)
   cloudlog.info("fork sign reader: connected to road camera")
