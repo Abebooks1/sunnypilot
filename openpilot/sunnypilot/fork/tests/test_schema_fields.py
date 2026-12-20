@@ -29,3 +29,20 @@ def test_lead_fields_exist():
   assert used, "expected the fork planner code to read lead fields"
   missing = used - lead_fields
   assert not missing, f"fork reads radarState lead fields that the schema doesn't have: {missing}"
+
+
+CAR_CAPNP = FORK.parents[2] / "opendbc_repo" / "opendbc" / "car" / "car.capnp"
+
+
+def test_nudge_lane_keep_fields_exist():
+  log_text = LOG_CAPNP.read_text()
+  src = (FORK / "nudge_lane_keep.py").read_text()
+  model_used = set(re.findall(r"\bmodel\.(\w+)", src)) | set(re.findall(r"getattr\(model, '(\w+)'", src))
+  assert {"laneLines", "laneLineProbs", "laneLineStds", "frameId"} <= model_used
+  missing = model_used - _struct_fields(log_text, "ModelDataV2")
+  assert not missing, f"nudge code reads modelV2 fields the schema doesn't have: {missing}"
+  assert {"x", "y"} <= _struct_fields(log_text, "XYZTData")
+
+  cs_used = set(re.findall(r"\bCS\.(\w+)", src)) | set(re.findall(r"\bcar_state\.(\w+)", src))
+  missing = cs_used - _struct_fields(CAR_CAPNP.read_text(), "CarState")
+  assert not missing, f"nudge code reads carState fields the schema doesn't have: {missing}"

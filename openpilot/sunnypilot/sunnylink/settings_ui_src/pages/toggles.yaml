@@ -166,6 +166,40 @@ sections:
       speed is set, MADS centres in the lane and driver monitoring works as usual.
     enablement:
     - $ref: '#/macros/offroad'
+  - key: ForkNudgePoint
+    widget: multiple_button
+    title: Nudge Starts
+    description: When a lane keeping nudge starts. Early, the tyre is about 10 cm from the line; At the Line, the tyre reaches
+      the paint; Late, the tyre is about halfway onto it.
+    options:
+    - value: 0
+      label: Early
+    - value: 1
+      label: At the Line
+    - value: 2
+      label: Late
+    enablement:
+    - $ref: '#/macros/offroad'
+    - type: param
+      key: ForkNudgeLaneKeep
+      equals: true
+  - key: ForkNudgeStrength
+    widget: multiple_button
+    title: Nudge Strength
+    description: How hard a nudge steers you back from the line. Gentle follows the lane path only; Firm and Strong push
+      harder, within the usual steering limits.
+    options:
+    - value: 0
+      label: Gentle
+    - value: 1
+      label: Firm
+    - value: 2
+      label: Strong
+    enablement:
+    - $ref: '#/macros/offroad'
+    - type: param
+      key: ForkNudgeLaneKeep
+      equals: true
   - key: ForkSpeedLimitChime
     widget: toggle
     title: Speed Limit Change Chime

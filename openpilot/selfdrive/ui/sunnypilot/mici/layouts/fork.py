@@ -158,7 +158,7 @@ class ForkLayoutMici(NavScroller):
              "May run up to 5 km/h over the set speed downhill, then brakes as normal. Cars ahead keep normal braking.",
              offroad_only=True),
       toggle("nudge-only lane keeping", "ForkNudgeLaneKeep",
-             "With the cruise button fully off and MADS on, steer only when drifting close to a lane line, above 20 km/h.\n" +
+             "With the cruise button fully off and MADS on, steer only when the car reaches a lane line, above 20 km/h.\n" +
              "Silent: no chimes or alerts, and driver monitoring is off then. Cruise button on: full lane centring.", offroad_only=True),
       toggle("speed limit chime", "ForkSpeedLimitChime", "Chime and show the new limit when the speed limit changes."),
       toggle("brake glow", "ForkBrakeGlow", "Red glow along the bottom of the screen while braking."),
@@ -192,9 +192,18 @@ class ForkLayoutMici(NavScroller):
                                             description="How long before reaching the normal gap to a slower car the gas comes off.\n" +
                                                         "Higher starts coasting further back. Tap to step up, it wraps after 15.")
     self._coast_lead_time.set_enabled(lambda: not ui_state.started)
+    self._nudge_point = BigMultiParamToggle("nudge starts", "ForkNudgePoint", ["early", "at the line", "late"],
+                                            description="When a lane keeping nudge starts. early: the tyre is about 10 cm from the line.\n" +
+                                                        "at the line: the tyre reaches the paint. late: the tyre is about halfway onto it.")
+    self._nudge_point.set_enabled(lambda: not ui_state.started)
+    self._nudge_strength = BigMultiParamToggle("nudge strength", "ForkNudgeStrength", ["gentle", "firm", "strong"],
+                                               description="How hard a nudge steers you back from the line.\n" +
+                                                           "gentle follows the lane path only; firm and strong push harder, within the usual limits.")
+    self._nudge_strength.set_enabled(lambda: not ui_state.started)
 
     self._scroller.add_widgets([HeatInfo(), *self._toggles[:4], self._accel_profile, self._decel_profile, *self._toggles[4:7],
-                                self._coast_lead_time, *self._toggles[7:13], self._footage_info, self._toggles[13], self._new_pin,
+                                self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
+                                *self._toggles[9:13], self._footage_info, self._toggles[13], self._new_pin,
                                 *self._toggles[14:]])
 
   def _make_new_pin(self):
@@ -211,4 +220,6 @@ class ForkLayoutMici(NavScroller):
     self._accel_profile._load_value()
     self._decel_profile._load_value()
     self._coast_lead_time._load_value()
+    self._nudge_point._load_value()
+    self._nudge_strength._load_value()
     self._footage_info.refresh()

@@ -29,6 +29,8 @@ class ControlsExt(ModelStateBase):
     self.blinker_pause_lateral = BlinkerPauseLateral()
     self.nudge_lane_keep = NudgeLaneKeep()
     self.fork_nudge_enabled = params.get_bool("ForkNudgeLaneKeep")
+    self.nudge_lane_keep.set_options(params.get("ForkNudgePoint"), params.get("ForkNudgeStrength"))
+    self.fork_nudging = False
     self.lat_active = False
     self._lead_frame = -1
     self._leads: tuple[dict, dict] = ({}, {})
@@ -49,6 +51,7 @@ class ControlsExt(ModelStateBase):
     if time.monotonic() - self._param_update_time > PARAMS_UPDATE_PERIOD:
       self.blinker_pause_lateral.get_params()
       self.fork_nudge_enabled = self.params.get_bool("ForkNudgeLaneKeep")
+      self.nudge_lane_keep.set_options(self.params.get("ForkNudgePoint"), self.params.get("ForkNudgeStrength"))
 
       if self.CP.lateralTuning.which() == 'torque':
         self.lat_delay = get_lat_delay(self.params, sm["lateralDelay"].lateralDelay)
@@ -59,7 +62,12 @@ class ControlsExt(ModelStateBase):
     self.lat_active = self._get_lat_active(sm)
     return self.lat_active
 
+  def fork_nudge_curvature(self, v_ego: float) -> float:
+    """Camry fork: extra desired curvature that makes a nudge push firmly away from the line (0 outside a nudge)."""
+    return self.nudge_lane_keep.curvature_offset(v_ego) if self.fork_nudging else 0.
+
   def _get_lat_active(self, sm: messaging.SubMaster) -> bool:
+    self.fork_nudging = False
     if self.blinker_pause_lateral.update(sm['carState']):
       return False
 
@@ -68,7 +76,8 @@ class ControlsExt(ModelStateBase):
       mads_active = bool(ss_sp.mads.active)
       # fork: with the cruise main button fully off, lane keeping only nudges back when drifting toward a line
       if nudge_mode(self.fork_nudge_enabled, mads_active, sm['carState'], sm['selfdriveState'].enabled):
-        return self.nudge_lane_keep.should_nudge(sm['modelV2'], sm['carState'])
+        self.fork_nudging = self.nudge_lane_keep.should_nudge(sm['modelV2'], sm['carState'])
+        return self.fork_nudging
       self.nudge_lane_keep.reset()
       return mads_active
 

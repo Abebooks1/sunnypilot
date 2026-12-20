@@ -174,6 +174,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkHumanFollowing", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkNoLeadCoast", {PERSISTENT | BACKUP, BOOL, "1"}},  // coast instead of braking gently near the set speed when no car is close
     {"ForkNudgeLaneKeep", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"ForkNudgePoint", {PERSISTENT | BACKUP, INT, "1"}},  // nudge starts: 0 early, 1 at the line (default), 2 late
+    {"ForkNudgeStrength", {PERSISTENT | BACKUP, INT, "1"}},  // nudge push: 0 gentle (model path only), 1 firm (default), 2 strong
     {"ForkPhoneView", {PERSISTENT | BACKUP, BOOL, "1"}},  // webrtcd on the local network while driving, read-only (opview app)
     {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used in smart cruise (ForkCruiseModes)
     {"ForkSpeedLimitChime", {PERSISTENT | BACKUP, BOOL, "1"}},
