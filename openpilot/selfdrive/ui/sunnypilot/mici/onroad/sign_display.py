@@ -1,33 +1,35 @@
 """
-Camry fork: latest speed limit sign read by the road camera, top-right of the driving screen (param ForkSignReader).
-Display only. Shown engaged or not, while the car is on.
+Camry fork: latest speed limit sign read by the road camera (param ForkSignReader). Display only.
 
-Layout (comma four driving screen): set speed top-left, cruise mode bottom-left, radar gap bottom-right, brake glow along
-the bottom, confidence ball on the right edge (this sign stays 60 px in from it), blind spot icon right side from y 100.
-Drawn as a round sign (white, red ring, black number) like the signs in Kuwait. "--" in a dim ring means the reader is
-running but hasn't read a sign yet this drive. Reads the reader's state file (sunnypilot/fork/sign_reader) twice a second.
+Shown in the left column of the comma four driving screen, between the driver icon (top) and the steering wheel
+(bottom), in place of the stock following distance indicator (car + three bars). The driver asked for that slot; the
+following distance is on the car's own instrument cluster. With the reader off, or offroad, the stock indicator shows.
+
+Drawn as a round sign (white, red ring, black number) like the signs in Kuwait, shown engaged or not. "--" in a dim
+ring means the reader is running but hasn't read a sign yet this drive. Reads the reader's state file
+(sunnypilot/fork/sign_reader) twice a second.
+
+Slot (mici, 240 px tall): driver icon 60 px centred at y 36 (ends y 66), wheel 52 px ending 10 px above the bottom
+(starts y 178). The sign is centred at y 122, the stock indicator's own centre, and at most 64 px across, so it fits the
+72 px side panel and the 92 px column used when navigation is shown.
 """
 import time
 
 import raylib_nb as rl
 
 from openpilot.selfdrive.ui.ui_state import ui_state
-from openpilot.sunnypilot.fork.sign_reader.display import load_state, sign_view
+from openpilot.sunnypilot.fork.sign_reader.display import load_state, sign_view, slot_geometry
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 
-DIAMETER = 84         # same size as FrogPilot's round sign on the comma four
-RING = 10
-RIGHT_MARGIN = 60       # clear of the confidence ball on the right edge
-TOP = 12               # sign ends at y 96, above the blind spot icon (y 100) on the right
-FONT_SIZE = 40
-FONT_SIZE_SMALL = 34   # three digits
+RING_FRACTION = 0.11   # ring width / diameter
+FONT_FRACTION = 0.47   # two digits
+FONT_FRACTION_SMALL = 0.38   # three digits
 REFRESH = 0.5          # s between state file reads
 WHITE = rl.Color(255, 255, 255, 240)
 RED = rl.Color(220, 30, 30, 255)
 BLACK = rl.Color(0, 0, 0, 255)
 DIM_RING = rl.Color(255, 255, 255, 110)
-DIM_FILL = rl.Color(0, 0, 0, 110)
 DIM_TEXT = rl.Color(255, 255, 255, 150)
 
 
@@ -47,22 +49,25 @@ class SignDisplay:
     self._last_read = now
     self._view = sign_view(load_state(), time.monotonic(), ui_state.is_metric)  # CLOCK_MONOTONIC is shared by all processes
 
-  def render(self, rect: rl.Rectangle) -> None:
+  def showing(self) -> bool:
+    """True while the sign takes the following distance indicator's place."""
+    return self._view is not None and ui_state.started and ui_state.fork_sign_reader
+
+  def render_slot(self, rect: rl.Rectangle) -> None:
     view = self._view
     if view is None:
       return
-    r = DIAMETER / 2
-    cx = rect.x + rect.width - RIGHT_MARGIN - r
-    cy = rect.y + TOP + r
+    cx, cy, diameter = slot_geometry(rect.x, rect.y, rect.width)
+    r = diameter / 2
+    ring = diameter * RING_FRACTION
     center = rl.Vector2(cx, cy)
     if view.has_sign:
       rl.draw_circle_v(center, r, WHITE)
-      rl.draw_ring(center, r - RING, r, 0, 360, 48, RED)
+      rl.draw_ring(center, r - ring, r, 0, 360, 48, RED)
       text_color = BLACK
     else:
-      rl.draw_circle_v(center, r, DIM_FILL)
-      rl.draw_ring(center, r - RING / 2, r, 0, 360, 48, DIM_RING)
+      rl.draw_ring(center, r - ring / 2, r, 0, 360, 48, DIM_RING)
       text_color = DIM_TEXT
-    size_px = FONT_SIZE_SMALL if len(view.text) >= 3 else FONT_SIZE
+    size_px = round(diameter * (FONT_FRACTION_SMALL if len(view.text) >= 3 else FONT_FRACTION))
     size = measure_text_cached(self._font, view.text, size_px)
     rl.draw_text_ex(self._font, view.text, rl.Vector2(cx - size.x / 2, cy - size.y / 2), size_px, 0, text_color)

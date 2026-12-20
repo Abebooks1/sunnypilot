@@ -25,7 +25,7 @@ class HudRendererSP(HudRenderer):
     self.brake_glow = BrakeGlow()  # Camry fork
     self.cruise_mode_indicator = CruiseModeIndicator()  # Camry fork
     self.radar_distance = RadarDistance()  # Camry fork
-    self.sign_display = SignDisplay()  # Camry fork (sign-reader branch)
+    self.sign_display = SignDisplay()  # Camry fork: drawn by the left panel in place of the distance indicator
     self._sp_engaged: bool = False
 
   def _update_state(self) -> None:
@@ -47,7 +47,6 @@ class HudRendererSP(HudRenderer):
     self.blind_spot_indicators.render(rect)
     self.cruise_mode_indicator.render(rect, self._corner_offset())
     self.radar_distance.render(rect)
-    self.sign_display.render(rect)
 
   def _corner_offset(self) -> float:
     # Camry fork: the model icon (chestnut) also sits in the bottom-left corner while it shows; keep the indicator beside it

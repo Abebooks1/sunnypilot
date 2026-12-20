@@ -9,6 +9,17 @@ from openpilot.sunnypilot.fork.sign_reader.reader_paths import STATE_PATH
 
 STALE_TIME = 10.0  # s with no heartbeat from the reader before the sign is hidden
 
+# left column slot on the comma four driving screen (see selfdrive/ui/sunnypilot/mici/onroad/sign_display.py)
+CENTER_Y = 122     # the stock following distance indicator's centre
+MAX_DIAMETER = 64
+SIDE_MARGIN = 4
+
+
+def slot_geometry(rect_x: float, rect_y: float, rect_w: float) -> tuple[float, float, float]:
+  """(centre x, centre y, diameter) of the sign inside the left column rect."""
+  diameter = min(MAX_DIAMETER, rect_w - 2 * SIDE_MARGIN)
+  return rect_x + rect_w / 2, rect_y + CENTER_Y, diameter
+
 
 class SignView:
   __slots__ = ("has_sign", "text")

@@ -251,9 +251,9 @@ sections:
   - key: ForkSignReader
     widget: toggle
     title: Speed Sign Reader (Test)
-    description: Reads speed limit signs with the comma's road camera and shows the latest one in the top-right corner
-      of the driving screen, engaged or not. Display only, cruise and the set speed never use it. It can misread and
-      is still being tested. Off by default.
+    description: Reads speed limit signs with the comma's road camera and shows the latest one in the left column of
+      the driving screen, in place of the following distance bars, engaged or not. Display only, cruise and the set
+      speed never use it. It can misread and is still being tested.
     enablement:
     - $ref: '#/macros/offroad'
   - key: ForkPhoneView

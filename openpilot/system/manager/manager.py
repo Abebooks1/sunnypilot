@@ -54,6 +54,12 @@ def manager_init() -> None:
   if params.get_bool("AlwaysOnDMLock"):
     params.put_bool("AlwaysOnDM", True, block=True)
 
+  # camry fork: the sign reader first shipped off; switch it on once for installs that saved that old default,
+  # then leave it to the driver's toggle
+  if not params.get_bool("ForkSignReaderDefaultOn"):
+    params.put_bool("ForkSignReader", True, block=True)
+    params.put_bool("ForkSignReaderDefaultOn", True, block=True)
+
   # set unset params to their default value
   for k in params.all_keys():
     default_value = params.get_default_value(k)

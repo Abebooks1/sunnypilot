@@ -171,7 +171,7 @@ class ForkLayoutMici(NavScroller):
              "Shows the distance to the car ahead in the bottom-right corner, as the car's own radar measures it.\n" +
              "Only radar figures are shown: with no radar target ahead it reads --, never a camera estimate."),
       toggle("speed sign reader (test)", "ForkSignReader",
-             "Reads speed limit signs with the comma's road camera and shows the latest one in the top-right corner,\n" +
+             "Reads speed limit signs with the road camera and shows the latest one on the left, in place of the distance bars,\n" +
              "engaged or not. Display only: cruise and the set speed never use it. Can misread; it's being tested.",
              offroad_only=True),
       toggle("driving view on phone", "ForkPhoneView",

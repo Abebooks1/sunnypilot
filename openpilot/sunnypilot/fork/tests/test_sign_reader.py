@@ -185,9 +185,21 @@ def test_reader_runs_only_with_toggle_and_car_on():
   assert not fork_sign_reader(False, P(True), None)
 
 
-def test_toggle_off_by_default():
+def test_toggle_on_by_default_and_switched_on_once_for_old_installs():
   from openpilot.sunnypilot.fork.tests.test_defaults import _fork_defaults
-  assert _fork_defaults()["ForkSignReader"] == ("BOOL", "0")
+  assert _fork_defaults()["ForkSignReader"] == ("BOOL", "1")
+  manager = (FORK.parents[1] / "system" / "manager" / "manager.py").read_text()
+  migration = manager.index('params.get_bool("ForkSignReaderDefaultOn")')
+  assert migration < manager.index("# set unset params to their default value")
+  assert 'params.put_bool("ForkSignReader", True' in manager
+
+
+def test_sign_slot_fits_left_column():
+  from openpilot.sunnypilot.fork.sign_reader import display as sd
+  for width in (72, 92):  # side panel, and the column used with navigation
+    cx, cy, d = sd.slot_geometry(0., 0., width)
+    assert cx == width / 2 and d <= width - 2 * sd.SIDE_MARGIN
+    assert cy - d / 2 >= 66 and cy + d / 2 <= 178  # below the driver icon, above the steering wheel
 
 
 def test_reader_does_not_publish_or_touch_controls():
