@@ -573,12 +573,12 @@ def test_gcc_maps_requests_kuwait_and_gcc(tmp_path):
   asked = []
   p, mem = _P(ForkGccMaps=True), _P()
   g = GccMaps()
-  assert g.tick(p, mem, str(tmp_path), asked.append, now=0., wall=1e9)
+  assert g.tick(p, mem, str(tmp_path), asked.append, now=0., wall=1e9, is_online=lambda: True)
   assert asked == [NATIONS] and "KW" in NATIONS and "SA" in NATIONS
   assert p.d["OsmLocal"] and p.d["OsmLocationName"] == "KW"
   # nothing arrived yet (no internet): asks again only after the retry gap
-  assert not g.tick(p, mem, str(tmp_path), asked.append, now=60., wall=1e9 + 60)
-  assert g.tick(p, mem, str(tmp_path), asked.append, now=700., wall=1e9 + 700)
+  assert not g.tick(p, mem, str(tmp_path), asked.append, now=60., wall=1e9 + 60, is_online=lambda: True)
+  assert g.tick(p, mem, str(tmp_path), asked.append, now=700., wall=1e9 + 700, is_online=lambda: True)
 
 
 def test_gcc_maps_waits_while_downloading_and_when_current(tmp_path):
@@ -588,13 +588,25 @@ def test_gcc_maps_waits_while_downloading_and_when_current(tmp_path):
   (tmp_path / "offline" / "x" / "tile").write_bytes(b"1")
   p = _P(ForkGccMaps=True, OsmLocal=True, OsmLocationName="KW", OsmDownloadedDate=str(1e9), ForkGccMapsNations=",".join(NATIONS))
   g = GccMaps()
-  assert not g.tick(p, _P(), str(tmp_path), asked.append, now=0., wall=1e9 + 86400)         # current: nothing to do
-  assert g.tick(p, _P(), str(tmp_path), asked.append, now=0., wall=1e9 + 31 * 86400)       # a month old: refresh
+  assert not g.tick(p, _P(), str(tmp_path), asked.append, now=0., wall=1e9 + 86400, is_online=lambda: True)         # current: nothing to do
+  assert g.tick(p, _P(), str(tmp_path), asked.append, now=0., wall=1e9 + 31 * 86400, is_online=lambda: True)       # a month old: refresh
   p2 = _P(ForkGccMaps=True, OSMDownloadProgress={"total_files": 10, "downloaded_files": 3})
-  assert not GccMaps().tick(p2, _P(), str(tmp_path), asked.append, now=0., wall=1e9)      # mid-download: leave it
+  assert not GccMaps().tick(p2, _P(), str(tmp_path), asked.append, now=0., wall=1e9, is_online=lambda: True)      # mid-download: leave it
   assert not GccMaps().tick(_P(), _P(), str(tmp_path), asked.append)                      # switched off
 
 
 def test_mapd_manager_calls_gcc_maps():
   src = open(os.path.join(os.path.dirname(__file__), "..", "..", "mapd", "mapd_manager.py")).read()
   assert "gcc_maps.tick(params, mem_params, Paths.mapd_root(), request_refresh_osm_location_data)" in src
+
+
+def test_gcc_maps_waits_for_internet(tmp_path):
+  from openpilot.sunnypilot.fork.gcc_maps import NATIONS, GccMaps
+  asked, net = [], [False]
+  p, g = _P(ForkGccMaps=True), GccMaps()
+  assert not g.tick(p, _P(), str(tmp_path), asked.append, now=0., wall=1e9, is_online=lambda: net[0])
+  assert asked == [] and "ForkGccMapsNations" not in p.d       # offline: mapd would drop it, so nothing asked
+  net[0] = True
+  assert not g.tick(p, _P(), str(tmp_path), asked.append, now=60., wall=1e9, is_online=lambda: net[0])
+  assert g.tick(p, _P(), str(tmp_path), asked.append, now=130., wall=1e9, is_online=lambda: net[0])
+  assert asked == [NATIONS]
