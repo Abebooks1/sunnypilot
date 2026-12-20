@@ -10,8 +10,8 @@ from openpilot.sunnypilot.fork.cruise_indicator import CLASSIC, SMART, CueTracke
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 
-VALUE_SIZE = 44
-CAPTION_SIZE = 24
+VALUE_SIZE = 34      # was 44; made a little smaller on request (20 Dec 2026)
+CAPTION_SIZE = 19    # was 24
 MARGIN = 20
 COLORS = {
   SMART: rl.Color(255, 255, 255, 235),
@@ -22,10 +22,10 @@ HIGHLIGHT_BG = {
   SMART: rl.Color(255, 255, 255, 70),
   CLASSIC: rl.Color(255, 190, 60, 90),
 }
-BAR_HEIGHT = 6
+BAR_HEIGHT = 5
 BAR_BG = rl.Color(255, 255, 255, 60)
 BAR_FILL = rl.Color(255, 255, 255, 220)
-PAD = 10
+PAD = 8
 
 
 class CruiseModeIndicator:
