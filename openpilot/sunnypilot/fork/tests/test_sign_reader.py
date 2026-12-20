@@ -1,0 +1,214 @@
+"""Camry fork camera sign reader (sign-reader branch): hold logic, model input mapping, screen view, schema."""
+import json
+import re
+from pathlib import Path
+from types import SimpleNamespace
+
+from openpilot.common.constants import CV
+from openpilot.sunnypilot.fork.sign_reader import inputs
+from openpilot.sunnypilot.fork.sign_reader.display import STALE_TIME, sign_view
+from openpilot.sunnypilot.fork.sign_reader.hold import CANDIDATE_TIMEOUT, STABLE_TIME, SignHold
+from openpilot.sunnypilot.fork.tests.test_schema_fields import CAR_CAPNP, LOG_CAPNP, _struct_fields
+
+FORK = Path(__file__).resolve().parents[1]
+MODEL = FORK / "sign_reader" / "speed_limit_reader.mnn"
+SERVICES = FORK.parents[1] / "cereal" / "services.py"
+KPH = CV.KPH_TO_MS
+
+
+def model_meta() -> dict:
+  raw = MODEL.read_bytes()
+  m = re.search(rb'\{"numbers": \[.*?\], "text": \[.*?\], "outputs": \[.*?\]\}', raw)
+  assert m, "bizCode metadata not found in the model file"
+  return json.loads(m.group(0))
+
+
+class TestModelInputs:
+  def test_model_outputs_the_reader_needs(self):
+    outs = model_meta()["outputs"]
+    assert {"nextFrameId", "nextMode", "speedLimit"} <= set(outs)
+
+  def test_every_model_service_is_mapped_or_known_missing(self):
+    meta = model_meta()
+    for field in meta["numbers"] + meta["text"]:
+      service, _ = inputs.split_field(field)
+      assert service in inputs.SERVICE_MAP or service in inputs.MISSING_SERVICES, field
+
+  def test_mapped_services_exist(self):
+    text = SERVICES.read_text()
+    for service in set(inputs.SERVICE_MAP.values()):
+      assert f'"{service}"' in text, service
+
+  def test_mapped_fields_exist_in_schema(self):
+    log_text = LOG_CAPNP.read_text()
+    structs = {"deviceMotion": _struct_fields(log_text, "DeviceMotion"),
+               "gpsLocation": _struct_fields(log_text, "GpsLocationData"),
+               "gpsLocationExternal": _struct_fields(log_text, "GpsLocationData"),
+               "carState": _struct_fields(CAR_CAPNP.read_text(), "CarState")}
+    meta = model_meta()
+    for field in meta["numbers"] + meta["text"]:
+      service, path = inputs.split_field(field)
+      mapped = inputs.SERVICE_MAP.get(service)
+      if mapped is None or path in ("alive", "age"):
+        continue
+      first = path.split(".")[0]
+      assert first in structs[mapped], f"{field} -> {mapped}.{path}"
+      if first == "orientationNED":
+        assert path.split(".")[1] in _struct_fields(log_text, "XYZMeasurement")
+
+  def test_read_values(self):
+    sm = {
+      "deviceMotion": SimpleNamespace(orientationNED=SimpleNamespace(z=1.5), inputsOK=True, sensorsOK=False),
+      "carState": SimpleNamespace(vEgo=20.0),
+      "gpsLocation": SimpleNamespace(hasFix=True),
+    }
+    fake = SimpleNamespace(alive={"deviceMotion": True, "gpsLocation": False},
+                           recv_time={"gpsLocation": 90.0}, __getitem__=None)
+
+    class SM(dict):
+      alive = fake.alive
+      recv_time = fake.recv_time
+      valid = {}
+
+    s = SM(sm)
+    assert inputs.read_number(s, "livePose.orientationNED.z") == 1.5
+    assert inputs.read_number(s, "livePose.alive") == 1.0
+    assert inputs.read_number(s, "livePose.inputsOK") == 1.0
+    assert inputs.read_number(s, "livePose.sensorsOK") == 0.0
+    assert inputs.read_number(s, "gpsLocation.hasFix") == 1.0
+    assert inputs.read_number(s, "gpsLocation.age", now=100.0) == 10.0
+    assert inputs.read_number(s, "frogpilotCarState.vEgo") == 20.0
+    assert inputs.read_number(s, "mapdOut.alive") == 0.0
+    assert inputs.read_number(s, "mapdOut.wayId") == 0.0
+    assert inputs.read_number(s, "somethingNew.value") == 0.0
+    assert inputs.read_text(s, "mapdOut.roadName") == ""
+    assert inputs.needed_services(["livePose.alive", "mapdOut.wayId", "frogpilotCarState.vEgo"]) == ["carState", "deviceMotion"]
+
+
+def feed(hold, kph, t0, t1, dt=0.05):
+  changed = []
+  t = t0
+  while t <= t1 + 1e-9:
+    if hold.update(kph * KPH, t):
+      changed.append(round(t, 2))
+    t += dt
+  return changed
+
+
+class TestSignHold:
+  def test_nothing_until_a_sign_is_read(self):
+    h = SignHold()
+    assert not h.update(0., 0.)
+    assert h.state(0.)["kph"] == 0
+
+  def test_needs_a_confirming_reading(self):
+    h = SignHold()
+    assert not h.update(80 * KPH, 0.)
+    assert not h.update(80 * KPH, STABLE_TIME / 2)
+    assert h.update(80 * KPH, STABLE_TIME)
+    assert h.state(1.)["kph"] == 80
+
+  def test_one_frame_misread_never_shows(self):
+    h = SignHold()
+    feed(h, 80, 0., 2.)
+    assert not h.update(30 * KPH, 2.05)
+    feed(h, 80, 2.1, 5.)
+    assert h.state(5.)["kph"] == 80
+
+  def test_gaps_between_readings_are_fine(self):
+    h = SignHold()
+    assert not h.update(100 * KPH, 0.)
+    assert not h.update(0., 0.5)
+    assert h.update(100 * KPH, 1.0)
+
+  def test_first_reading_expires(self):
+    h = SignHold()
+    assert not h.update(60 * KPH, 0.)
+    assert not h.update(60 * KPH, CANDIDATE_TIMEOUT + 0.1)
+    assert h.update(60 * KPH, CANDIDATE_TIMEOUT + 0.11 + STABLE_TIME)
+
+  def test_latest_sign_replaces_and_stays(self):
+    h = SignHold()
+    assert feed(h, 120, 0., 1.)
+    assert feed(h, 80, 1.05, 2.)
+    feed(h, 0, 2.05, 60.)  # nothing read for a minute: the last sign stays
+    st = h.state(60.)
+    assert st["kph"] == 80 and st["signs_read"] == 2
+
+  def test_same_sign_again_is_not_a_change(self):
+    h = SignHold()
+    assert len(feed(h, 80, 0., 1.)) == 1
+    assert feed(h, 80.6, 1.05, 3.) == []
+
+  def test_out_of_range_ignored(self):
+    h = SignHold()
+    assert feed(h, 2, 0., 1.) == []
+    assert feed(h, 250, 1., 2.) == []
+
+  def test_units(self):
+    h = SignHold()
+    feed(h, 100, 0., 1.)
+    st = h.state(1.)
+    assert st["kph"] == 100 and st["mph"] == 62
+
+
+class TestSignView:
+  def test_reader_off(self):
+    assert sign_view(None, 100., True) is None
+    assert sign_view({"running": False}, 100., True) is None
+
+  def test_stale_hidden(self):
+    st = {"running": True, "updated": 100., "kph": 80, "mph": 50}
+    assert sign_view(st, 100. + STALE_TIME + 1, True) is None
+    assert sign_view(st, 101., True).text == "80"
+
+  def test_no_sign_yet(self):
+    v = sign_view({"running": True, "updated": 100., "kph": 0, "mph": 0}, 100., True)
+    assert v.text == "--" and not v.has_sign
+
+  def test_metric_and_imperial(self):
+    st = {"running": True, "updated": 100., "kph": 120, "mph": 75}
+    assert sign_view(st, 100., True).text == "120"
+    assert sign_view(st, 100., False).text == "75"
+
+
+def test_reader_runs_only_with_toggle_and_car_on():
+  from openpilot.system.manager.process_config import fork_sign_reader
+  class P:
+    def __init__(self, on):
+      self.on = on
+    def get_bool(self, key):
+      assert key == "ForkSignReader"
+      return self.on
+  assert fork_sign_reader(True, P(True), None)
+  assert not fork_sign_reader(True, P(False), None)
+  assert not fork_sign_reader(False, P(True), None)
+
+
+def test_toggle_off_by_default():
+  from openpilot.sunnypilot.fork.tests.test_defaults import _fork_defaults
+  assert _fork_defaults()["ForkSignReader"] == ("BOOL", "0")
+
+
+def test_reader_does_not_publish_or_touch_controls():
+  src = (FORK / "sign_reader" / "reader.py").read_text()
+  assert "PubMaster" not in src and "pm.send" not in src
+  assert "requests" not in src and "urllib" not in src  # nothing downloaded or uploaded
+
+
+def test_state_file_and_sign_log(tmp_path, monkeypatch):
+  from openpilot.sunnypilot.fork.sign_reader import reader
+  path = tmp_path / "state.json"
+  reader.write_state({"running": True, "kph": 80}, str(path))
+  assert json.loads(path.read_text())["kph"] == 80
+  reader.log_sign({"time": "t", "kph": 80}, str(tmp_path / "log"))
+  reader.log_sign({"time": "u", "kph": 60}, str(tmp_path / "log"))
+  lines = (tmp_path / "log" / "signs.csv").read_text().splitlines()
+  assert lines == ["time,kph", "t,80", "u,60"]
+
+
+def test_vendored_runtime_present():
+  mnn = FORK.parents[1] / "third_party" / "mnn_py"
+  assert (mnn / "MNN" / "__init__.py").is_file()
+  assert (mnn / "_mnncengine.cpython-312-aarch64-linux-gnu.so").is_file()
+  assert any((mnn / "mnn.libs").iterdir())

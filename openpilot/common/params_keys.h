@@ -182,6 +182,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkPhoneView", {PERSISTENT | BACKUP, BOOL, "1"}},  // webrtcd on the local network while driving, read-only (opview app)
     {"ForkRadarDistance", {PERSISTENT | BACKUP, BOOL, "1"}},  // radar-measured distance to the car ahead on the driving screen
     {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used in smart cruise (ForkCruiseModes)
+    {"ForkSignReader", {PERSISTENT | BACKUP, BOOL, "0"}},  // camera speed limit sign reader, display only (sign-reader branch, off by default)
     {"ForkSpeedLimitChime", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkStagedDM", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkTrafficCoast", {PERSISTENT | BACKUP, BOOL, "1"}},  // early coasting and gentle braking for traffic ahead

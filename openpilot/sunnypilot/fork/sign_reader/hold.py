@@ -1,0 +1,63 @@
+"""
+Camry fork sign reader: keep the latest speed limit sign the camera read, for display only.
+
+The model's speedLimit output (m/s, 0 when it has no sign) is already its own settled reading. The screen keeps the
+newest sign until a different one is read, so it shows the last posted limit whether or not cruise is on. A changed value
+has to be read again at least STABLE_TIME after it was first read (gaps with no reading in between are fine, within
+CANDIDATE_TIMEOUT) before it replaces the shown sign, so a one-frame misread never shows.
+Nothing here feeds the planner or cruise.
+"""
+from openpilot.common.constants import CV
+
+MIN_LIMIT = 5 * CV.KPH_TO_MS      # below this, treat as no sign
+MAX_LIMIT = 200 * CV.KPH_TO_MS
+STABLE_TIME = 0.3                 # s between first and confirming reading
+CANDIDATE_TIMEOUT = 3.0           # s a first reading waits for its confirmation
+SAME_KPH = 1                      # readings within 1 km/h are the same sign
+
+
+def to_kph(limit_ms: float) -> int:
+  return int(round(limit_ms * CV.MS_TO_KPH))
+
+
+def to_mph(limit_ms: float) -> int:
+  return int(round(limit_ms * CV.MS_TO_MPH))
+
+
+class SignHold:
+  def __init__(self):
+    self.shown_ms = 0.            # 0 = no sign read yet this drive
+    self.candidate_ms = 0.
+    self.candidate_since = 0.
+    self.signs_read = 0
+
+  def update(self, limit_ms: float, now: float) -> bool:
+    """Feed one model reading. Returns True when the shown sign changed."""
+    if self.candidate_ms and now - self.candidate_since > CANDIDATE_TIMEOUT:
+      self.candidate_ms = 0.
+    if not (MIN_LIMIT <= limit_ms <= MAX_LIMIT):
+      return False
+
+    if self.shown_ms and abs(to_kph(limit_ms) - to_kph(self.shown_ms)) <= SAME_KPH:
+      self.candidate_ms = 0.
+      return False
+
+    if not self.candidate_ms or abs(to_kph(limit_ms) - to_kph(self.candidate_ms)) > SAME_KPH:
+      self.candidate_ms, self.candidate_since = limit_ms, now
+      return False
+
+    if now - self.candidate_since >= STABLE_TIME:
+      self.shown_ms, self.candidate_ms = self.candidate_ms, 0.
+      self.signs_read += 1
+      return True
+    return False
+
+  def state(self, now: float) -> dict:
+    return {
+      "running": True,
+      "updated": now,  # time.monotonic(), comparable across processes
+      "limit_ms": self.shown_ms,
+      "kph": to_kph(self.shown_ms) if self.shown_ms else 0,
+      "mph": to_mph(self.shown_ms) if self.shown_ms else 0,
+      "signs_read": self.signs_read,
+    }

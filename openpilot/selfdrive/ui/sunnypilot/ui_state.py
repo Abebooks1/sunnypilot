@@ -60,6 +60,7 @@ class UIStateSP:
     self.fork_cruise_mode_display: bool = False  # Camry fork
     self.fork_cruise_modes: bool = False  # Camry fork
     self.fork_radar_distance: bool = False  # Camry fork
+    self.fork_sign_reader: bool = False  # Camry fork
     self.chevron_metrics = None
     self.custom_interactive_timeout: int = 0
     self.developer_ui = None
@@ -188,6 +189,7 @@ class UIStateSP:
     self.fork_cruise_mode_display = self.params.get_bool("ForkCruiseModeDisplay")
     self.fork_cruise_modes = self.params.get_bool("ForkCruiseModes")
     self.fork_radar_distance = self.params.get_bool("ForkRadarDistance")
+    self.fork_sign_reader = self.params.get_bool("ForkSignReader")
     self.chevron_metrics = self.params.get("ChevronInfo")
     self.custom_interactive_timeout = self.params.get("InteractivityTimeout", return_default=True)
     self.developer_ui = self.params.get("DevUIInfo")
