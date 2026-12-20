@@ -13,12 +13,15 @@ STALE_TIME = 10.0  # s with no heartbeat from the reader before the sign is hidd
 CENTER_Y = 122     # the stock following distance indicator's centre
 MAX_DIAMETER = 64
 SIDE_MARGIN = 4
+# with the car-ahead speed below it (sunnypilot/fork/radar_gap.py, ForkLeadSpeed) the sign moves up and shrinks a little
+COMPACT_CENTER_Y = 100
+COMPACT_MAX_DIAMETER = 56
 
 
-def slot_geometry(rect_x: float, rect_y: float, rect_w: float) -> tuple[float, float, float]:
-  """(centre x, centre y, diameter) of the sign inside the left column rect."""
-  diameter = min(MAX_DIAMETER, rect_w - 2 * SIDE_MARGIN)
-  return rect_x + rect_w / 2, rect_y + CENTER_Y, diameter
+def slot_geometry(rect_x: float, rect_y: float, rect_w: float, compact: bool = False) -> tuple[float, float, float]:
+  """(centre x, centre y, diameter) of the sign inside the left column rect. compact: the car-ahead speed sits below."""
+  diameter = min(COMPACT_MAX_DIAMETER if compact else MAX_DIAMETER, rect_w - 2 * SIDE_MARGIN)
+  return rect_x + rect_w / 2, rect_y + (COMPACT_CENTER_Y if compact else CENTER_Y), diameter
 
 
 class SignView:

@@ -175,6 +175,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkFootagePin", {PERSISTENT | DONT_LOG, STRING}},  // 6-digit PIN for the footage page, shown on the camry fork page
     {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkHumanFollowing", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"ForkLeadSpeed", {PERSISTENT | BACKUP, BOOL, "1"}},  // radar speed of the car ahead in the left column of the driving screen
     {"ForkNoLeadCoast", {PERSISTENT | BACKUP, BOOL, "1"}},  // coast instead of braking gently near the set speed when no car is close
     {"ForkNudgeLaneKeep", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkNudgePoint", {PERSISTENT | BACKUP, INT, "1"}},  // nudge starts: 0 early, 1 at the line (default), 2 late

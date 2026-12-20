@@ -1925,6 +1925,12 @@
               ]
             },
             {
+              "key": "ForkLeadSpeed",
+              "widget": "toggle",
+              "title": "Car-Ahead Speed on Driving Screen",
+              "description": "Shows the speed of the car ahead in the left column of the driving screen, as the car's own radar measures it. Only radar figures are shown; with no radar target ahead it reads --, never a camera estimate."
+            },
+            {
               "key": "ForkPhoneView",
               "widget": "toggle",
               "title": "Driving View on Phone",

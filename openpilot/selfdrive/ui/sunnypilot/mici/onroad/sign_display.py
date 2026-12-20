@@ -53,11 +53,11 @@ class SignDisplay:
     """True while the sign takes the following distance indicator's place."""
     return self._view is not None and ui_state.started and ui_state.fork_sign_reader
 
-  def render_slot(self, rect: rl.Rectangle) -> None:
+  def render_slot(self, rect: rl.Rectangle, compact: bool = False) -> None:
     view = self._view
     if view is None:
       return
-    cx, cy, diameter = slot_geometry(rect.x, rect.y, rect.width)
+    cx, cy, diameter = slot_geometry(rect.x, rect.y, rect.width, compact)
     r = diameter / 2
     ring = diameter * RING_FRACTION
     center = rl.Vector2(cx, cy)

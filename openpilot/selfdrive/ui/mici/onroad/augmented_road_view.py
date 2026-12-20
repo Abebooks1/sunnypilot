@@ -325,12 +325,18 @@ class AugmentedRoadView(CameraView):
     dm_size = self._driver_state_renderer.rect.width
     self._driver_state_renderer.set_position(left_rect.x + (left_rect.width - dm_size) / 2, left_rect.y + 36 - dm_size / 2)
     self._driver_state_renderer.render()
-    # camry fork: with the sign reader on, the speed limit sign takes the following distance indicator's place
+    # camry fork: the speed limit sign and/or the car-ahead radar speed take the following distance indicator's place
     sign = getattr(self._hud_renderer, "sign_display", None)
+    lead = getattr(self._hud_renderer, "lead_speed", None)
+    sign_on = sign is not None and sign.showing()
+    lead_on = lead is not None and lead.showing()
     middle_visible = not show_navigation or not self._hud_renderer.drawing_top_icons()
-    if sign is not None and sign.showing():
+    if sign_on or lead_on:
       if middle_visible:
-        sign.render_slot(left_rect)
+        if sign_on:
+          sign.render_slot(left_rect, compact=lead_on)
+        if lead_on:
+          lead.render_slot(left_rect)
     else:
       self._long_indicator.set_should_draw(middle_visible)
       self._long_indicator.set_has_lead(ui_state.started and self._model_renderer.has_lead)

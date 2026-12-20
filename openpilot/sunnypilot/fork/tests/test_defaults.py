@@ -34,3 +34,13 @@ def test_settings_page_lists_every_fork_param():
 def test_remembered_cruise_mode_starts_smart():
   found = {k: (t, d) for k, t, d in FORK_KEY.findall(PARAMS_KEYS.read_text())}
   assert found["ForkCruiseClassic"] == ("BOOL", "0")
+
+
+def test_footage_info_sits_right_above_the_footage_toggle():
+  # the settings page places widgets by list position; keep the footage address/PIN panel next to its toggle
+  import re
+  page = (PARAMS_KEYS.parents[1] / "selfdrive/ui/sunnypilot/mici/layouts/fork.py").read_text()
+  toggles = page[page.index("self._toggles: list[BigParamControl] = ["):page.index("    ]\n", page.index("self._toggles: list"))]
+  keys = re.findall(r'toggle\("[^"]+", "(Fork\w+)"', toggles)
+  idx = keys.index("ForkFootagePage")
+  assert f"self._footage_info, self._toggles[{idx}], self._new_pin" in page

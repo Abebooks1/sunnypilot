@@ -6,6 +6,12 @@ the track's distance straight from the radar's own message (toyota_tss2_adas LON
 front of the car). A camera-only lead (radar false) has a vision estimate in dRel, so it is never used here.
 """
 NO_RADAR = "--"
+MS_TO_KPH = 3.6
+MS_TO_MPH = 2.2369363
+
+# left column slot for the car-ahead speed (ForkLeadSpeed), below the speed sign, above the steering wheel (starts y 178)
+LEAD_CAPTION_Y = 134
+LEAD_VALUE_Y = 150
 
 
 def radar_gap(radar_state) -> float | None:
@@ -21,3 +27,17 @@ def format_gap(d: float | None) -> str:
   if d is None:
     return NO_RADAR
   return f"{d:.1f} m"
+
+
+def radar_lead_speed(radar_state) -> float | None:
+  """m/s of the car ahead from the radar track (radard: the radar's own relative speed plus ours), or None."""
+  lead = radar_state.leadOne
+  if not (lead.present and lead.radar):
+    return None
+  return max(float(lead.vLead), 0.)
+
+
+def format_lead_speed(v: float | None, metric: bool) -> str:
+  if v is None:
+    return NO_RADAR
+  return f"{round(v * (MS_TO_KPH if metric else MS_TO_MPH))}"
