@@ -536,28 +536,7 @@ class SelfdriveD:
     if CS.gearShifter == car.CarState.GearShifter.park and self.mads.enabled:
       self.events.remove(EventName.canBusMissing)
 
-    # Camry fork: holding the distance button (or a double tap) switches smart / classic cruise whenever the cruise
-    # main button is on, engaged or not; the choice is saved so the next engagement, drive and restart keep it
-    fork_release_used = False
-    if self.fork_params["ForkCruiseModes"]:
-      gap_presses = [be.pressed for be in CS.buttonEvents if be.type == ButtonType.gapAdjustCruise]
-      fork_available = self.CP.openpilotLongitudinalControl and (self.enabled or CS.cruiseState.available)
-      change, fork_release_used = self.fork_cruise_modes.update(gap_presses, self.sm.frame * DT_CTRL, fork_available)
-      if change is not None:
-        self.params.put_bool_nonblocking("ForkCruiseClassic", self.fork_cruise_modes.chosen_classic)
-      # optional classic minimum speed: with classic chosen, smart runs below it and classic comes back above it
-      # (the remembered choice stays classic); the switch alert only while engaged, the screen label always follows
-      min_kph = classic_min_speed(self.fork_params["ForkClassicMinSpeedOn"], self.fork_params["ForkClassicMinSpeed"])
-      auto_change = self.fork_cruise_modes.apply_min_speed(CS.vEgo * CV.MS_TO_KPH, min_kph)
-      if change is not None:
-        # the alert names the mode that actually runs (picking classic below the minimum speed still runs smart)
-        change = SWITCHED_CLASSIC if self.fork_cruise_modes.classic else SWITCHED_SMART
-      elif auto_change is not None and self.enabled:
-        change = auto_change
-      if change == SWITCHED_CLASSIC:
-        self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassic)
-      elif change == SWITCHED_SMART:
-        self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseSmart)
+    fork_release_used = self.fork_cruise_mode_events(CS)
 
     # Camry fork: a double tap of the distance button switched cruise mode, so give back the first tap's distance step
     if self.CP.openpilotLongitudinalControl and fork_release_used and self.fork_cruise_modes.undo_tap:
@@ -572,6 +551,33 @@ class SelfdriveD:
         self.events.add(EventName.personalityChanged)
 
     self.icbm.run(CS, self.sm['carControl'], self.sm['longitudinalPlanSP'], self.is_metric)
+
+  def fork_cruise_mode_events(self, CS) -> bool:
+    """Camry fork: smart / classic cruise on the distance button. Returns whether this frame's release was used."""
+    fork_release_used = False
+    # Camry fork: holding the distance button (or a double tap) switches smart / classic cruise whenever the cruise
+    # main button is on, engaged or not; the choice is saved so the next engagement, drive and restart keep it
+    if self.fork_params["ForkCruiseModes"]:
+      gap_presses = [be.pressed for be in CS.buttonEvents if be.type == ButtonType.gapAdjustCruise]
+      fork_available = self.CP.openpilotLongitudinalControl and (self.enabled or CS.cruiseState.available)
+      change, fork_release_used = self.fork_cruise_modes.update(gap_presses, self.sm.frame * DT_CTRL, fork_available)
+      if change is not None:
+        self.params.put_bool("ForkCruiseClassic", self.fork_cruise_modes.chosen_classic)  # async: block=False
+      # optional classic minimum speed: with classic chosen, smart runs below it and classic comes back above it
+      # (the remembered choice stays classic); the switch alert only while engaged, the screen label always follows
+      min_kph = classic_min_speed(self.fork_params["ForkClassicMinSpeedOn"], self.fork_params["ForkClassicMinSpeed"])
+      auto_change = self.fork_cruise_modes.apply_min_speed(CS.vEgo * CV.MS_TO_KPH, min_kph)
+      if change is not None:
+        # the alert names the mode that actually runs (picking classic below the minimum speed still runs smart)
+        change = SWITCHED_CLASSIC if self.fork_cruise_modes.classic else SWITCHED_SMART
+      elif auto_change is not None and self.enabled:
+        change = auto_change
+      if change == SWITCHED_CLASSIC:
+        self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassic)
+      elif change == SWITCHED_SMART:
+        self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseSmart)
+
+    return fork_release_used
 
   def data_sample(self):
     _car_state = messaging.recv_one(self.car_state_sock)
