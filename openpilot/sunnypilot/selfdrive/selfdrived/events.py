@@ -164,7 +164,12 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "",
       AlertStatus.normal, AlertSize.none,
       Priority.LOWEST, VisualAlert.none, AudibleAlert.none, 0.),
-    ET.NO_ENTRY: NoEntryAlert("Seatbelt Unlatched"),
+    # Camry fork: no seatbelt message (user's choice), still refuses engaging
+    ET.NO_ENTRY: Alert(
+      "",
+      "",
+      AlertStatus.normal, AlertSize.none,
+      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, 0.),
   },
 
   EventNameSP.silentParkBrake: {
@@ -255,14 +260,5 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "",
       AlertStatus.normal, AlertSize.small,
       Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 2.),
-  },
-
-  # Camry fork: belt unlatched with "allow engaging with seatbelt unbuckled" on; a silent notice, never blocks or disengages
-  EventNameSP.forkSeatbeltReminder: {
-    ET.PERMANENT: Alert(
-      "Fasten Seatbelt",
-      "",
-      AlertStatus.normal, AlertSize.small,
-      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, 1.),
   },
 }

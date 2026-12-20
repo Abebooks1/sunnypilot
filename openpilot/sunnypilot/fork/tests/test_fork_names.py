@@ -23,7 +23,8 @@ REPO = OPENPILOT.parent
 CHANGED_STOCK_FILES = [
   "selfdrive/car/car_events.py", "selfdrive/car/card.py", "selfdrive/controls/controlsd.py",
   "selfdrive/controls/lib/longitudinal_mpc_lib/long_mpc.py", "selfdrive/controls/lib/longitudinal_planner.py",
-  "selfdrive/monitoring/dmonitoringd.py", "selfdrive/monitoring/policy.py", "selfdrive/selfdrived/selfdrived.py",
+  "selfdrive/monitoring/dmonitoringd.py", "selfdrive/monitoring/policy.py", "selfdrive/selfdrived/events.py",
+  "selfdrive/selfdrived/selfdrived.py",
   "selfdrive/ui/mici/onroad/augmented_road_view.py", "selfdrive/ui/sunnypilot/mici/layouts/settings.py",
   "selfdrive/ui/sunnypilot/mici/onroad/hud_renderer.py", "selfdrive/ui/sunnypilot/ui_state.py",
   "sunnypilot/selfdrive/controls/controlsd_ext.py", "sunnypilot/selfdrive/controls/lib/longitudinal_planner.py",

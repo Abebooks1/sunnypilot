@@ -1,7 +1,7 @@
-"""Optional seatbelt check (ForkSeatbeltOptional, default on).
+"""Optional seatbelt check (ForkSeatbeltOptional, default on) and no seatbelt message at all.
 
 With it on, an unlatched driver's belt must not block engaging or disengage (no stock seatbeltNotLatched event, which has
-NO_ENTRY and SOFT_DISABLE), and selfdrived adds the fork's silent PERMANENT reminder instead. With it off, stock behaviour.
+NO_ENTRY and SOFT_DISABLE). With it off the event still blocks, but nothing about the belt is ever shown or sounded.
 The real CarEvents.create_common_events runs here, with plain-string event names in place of the stubbed capnp enum.
 """
 import ast
@@ -14,7 +14,7 @@ from opendbc.car.toyota.values import CAR
 
 from openpilot.common.params import Params
 from openpilot.sunnypilot.fork.park import FORK_DRIVING_KEYS
-from openpilot.sunnypilot.fork.seatbelt import seatbelt_events
+from openpilot.sunnypilot.fork.seatbelt import seatbelt_blocks
 
 OPENPILOT = Path(__file__).resolve().parents[3]
 
@@ -64,10 +64,10 @@ def _common_events(car_events, optional: bool, **cs_kw):
 
 
 def test_truth_table():
-  assert seatbelt_events(False, True) == (False, False)
-  assert seatbelt_events(False, False) == (False, False)
-  assert seatbelt_events(True, True) == (False, True)
-  assert seatbelt_events(True, False) == (True, False)
+  assert not seatbelt_blocks(False, True)
+  assert not seatbelt_blocks(False, False)
+  assert not seatbelt_blocks(True, True)
+  assert seatbelt_blocks(True, False)
 
 
 def test_unbuckled_does_not_block_when_on(car_events):
@@ -88,27 +88,36 @@ def test_other_checks_untouched(car_events):
     assert check in src
 
 
-def test_reminder_is_display_only():
-  """The reminder alert has only ET.PERMANENT: never NO_ENTRY, SOFT_DISABLE or any other blocking type, and no sound."""
-  tree = ast.parse((OPENPILOT / "sunnypilot" / "selfdrive" / "selfdrived" / "events.py").read_text())
-  found = None
+def _alert_dicts(path: Path, attr: str):
+  tree = ast.parse(path.read_text())
   for node in ast.walk(tree):
     if isinstance(node, ast.Dict):
       for k, v in zip(node.keys, node.values, strict=True):
-        if isinstance(k, ast.Attribute) and k.attr == "forkSeatbeltReminder":
-          found = v
-  assert found is not None
-  kinds = [k.attr for k in found.keys]
-  assert kinds == ["PERMANENT"]
-  text = ast.unparse(found)
-  assert "AudibleAlert.none" in text and "AlertSize.small" in text and "Fasten Seatbelt" in text
+        if isinstance(k, ast.Attribute) and k.attr == attr:
+          yield v
 
 
-def test_selfdrived_adds_reminder():
-  src = (OPENPILOT / "selfdrive" / "selfdrived" / "selfdrived.py").read_text()
-  assert re.search(r'seatbelt_events\(CS\.seatbeltUnlatched, self\.fork_params\["ForkSeatbeltOptional"\]\)\[1\]', src)
-  assert "custom.OnroadEventSP.EventName.forkSeatbeltReminder" in src
-  assert '"ForkSeatbeltOptional"' in src.split("self.fork_params = ForkParams(")[1].split(")")[0]
+def test_no_seatbelt_message_anywhere():
+  """Every seatbelt alert (stock and sunnypilot) is blank and silent; the event types (blocking) are kept."""
+  stock = OPENPILOT / "selfdrive" / "selfdrived" / "events.py"
+  sp = OPENPILOT / "sunnypilot" / "selfdrive" / "selfdrived" / "events.py"
+  checked = 0
+  for path, attr, kinds in ((stock, "seatbeltNotLatched", ["SOFT_DISABLE", "NO_ENTRY"]),
+                            (sp, "silentSeatbeltNotLatched", ["WARNING", "NO_ENTRY"])):
+    (alerts,) = list(_alert_dicts(path, attr))
+    assert [k.attr for k in alerts.keys] == kinds
+    for v in alerts.values:
+      text = ast.unparse(v)
+      assert text.startswith("Alert(") and "AlertSize.none" in text and "AudibleAlert.none" in text, text
+      assert all(not (isinstance(a, ast.Constant) and a.value) for a in v.args[:2]), text
+      checked += 1
+  assert checked == 4
+  assert not list(_alert_dicts(sp, "forkSeatbeltReminder"))
+  for path in (stock, sp):
+    src = path.read_text()
+    assert "Seatbelt Unlatched" not in src and "Fasten Seatbelt" not in src
+  assert "forkSeatbeltReminder" not in sp.read_text()
+  assert "seatbelt" not in (OPENPILOT / "selfdrive" / "selfdrived" / "selfdrived.py").read_text().lower()
 
 
 def test_schema_and_param():

@@ -8,7 +8,7 @@ from opendbc.car.toyota.values import ToyotaFlags
 from openpilot.selfdrive.selfdrived.events import Events
 from openpilot.sunnypilot.fork.cruise import max_ctrl_speed
 from openpilot.sunnypilot.fork.params import ForkParams
-from openpilot.sunnypilot.fork.seatbelt import seatbelt_events
+from openpilot.sunnypilot.fork.seatbelt import seatbelt_blocks
 
 ButtonType = structs.CarState.ButtonEvent.Type
 GearShifter = structs.CarState.GearShifter
@@ -112,8 +112,8 @@ class CarEvents:
 
     if CS.doorOpen:
       events.add(EventName.doorOpen)
-    # Camry fork: with ForkSeatbeltOptional on, an unlatched belt doesn't block or disengage (selfdrived shows a reminder)
-    if seatbelt_events(CS.seatbeltUnlatched, self.fork_params["ForkSeatbeltOptional"])[0]:
+    # Camry fork: with ForkSeatbeltOptional on, an unlatched belt doesn't block or disengage (and no message either way)
+    if seatbelt_blocks(CS.seatbeltUnlatched, self.fork_params["ForkSeatbeltOptional"]):
       events.add(EventName.seatbeltNotLatched)
     if CS.gearShifter != GearShifter.drive and CS.gearShifter not in CI.DRIVABLE_GEARS:
       events.add(EventName.wrongGear)

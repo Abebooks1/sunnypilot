@@ -157,7 +157,8 @@ class TestLiveSettings:
     dm = DriverMonitoring()
     stock_1 = dm.threshold_alert_1
     assert dm.set_fork_staged(True) and dm.fork_staged
-    assert dm.settings._VISION_POLICY_ALERT_3_TIMEOUT == 15. and dm.threshold_alert_1 != stock_1
+    from openpilot.selfdrive.monitoring.policy import FORK_VISION_ALERT_TIMEOUTS
+    assert dm.settings._VISION_POLICY_ALERT_3_TIMEOUT == FORK_VISION_ALERT_TIMEOUTS[2] and dm.threshold_alert_1 != stock_1
     dm.awareness = 0.5  # a countdown is running: wait
     assert not dm.set_fork_staged(False) and dm.fork_staged
     dm.awareness = 1.
