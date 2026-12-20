@@ -13,6 +13,8 @@ from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigParamContro
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.sunnypilot.fork.footage import auth as footage_auth
 from openpilot.sunnypilot.fork.footage.net import page_url
+from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_MIN,
+                                                    CLASSIC_MIN_SPEED_STEP)
 from openpilot.sunnypilot.fork.longitudinal import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
 from openpilot.sunnypilot.fork.thermal import heat_summary
 from openpilot.system.ui.lib.application import FontWeight
@@ -195,6 +197,14 @@ class ForkLayoutMici(NavScroller):
                                             description="How long before reaching the normal gap to a slower car the gas comes off.\n" +
                                                         "Higher starts coasting further back. Tap to step up, it wraps after 15.")
     self._coast_lead_time.set_enabled(lambda: not ui_state.started)
+    self._classic_min_toggle = toggle("classic minimum speed", "ForkClassicMinSpeedOn",
+                                      "Off: classic cruise works at every speed. On, with classic picked: smart runs below\n" +
+                                      "the speed set just below and classic comes back 5 km/h above it.", offroad_only=True)
+    self._classic_min_speed = StepParamButton("classic changes to smart below", "ForkClassicMinSpeed", CLASSIC_MIN_SPEED_MIN,
+                                              CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_STEP, CLASSIC_MIN_SPEED_DEFAULT, "km/h",
+                                              description="Used only with classic minimum speed on.\n" +
+                                                          "Tap to step up by 5 km/h, it wraps after 120.")
+    self._classic_min_speed.set_enabled(lambda: not ui_state.started and self._classic_min_toggle._checked)
     self._nudge_point = BigMultiParamToggle("nudge starts", "ForkNudgePoint", ["early", "at the line", "late"],
                                             description="When a lane keeping nudge starts. early: the tyre is about 10 cm from the line.\n" +
                                                         "at the line: the tyre reaches the paint. late: the tyre is about halfway onto it.")
@@ -204,7 +214,8 @@ class ForkLayoutMici(NavScroller):
                                                            "gentle follows the lane path only; firm and strong push harder, within the usual limits.")
     self._nudge_strength.set_enabled(lambda: not ui_state.started)
 
-    self._scroller.add_widgets([HeatInfo(), *self._toggles[:4], self._accel_profile, self._decel_profile, *self._toggles[4:7],
+    self._scroller.add_widgets([HeatInfo(), *self._toggles[:3], self._classic_min_toggle, self._classic_min_speed,
+                                self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:7],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
                                 *self._toggles[9:14], self._footage_info, self._toggles[14], self._new_pin,
                                 *self._toggles[15:]])
@@ -223,6 +234,8 @@ class ForkLayoutMici(NavScroller):
     self._accel_profile._load_value()
     self._decel_profile._load_value()
     self._coast_lead_time._load_value()
+    self._classic_min_toggle.refresh()
+    self._classic_min_speed._load_value()
     self._nudge_point._load_value()
     self._nudge_strength._load_value()
     self._footage_info.refresh()

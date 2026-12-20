@@ -12,6 +12,7 @@ from msgq.visionipc import VisionIpcClient
 
 
 from openpilot.common.params import Params
+from openpilot.common.constants import CV
 from openpilot.common.realtime import config_realtime_process, Priority, Ratekeeper, DT_CTRL
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.gps import get_gps_location_service
@@ -32,7 +33,7 @@ from openpilot.sunnypilot.selfdrive.car.car_specific import CarSpecificEventsSP
 from openpilot.sunnypilot.selfdrive.car.intelligent_cruise_button_management.controller import IntelligentCruiseButtonManagement
 from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import ButtonStateTracker
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
-from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, SWITCHED_CLASSIC, SWITCHED_SMART
+from openpilot.sunnypilot.fork.cruise_modes import CruiseModes, SWITCHED_CLASSIC, SWITCHED_SMART, classic_min_speed
 from openpilot.sunnypilot.fork.params import ForkParams
 from openpilot.sunnypilot.fork.nudge_lane_keep import nudge_mode as fork_nudge_mode
 
@@ -188,7 +189,8 @@ class SelfdriveD:
     self.button_state_tracker = ButtonStateTracker()
 
     # Camry fork: smart / classic cruise on the distance button; the last choice is remembered (ForkCruiseClassic)
-    self.fork_params = ForkParams(bool_keys=("ForkCruiseModes", "ForkNudgeLaneKeep"))
+    self.fork_params = ForkParams(bool_keys=("ForkCruiseModes", "ForkNudgeLaneKeep", "ForkClassicMinSpeedOn"),
+                                  int_keys=("ForkClassicMinSpeed",))
     self.fork_cruise_modes = CruiseModes(classic=self.params.get_bool("ForkCruiseClassic"))
 
   def update_events(self, CS):
@@ -541,7 +543,16 @@ class SelfdriveD:
       fork_available = self.CP.openpilotLongitudinalControl and (self.enabled or CS.cruiseState.available)
       change, fork_release_used = self.fork_cruise_modes.update(gap_presses, self.sm.frame * DT_CTRL, fork_available)
       if change is not None:
-        self.params.put_bool_nonblocking("ForkCruiseClassic", self.fork_cruise_modes.classic)
+        self.params.put_bool_nonblocking("ForkCruiseClassic", self.fork_cruise_modes.chosen_classic)
+      # optional classic minimum speed: with classic chosen, smart runs below it and classic comes back above it
+      # (the remembered choice stays classic); the switch alert only while engaged, the screen label always follows
+      min_kph = classic_min_speed(self.fork_params["ForkClassicMinSpeedOn"], self.fork_params["ForkClassicMinSpeed"])
+      auto_change = self.fork_cruise_modes.apply_min_speed(CS.vEgo * CV.MS_TO_KPH, min_kph)
+      if change is not None:
+        # the alert names the mode that actually runs (picking classic below the minimum speed still runs smart)
+        change = SWITCHED_CLASSIC if self.fork_cruise_modes.classic else SWITCHED_SMART
+      elif auto_change is not None and self.enabled:
+        change = auto_change
       if change == SWITCHED_CLASSIC:
         self.events_sp.add(custom.OnroadEventSP.EventName.forkCruiseClassic)
       elif change == SWITCHED_SMART:

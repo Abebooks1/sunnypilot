@@ -111,3 +111,45 @@ def test_hold_after_a_tap_switches_once():
   _tap(cm, 0.0)
   changes, used = _hold(cm, HOLD_TIME + 0.2, start=0.3)
   assert changes == [SWITCHED_CLASSIC] and used and not cm.undo_tap
+
+
+def test_classic_min_speed_option():
+  from openpilot.sunnypilot.fork.cruise_modes import classic_min_speed, CLASSIC_MIN_SPEED_DEFAULT
+  assert classic_min_speed(False, 50) is None          # off by default: classic at every speed
+  assert classic_min_speed(True, 50) == 50.
+  assert classic_min_speed(True, None) == CLASSIC_MIN_SPEED_DEFAULT
+  assert classic_min_speed(True, 500) == 120. and classic_min_speed(True, 2) == 10.
+
+
+def test_min_speed_runs_smart_below_and_classic_above():
+  from openpilot.sunnypilot.fork.cruise_modes import CLASSIC_MIN_SPEED_HYST
+  cm = CruiseModes(classic=True)
+  assert cm.apply_min_speed(20., None) is None and cm.classic            # option off: classic at every speed
+  assert cm.apply_min_speed(60., 40.) is None and cm.classic             # above it
+  assert cm.apply_min_speed(39., 40.) == SWITCHED_SMART and not cm.classic
+  assert cm.chosen_classic                                               # the remembered choice stays classic
+  assert cm.apply_min_speed(42., 40.) is None and not cm.classic         # no flicker just above the line
+  assert cm.apply_min_speed(40. + CLASSIC_MIN_SPEED_HYST + 0.1, 40.) == SWITCHED_CLASSIC and cm.classic
+  assert cm.apply_min_speed(39., 40.) == SWITCHED_SMART                  # and back again, as often as needed
+
+
+def test_min_speed_does_nothing_with_smart_chosen():
+  cm = CruiseModes(classic=False)
+  assert cm.apply_min_speed(5., 40.) is None and not cm.classic
+  assert cm.apply_min_speed(90., 40.) is None and not cm.classic
+
+
+def test_switching_below_min_speed_changes_the_choice():
+  cm = CruiseModes(classic=False)
+  cm.apply_min_speed(10., 40.)
+  changes, _ = _hold(cm, HOLD_TIME + 0.1)
+  assert changes == [SWITCHED_CLASSIC] and cm.chosen_classic and not cm.classic   # chosen now, runs above 40
+  assert cm.apply_min_speed(50., 40.) == SWITCHED_CLASSIC and cm.classic
+  changes, _ = _hold(cm, HOLD_TIME + 0.1, start=10.0)
+  assert changes == [SWITCHED_SMART] and not cm.chosen_classic and not cm.classic
+
+
+def test_turning_the_option_off_brings_classic_back():
+  cm = CruiseModes(classic=True)
+  cm.apply_min_speed(10., 40.)
+  assert cm.apply_min_speed(10., None) == SWITCHED_CLASSIC and cm.classic

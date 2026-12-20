@@ -75,6 +75,31 @@ sections:
       at any speed. The last choice is kept for the next drive.
     enablement:
     - $ref: '#/macros/offroad'
+  - key: ForkClassicMinSpeedOn
+    widget: toggle
+    title: Classic Minimum Speed
+    description: Off, classic cruise works at every speed. On, with classic picked, smart runs below the speed set below
+      and classic comes back by itself 5 km/h above it. Your picked mode stays classic.
+    enablement:
+    - $ref: '#/macros/offroad'
+    - type: param
+      key: ForkCruiseModes
+      equals: true
+  - key: ForkClassicMinSpeed
+    widget: option
+    title: Classic Changes to Smart Below
+    description: Used only with Classic Minimum Speed on.
+    min: 10
+    max: 120
+    step: 5
+    unit:
+      metric: km/h
+      imperial: km/h
+    enablement:
+    - $ref: '#/macros/offroad'
+    - type: param
+      key: ForkClassicMinSpeedOn
+      equals: true
   - key: ForkRedLightStops
     widget: toggle
     title: Red Light and Stop Sign Stops

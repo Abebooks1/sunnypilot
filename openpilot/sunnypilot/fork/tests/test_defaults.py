@@ -4,6 +4,7 @@ from pathlib import Path
 
 PARAMS_KEYS = Path(__file__).resolve().parents[3] / "common" / "params_keys.h"
 STATE_KEYS = {"ForkCruiseClassic"}  # remembered state, not a setting: starts off, not on the settings page
+OFF_BY_DEFAULT = {"ForkClassicMinSpeedOn"}  # the user asked for this one to start off
 FORK_KEY = re.compile(r'\{"(Fork\w+)", \{[^,]+, (BOOL|INT), "([^"]*)"\}\}')
 
 
@@ -16,7 +17,7 @@ def test_every_fork_toggle_defaults_on():
   assert len(defaults) >= 11
   for key, (kind, default) in defaults.items():
     if kind == "BOOL":
-      assert default == "1", key
+      assert default == ("0" if key in OFF_BY_DEFAULT else "1"), key
 
 
 def test_accel_profile_defaults_to_normal():

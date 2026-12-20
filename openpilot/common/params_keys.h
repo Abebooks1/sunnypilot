@@ -164,6 +164,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkAdaptiveFollowing", {PERSISTENT | BACKUP, BOOL, "1"}},  // close gap below 60 km/h, driver's gap above 70
     {"ForkBrakeGlow", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkCabinCamLocalOnly", {PERSISTENT | BACKUP, BOOL, "1"}},  // on: cabin video never uploaded
+    {"ForkClassicMinSpeed", {PERSISTENT | BACKUP, INT, "30"}},  // km/h, classic changes to smart below this (only with ForkClassicMinSpeedOn)
+    {"ForkClassicMinSpeedOn", {PERSISTENT | BACKUP, BOOL, "0"}},  // optional classic minimum speed, off by default
     {"ForkCoastLeadTime", {PERSISTENT | BACKUP, INT, "6"}},  // s, early coasting starts this long before the follow gap (2-15)
     {"ForkCruiseClassic", {PERSISTENT | BACKUP, BOOL, "0"}},  // remembered cruise mode: 1 classic, 0 smart (not a setting)
     {"ForkCruiseModeDisplay", {PERSISTENT | BACKUP, BOOL, "1"}},  // smart / classic cruise indicator bottom-left on the driving screen
