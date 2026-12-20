@@ -339,15 +339,21 @@ class AugmentedRoadView(CameraView):
     dm_size = self._driver_state_renderer.rect.width
     self._driver_state_renderer.set_position(left_rect.x + (left_rect.width - dm_size) / 2, left_rect.y + 36 - dm_size / 2)
     self._driver_state_renderer.render()
-    # camry fork: with the car-ahead radar speed on, the following distance indicator moves up (compact) and the speed
-    # shows below it
+    # camry fork: the radar time gap takes the following distance indicator's place (the car's cluster shows the bars);
+    # with it off the bars come back, smaller and higher (compact) while the car-ahead radar speed shows below them
+    gap = getattr(self._hud_renderer, "time_gap", None)
     lead = getattr(self._hud_renderer, "lead_speed", None)
+    gap_on = gap is not None and gap.showing()
     lead_on = lead is not None and lead.showing()
     middle_visible = not show_navigation or not self._hud_renderer.drawing_top_icons()
-    self._long_indicator.set_compact(lead_on)
-    self._long_indicator.set_should_draw(middle_visible)
-    self._long_indicator.set_has_lead(ui_state.started and self._model_renderer.has_lead)
-    self._long_indicator.render(left_rect)
+    if gap_on:
+      if middle_visible:
+        gap.render_slot(left_rect)
+    else:
+      self._long_indicator.set_compact(lead_on)
+      self._long_indicator.set_should_draw(middle_visible)
+      self._long_indicator.set_has_lead(ui_state.started and self._model_renderer.has_lead)
+      self._long_indicator.render(left_rect)
     if lead_on and middle_visible:
       lead.render_slot(left_rect)
     self._hud_renderer.render_steering_wheel(left_rect)

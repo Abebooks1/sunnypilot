@@ -78,6 +78,7 @@ def test_left_column_keeps_the_distance_bars():
   start = src.index("def _render_left_panel")
   body = src[start:src.index("\n  def ", start + 10)]
   assert "self._long_indicator.render(left_rect)" in body and "set_compact(lead_on)" in body
+  assert "gap.render_slot(left_rect)" in body and "if gap_on:" in body   # time gap replaces the bars when on
   assert "sign" not in body.lower().replace("design", "")
 
 
@@ -86,3 +87,28 @@ def test_lead_speed_widget_reads_only_the_radar_helper():
   ui = Path(__file__).resolve().parents[3] / "selfdrive/ui/sunnypilot/mici/onroad/lead_speed.py"
   src = ui.read_text()
   assert "from openpilot.sunnypilot.fork.radar_gap import" in src and "vLead" not in src
+
+
+def test_time_gap_from_radar_only():
+  from openpilot.sunnypilot.fork.radar_gap import radar_time_gap, format_time_gap
+  rs = NS(leadOne=NS(present=True, radar=True, dRel=36., vLead=20.))
+  assert radar_time_gap(rs, 20.) == 1.8 and format_time_gap(1.8) == "1.8 s"
+  assert radar_time_gap(NS(leadOne=NS(present=True, radar=False, dRel=36., vLead=20.)), 20.) is None   # camera only
+  assert radar_time_gap(NS(leadOne=NS(present=False, radar=False, dRel=0., vLead=0.)), 20.) is None
+  assert radar_time_gap(rs, 0.5) is None                     # stopped or creeping: no gap in seconds
+  assert format_time_gap(None) == "--"
+  assert format_time_gap(12.3) == ">10 s" and format_time_gap(9.9) == "9.9 s"
+
+
+def test_time_gap_fits_above_lead_speed():
+  from openpilot.sunnypilot.fork.radar_gap import TIME_GAP_CAPTION_Y, TIME_GAP_VALUE_Y, LEAD_CAPTION_Y
+  assert TIME_GAP_CAPTION_Y >= 64                            # below the driver icon (ends y 62)
+  assert TIME_GAP_VALUE_Y >= TIME_GAP_CAPTION_Y + 15         # caption is 15 px
+  assert TIME_GAP_VALUE_Y + 26 <= LEAD_CAPTION_Y - 8         # value (26 px) clears the "lead" caption
+
+
+def test_time_gap_widget_reads_only_the_radar_helper():
+  from pathlib import Path
+  ui = Path(__file__).resolve().parents[3] / "selfdrive/ui/sunnypilot/mici/onroad/time_gap.py"
+  src = ui.read_text()
+  assert "from openpilot.sunnypilot.fork.radar_gap import" in src and "dRel" not in src

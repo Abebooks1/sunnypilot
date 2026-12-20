@@ -177,6 +177,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkHumanFollowing", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkLeadSpeed", {PERSISTENT | BACKUP, BOOL, "1"}},  // radar speed of the car ahead in the left column of the driving screen
+    {"ForkTimeGap", {PERSISTENT | BACKUP, BOOL, "1"}},  // radar time gap to the car ahead in the left column, in place of the distance bars
     {"ForkNoLeadCoast", {PERSISTENT | BACKUP, BOOL, "1"}},  // coast instead of braking gently near the set speed when no car is close
     {"ForkNudgeLaneKeep", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForkNudgePoint", {PERSISTENT | BACKUP, INT, "1"}},  // nudge starts: 0 early, 1 at the line (default), 2 late

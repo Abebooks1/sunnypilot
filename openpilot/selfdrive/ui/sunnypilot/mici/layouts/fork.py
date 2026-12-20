@@ -176,6 +176,9 @@ class ForkLayoutMici(NavScroller):
       toggle("radar distance on driving screen", "ForkRadarDistance",
              "Shows the distance to the car ahead in the bottom-right corner, as the car's own radar measures it.\n" +
              "Only radar figures are shown: with no radar target ahead it reads --, never a camera estimate."),
+      toggle("time gap on driving screen", "ForkTimeGap",
+             "Shows the time gap to the car ahead in seconds in the left column, in place of the distance bars,\n" +
+             "from the car's own radar and your speed. With no radar target ahead, or when stopped, it reads --."),
       toggle("car-ahead speed on driving screen", "ForkLeadSpeed",
              "Shows the speed of the car ahead in the left column, as the car's own radar measures it.\n" +
              "Only radar figures: with no radar target ahead it reads --, never a camera estimate."),
@@ -226,8 +229,8 @@ class ForkLayoutMici(NavScroller):
     self._scroller.add_widgets([HeatInfo(), *self._toggles[:3], self._classic_min_toggle, self._classic_min_speed,
                                 self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:7],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
-                                *self._toggles[9:14], self._footage_info, self._toggles[14], self._new_pin,
-                                *self._toggles[15:]])
+                                *self._toggles[9:15], self._footage_info, self._toggles[15], self._new_pin,
+                                *self._toggles[16:]])
 
   def _make_new_pin(self):
     try:

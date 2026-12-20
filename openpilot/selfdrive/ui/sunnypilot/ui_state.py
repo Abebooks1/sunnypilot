@@ -62,6 +62,7 @@ class UIStateSP:
     self.fork_nudge_lane_keep: bool = False  # Camry fork: shows "lane nudge" / "nudging" on the cruise mode label
     self.fork_radar_distance: bool = False  # Camry fork
     self.fork_lead_speed: bool = False  # Camry fork
+    self.fork_time_gap: bool = False  # Camry fork
     self.chevron_metrics = None
     self.custom_interactive_timeout: int = 0
     self.developer_ui = None
@@ -192,6 +193,7 @@ class UIStateSP:
     self.fork_nudge_lane_keep = self.params.get_bool("ForkNudgeLaneKeep")
     self.fork_radar_distance = self.params.get_bool("ForkRadarDistance")
     self.fork_lead_speed = self.params.get_bool("ForkLeadSpeed")
+    self.fork_time_gap = self.params.get_bool("ForkTimeGap")
     self.chevron_metrics = self.params.get("ChevronInfo")
     self.custom_interactive_timeout = self.params.get("InteractivityTimeout", return_default=True)
     self.developer_ui = self.params.get("DevUIInfo")

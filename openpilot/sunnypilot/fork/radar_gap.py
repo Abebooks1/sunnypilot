@@ -9,13 +9,20 @@ NO_RADAR = "--"
 MS_TO_KPH = 3.6
 MS_TO_MPH = 2.2369363
 
-# left column slot for the car-ahead speed (ForkLeadSpeed), below the following distance bars, above the steering wheel
-# (starts y 178)
+# left column slot for the car-ahead speed (ForkLeadSpeed), below the time gap (or the following distance bars), above
+# the steering wheel (starts y 178)
 LEAD_CAPTION_Y = 134
 LEAD_VALUE_Y = 150
 
-# While the car-ahead speed shows, the stock following distance indicator (car + 3 bars, mici long_indicator.py) is drawn
-# smaller and higher so both fit between the driver icon (ends y 62) and the car-ahead speed caption.
+# left column slot for the time gap (ForkTimeGap), in place of the following distance bars, below the driver icon
+# (ends y 62) and above the car-ahead speed
+TIME_GAP_CAPTION_Y = 78
+TIME_GAP_VALUE_Y = 94
+TIME_GAP_MIN_SPEED = 1.0   # m/s; slower than this (stopped or creeping) a gap in seconds means nothing, so it reads --
+TIME_GAP_MAX = 9.9         # s; longer gaps read ">10 s"
+
+# With the time gap off, the stock following distance indicator (car + 3 bars, mici long_indicator.py) shows. While the
+# car-ahead speed shows too, the bars are drawn smaller and higher so both fit between the driver icon and its caption.
 # Icon centre y: car, bar 1, bar 2, bar 3, then the speed dial shown without openpilot longitudinal.
 BARS_COMPACT_SCALE = 0.8
 BARS_COMPACT_Y = (80, 100, 111, 123)
@@ -49,3 +56,20 @@ def format_lead_speed(v: float | None, metric: bool) -> str:
   if v is None:
     return NO_RADAR
   return f"{round(v * (MS_TO_KPH if metric else MS_TO_MPH))}"
+
+
+def radar_time_gap(radar_state, v_ego: float) -> float | None:
+  """Seconds to the car ahead at our speed: radar distance / own speed. None with no radar lead (never a camera
+  estimate) or when we're nearly stopped."""
+  d = radar_gap(radar_state)
+  if d is None or v_ego < TIME_GAP_MIN_SPEED:
+    return None
+  return d / v_ego
+
+
+def format_time_gap(t: float | None) -> str:
+  if t is None:
+    return NO_RADAR
+  if t > TIME_GAP_MAX:
+    return ">10 s"
+  return f"{t:.1f} s"

@@ -247,6 +247,12 @@ sections:
     title: Radar Distance on Driving Screen
     description: Shows the distance to the car ahead in the bottom-right corner, as the car's own radar measures it. Only
       radar figures are shown; with no radar target ahead it reads --, never a camera estimate.
+  - key: ForkTimeGap
+    widget: toggle
+    title: Time Gap on Driving Screen
+    description: Shows the time gap to the car ahead in seconds in the left column of the driving screen, in place of
+      the following distance bars, from the car's own radar distance and your speed. With no radar target ahead, or
+      when stopped, it reads --, never a camera estimate.
   - key: ForkLeadSpeed
     widget: toggle
     title: Car-Ahead Speed on Driving Screen
