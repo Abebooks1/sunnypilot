@@ -61,7 +61,7 @@ class StopLightDetector:
       self.reset()
       return False
 
-    upcoming = np.append(model_velocities[model_times < STOP_TIME], np.interp(STOP_TIME, model_times, model_velocities))
+    upcoming: np.ndarray = np.append(model_velocities[model_times < STOP_TIME], np.interp(STOP_TIME, model_times, model_velocities))
     slowdown = SLOWDOWN_RELEASE_PERCENTAGE if self.detected else SLOWDOWN_PERCENTAGE
     model_slowing = upcoming.min() <= slowdown * v_ego
     model_stopping = np.interp(STOPPING_TIMES, model_times, model_velocities).max() < STOPPING_SPEED

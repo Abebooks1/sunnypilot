@@ -314,5 +314,5 @@ class StrictSubMaster:
       assert isinstance(msg, StrictStruct) and msg._schema is expected, f"{s} needs a strict {expected.name}"
     self.data[s] = msg
 
-  def all_checks(self, *a):
+  def all_checks(self, *a, **k):
     return True
