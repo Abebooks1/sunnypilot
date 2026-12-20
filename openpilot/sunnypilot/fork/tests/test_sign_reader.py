@@ -260,3 +260,15 @@ def test_status_trail(tmp_path):
   reader.status("model loaded", str(tmp_path))
   lines = (tmp_path / "status.txt").read_text().splitlines()
   assert lines[0].endswith("starting") and lines[1].endswith("model loaded")
+
+
+def test_camera_frame_is_a_memoryview_in_openpilot_1():
+  from openpilot.sunnypilot.fork.sign_reader.reader import frame_array
+  import numpy as np
+  raw = bytearray(range(256)) * 4
+  arr = frame_array(SimpleNamespace(data=memoryview(raw)))
+  assert arr.dtype == np.uint8 and arr.size == len(raw) and arr[255] == 255
+  py = (FORK.parents[2] / "msgq_repo" / "msgq" / "visionipc" / "visionipc_py.cc")
+  if py.exists():  # the binding the device uses
+    assert "def data(self) -> memoryview" in py.read_text()
+  assert "buf.data.size" not in (FORK / "sign_reader" / "reader.py").read_text()

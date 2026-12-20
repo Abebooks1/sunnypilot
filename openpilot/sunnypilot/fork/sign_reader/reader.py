@@ -58,6 +58,15 @@ def idle_with_error(error: str) -> None:
     time.sleep(HEARTBEAT)
 
 
+def frame_array(buf) -> np.ndarray:
+  """The camera frame as a flat uint8 array, without a copy.
+
+  In openpilot 1.0 VisionBuf.data is a memoryview (nanobind), not the numpy array FrogPilot's code expects; FrogPilot's
+  buffer.data.size crashed here on the first frame, so the reader died as soon as the camera connected.
+  """
+  return np.frombuffer(buf.data, dtype=np.uint8)
+
+
 def write_state(state: dict, path: str = STATE_PATH) -> None:
   tmp = f"{path}.tmp"
   with open(tmp, "w") as f:
@@ -141,15 +150,16 @@ def main():
     # in Kuwait heat, never add load once the comma reports overheating: pause reading, keep showing the last sign
     hot = sm.seen["deviceState"] and overheated(sm["deviceState"])
     if buf is not None and not hot and client.frame_id >= state[outputs["nextFrameId"]]:
-      text = np.frombuffer("\0".join(read_text(sm, f) for f in texts).encode(), np.uint8)
-      context = np.array([client.frame_id, buf.width, buf.height, buf.stride, buf.uv_offset,
-                          *(read_number(sm, f, now) for f in numbers), *state], np.float32)
-
-      frame_in = MNN.expr.const(buf.data, [buf.data.size], MNN.expr.NCHW, MNN.expr.uint8)
-      text_in = MNN.expr.const(text, [text.size], MNN.expr.NCHW, MNN.expr.uint8)
-      context_in = MNN.expr.const(context, [context.size], MNN.expr.NCHW, MNN.expr.float)
-      mode = int(state[outputs["nextMode"]])
       try:
+        frame = frame_array(buf)
+        text = np.frombuffer("\0".join(read_text(sm, f) for f in texts).encode(), np.uint8)
+        context = np.array([client.frame_id, buf.width, buf.height, buf.stride, buf.uv_offset,
+                            *(read_number(sm, f, now) for f in numbers), *state], np.float32)
+
+        frame_in = MNN.expr.const(frame, [frame.size], MNN.expr.NCHW, MNN.expr.uint8)
+        text_in = MNN.expr.const(text, [text.size], MNN.expr.NCHW, MNN.expr.uint8)
+        context_in = MNN.expr.const(context, [context.size], MNN.expr.NCHW, MNN.expr.float)
+        mode = int(state[outputs["nextMode"]])
         state = modes[mode if mode in (0, 1) else 0].forward([frame_in, text_in, context_in])[0].read()
       except Exception as e:
         cloudlog.exception("fork sign reader: model run failed")

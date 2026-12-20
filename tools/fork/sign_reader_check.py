@@ -66,7 +66,7 @@ def main():
       import numpy as np
       w, h = 1928, 1208
       stride, uv_off = w, w * h
-      frame = np.zeros(uv_off + uv_off // 2, np.uint8)
+      frame = reader.frame_array(type("Buf", (), {"data": memoryview(bytearray(uv_off + uv_off // 2))})())  # like VisionBuf
       outs = {n: i for i, n in enumerate(meta["outputs"])}
       state = np.zeros(len(outs), np.float32)
       text = np.frombuffer("\0".join("" for _ in meta["text"]).encode(), np.uint8)
@@ -78,6 +78,32 @@ def main():
       say(OK, f"model ran on a blank frame in {time.monotonic() - t:.2f} s, speedLimit={float(res[outs['speedLimit']]):.1f}")
     except Exception:
       say(BAD, "model run on a blank frame failed:\n" + traceback.format_exc())
+
+  if MNN is not None and onroad:
+    try:
+      import numpy as np
+      from msgq.visionipc import VisionIpcClient, VisionStreamType
+      client = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_ROAD, True)
+      t0 = time.monotonic()
+      while not client.connect(False) and time.monotonic() - t0 < 5:
+        time.sleep(0.1)
+      buf = client.recv(2000) if client.is_connected() else None
+      if buf is None:
+        say(BAD, "no road camera frame in 5 s")
+      else:
+        frame = reader.frame_array(buf)
+        outs = {n: i for i, n in enumerate(meta["outputs"])}
+        state = np.zeros(len(outs), np.float32)
+        text = np.frombuffer("\0".join("" for _ in meta["text"]).encode(), np.uint8)
+        ctx = np.array([client.frame_id, buf.width, buf.height, buf.stride, buf.uv_offset,
+                        *([0.] * len(meta["numbers"])), *state], np.float32)
+        t = time.monotonic()
+        modes[0].forward([MNN.expr.const(frame, [frame.size], MNN.expr.NCHW, MNN.expr.uint8),
+                          MNN.expr.const(text, [max(text.size, 1)], MNN.expr.NCHW, MNN.expr.uint8),
+                          MNN.expr.const(ctx, [ctx.size], MNN.expr.NCHW, MNN.expr.float)])[0].read()
+        say(OK, f"model ran on a live road camera frame {buf.width}x{buf.height} in {time.monotonic() - t:.2f} s")
+    except Exception:
+      say(BAD, "live camera frame test failed:\n" + traceback.format_exc())
 
   try:
     import openpilot.cereal.messaging as messaging
