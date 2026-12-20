@@ -1,0 +1,52 @@
+from types import SimpleNamespace as NS
+
+from openpilot.sunnypilot.fork.cruise_indicator import cruise_indicator, indicator_from_sm, SMART, CLASSIC, READY, OFF
+
+
+def test_engaged_smart_and_classic():
+  assert cruise_indicator(True, True, True, False).kind == SMART
+  ind = cruise_indicator(True, True, True, True)
+  assert ind.kind == CLASSIC and ind.value == "CLASSIC"
+
+
+def test_main_on_without_set_speed_shows_the_mode_the_next_start_uses():
+  ind = cruise_indicator(True, False, True, False)
+  assert ind.kind == READY and ind.value == "SMART"
+
+
+def test_main_off():
+  assert cruise_indicator(True, False, False, False).kind == OFF
+
+
+def test_stock_cruise_shows_nothing():
+  assert cruise_indicator(False, True, True, False) is None
+
+
+class _SM(dict):
+  def __init__(self, valid=True, **msgs):
+    super().__init__(**msgs)
+    self.valid = dict.fromkeys(msgs, valid)
+
+
+def test_reads_real_message_fields():
+  sm = _SM(selfdriveState=NS(enabled=True), carState=NS(cruiseState=NS(available=True)),
+           selfdriveStateSP=NS(forkClassicCruise=True))
+  assert indicator_from_sm(sm, True).kind == CLASSIC
+  sm.valid['selfdriveStateSP'] = False
+  assert indicator_from_sm(sm, True).kind == SMART
+
+
+def test_field_names_in_schema():
+  import re
+  from pathlib import Path
+  fork = Path(__file__).resolve().parents[1]
+  cereal = fork.parents[1] / "cereal"
+  src = (fork / "cruise_indicator.py").read_text()
+  assert "forkClassicCruise" in src and re.search(r"forkClassicCruise @\d+ :Bool", (cereal / "custom.capnp").read_text())
+  log = (cereal / "log.capnp").read_text()
+  start = log.index("struct SelfdriveState {")
+  assert re.search(r"^\s*enabled @\d+ :Bool", log[start:start + 3000], re.MULTILINE)
+  car = (fork.parents[2] / "opendbc_repo/opendbc/car/car.capnp").read_text()
+  assert re.search(r"^\s*cruiseState @\d+ :CruiseState", car, re.MULTILINE)
+  cs = car.index("struct CruiseState {")
+  assert re.search(r"^\s*available @\d+ :Bool", car[cs:cs + 1500], re.MULTILINE)

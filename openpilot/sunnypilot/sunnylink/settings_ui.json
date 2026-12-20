@@ -1856,10 +1856,17 @@
               "description": "Red glow along the bottom of the driving screen while you or sunnypilot brake."
             },
             {
-              "key": "ForkHeatDisplay",
+              "key": "ForkCruiseModeDisplay",
               "widget": "toggle",
-              "title": "Temperature on Driving Screen",
-              "description": "Shows the comma's hottest temperature in the bottom-left corner while driving."
+              "title": "Cruise Mode on Driving Screen",
+              "description": "Shows SMART or CLASSIC (amber) in the bottom-left corner while cruise is on. A dim SMART means the main button is on with no speed set yet (every engagement starts in smart); a dim OFF means the main button is off.",
+              "enablement": [
+                {
+                  "type": "param",
+                  "key": "ForkCruiseModes",
+                  "equals": true
+                }
+              ]
             },
             {
               "key": "ForkRadarDistance",

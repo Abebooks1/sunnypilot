@@ -162,9 +162,9 @@ class ForkLayoutMici(NavScroller):
              "Silent: no chimes or alerts, and driver monitoring is off then. Cruise button on: full lane centring.", offroad_only=True),
       toggle("speed limit chime", "ForkSpeedLimitChime", "Chime and show the new limit when the speed limit changes."),
       toggle("brake glow", "ForkBrakeGlow", "Red glow along the bottom of the screen while braking."),
-      toggle("temperature on driving screen", "ForkHeatDisplay",
-             "Shows the comma's hottest temperature in the bottom-left corner while driving.\n" +
-             "White is normal, amber is warm, orange is hot, red is critical."),
+      toggle("cruise mode on driving screen", "ForkCruiseModeDisplay",
+             "Shows SMART or CLASSIC (amber) in the bottom-left corner while cruise is on.\n" +
+             "Dim SMART: main button on, no speed set yet (every start is smart). Dim OFF: main button off."),
       toggle("radar distance on driving screen", "ForkRadarDistance",
              "Shows the distance to the car ahead in the bottom-right corner, as the car's own radar measures it.\n" +
              "Only radar figures are shown: with no radar target ahead it reads --, never a camera estimate."),

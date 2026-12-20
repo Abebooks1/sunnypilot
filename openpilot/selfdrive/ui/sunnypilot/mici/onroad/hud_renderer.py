@@ -9,7 +9,7 @@ import raylib_nb as rl
 from openpilot.selfdrive.ui.mici.onroad.hud_renderer import HudRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.blind_spot_indicators import BlindSpotIndicators
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.brake_glow import BrakeGlow
-from openpilot.selfdrive.ui.sunnypilot.mici.onroad.heat_readout import HeatReadout
+from openpilot.selfdrive.ui.sunnypilot.mici.onroad.cruise_mode_indicator import CruiseModeIndicator
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.cruise_mode_label import CruiseModeLabel
 from openpilot.selfdrive.ui.sunnypilot.mici.onroad.radar_distance import RadarDistance
 from openpilot.selfdrive.ui.ui_state import ui_state, ChestnutState
@@ -23,7 +23,7 @@ class HudRendererSP(HudRenderer):
     super().__init__()
     self.blind_spot_indicators = BlindSpotIndicators()
     self.brake_glow = BrakeGlow()  # Camry fork
-    self.heat_readout = HeatReadout()  # Camry fork
+    self.cruise_mode_indicator = CruiseModeIndicator()  # Camry fork
     self.cruise_mode_label = CruiseModeLabel()  # Camry fork
     self.radar_distance = RadarDistance()  # Camry fork
     self._sp_engaged: bool = False
@@ -32,7 +32,7 @@ class HudRendererSP(HudRenderer):
     super()._update_state()
     self.blind_spot_indicators.update()
     self.brake_glow.update()
-    self.heat_readout.update()
+    self.cruise_mode_indicator.update()
     self.cruise_mode_label.update()
     self.radar_distance.update()
 
@@ -45,12 +45,12 @@ class HudRendererSP(HudRenderer):
     self.brake_glow.render(rect)
     super()._render(rect)
     self.blind_spot_indicators.render(rect)
-    self.heat_readout.render(rect, self._heat_readout_offset())
+    self.cruise_mode_indicator.render(rect, self._corner_offset())
     self.cruise_mode_label.render(rect)
     self.radar_distance.render(rect)
 
-  def _heat_readout_offset(self) -> float:
-    # Camry fork: the model icon (chestnut) also sits in the bottom-left corner while it shows; keep the figure beside it
+  def _corner_offset(self) -> float:
+    # Camry fork: the model icon (chestnut) also sits in the bottom-left corner while it shows; keep the indicator beside it
     icon = self._chestnut_icon
     if icon is None or self._chestnut_alpha_filter.x < 1e-2 or ui_state.chestnut_state not in CHESTNUT_ICON_STATES:
       return 0.
