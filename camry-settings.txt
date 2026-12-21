@@ -70,7 +70,7 @@ ForkCoastLeadTime = 6
 ForkNoLeadCoast = on
 
 # nudge-only lane keeping (driving): on or off. Default on.
-# Cruise button fully off, MADS on, above 20 km/h: steer only at the lane's edge.
+# Cruise button off, above 20 km/h: steer only at the lane's edge. On each drive; lane button turns it off.
 ForkNudgeLaneKeep = on
 
 # nudge starts (driving): early, line, late. Default line.

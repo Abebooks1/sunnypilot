@@ -210,8 +210,8 @@ class ForkLayoutMici(NavScroller):
              "May run up to 5 km/h over the set speed downhill, then brakes as normal. Cars ahead keep normal braking.",
              offroad_only=True),
       toggle("nudge-only lane keeping", "ForkNudgeLaneKeep",
-             "Cruise button fully off, MADS on, above 20 km/h: steer only at the lane's edge (line, road edge or path).\n" +
-             "Silent; the cruise label reads \"lane nudge\" / \"nudging\". Cruise button on: full lane centring.", offroad_only=True),
+             "Cruise button off, above 20 km/h: steer only at the lane's edge (line, road edge or path).\n" +
+             "On by default each drive; the lane assist button turns it off or on. Cruise button on: full centring.", offroad_only=True),
       toggle("brake glow", "ForkBrakeGlow", "Red glow along the bottom of the screen while braking."),
       toggle("cruise mode on driving screen", "ForkCruiseModeDisplay",
              "Shows SMART or CLASSIC (amber) in the bottom-left corner, dim with the cruise button off. Tap it to switch.\n" +

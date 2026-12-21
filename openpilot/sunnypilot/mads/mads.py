@@ -12,6 +12,8 @@ from opendbc.car.hyundai.values import HyundaiFlags
 from openpilot.common.params import Params
 from openpilot.sunnypilot.mads.helpers import MadsSteeringModeOnBrake, read_steering_mode_param, MADS_NO_ACC_MAIN_BUTTON
 from openpilot.sunnypilot.mads.state import StateMachine, GEARS_ALLOW_PAUSED_SILENT
+from openpilot.selfdrive.selfdrived.events import ET
+from openpilot.sunnypilot.fork.lane_assist import AutoArm, lane_assist_main_off
 
 State = custom.ModularAssistiveDrivingSystem.ModularAssistiveDrivingSystemState
 ButtonType = structs.CarState.ButtonEvent.Type
@@ -19,6 +21,8 @@ EventName = log.OnroadEvent.EventName
 EventNameSP = custom.OnroadEventSP.EventName
 GearShifter = structs.CarState.GearShifter
 SafetyModel = structs.CarParams.SafetyModel
+NOT_FORWARD_GEARS = (GearShifter.park, GearShifter.reverse, GearShifter.neutral, GearShifter.unknown)
+FORK_ARM_BLOCKERS = (ET.NO_ENTRY, ET.IMMEDIATE_DISABLE, ET.USER_DISABLE, ET.SOFT_DISABLE)
 
 SET_SPEED_BUTTONS = (ButtonType.accelCruise, ButtonType.resumeCruise, ButtonType.decelCruise, ButtonType.setCruise)
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
@@ -50,6 +54,12 @@ class ModularAssistiveDrivingSystem:
 
     if self.CP.brand in MADS_NO_ACC_MAIN_BUTTON:
       self.no_main_cruise = True
+
+    # Camry fork: OEM-style lane departure assist with the cruise main button off (sunnypilot/fork/lane_assist.py)
+    self.fork_main_off = lane_assist_main_off(self.CP.brand, self.CP_SP.safetyParam)
+    self.fork_auto_arm = AutoArm()
+    if self.fork_main_off:
+      self.allow_always = True  # the lane assist button works with main off too
 
     # read params on init
     self.enabled_toggle = self.params.get_bool("Mads")
@@ -182,7 +192,8 @@ class ModularAssistiveDrivingSystem:
 
     if not CS.cruiseState.available and not self.no_main_cruise:
       self.events.remove(EventName.buttonEnable)
-      if self.selfdrive.CS_prev.cruiseState.available:
+      # Camry fork: with lane assist main off, switching main off keeps lane keeping on (it goes to nudges)
+      if self.selfdrive.CS_prev.cruiseState.available and not self.fork_main_off:
         self.events_sp.add(EventNameSP.lkasDisable)
 
     if self.steering_mode_on_brake == MadsSteeringModeOnBrake.DISENGAGE:
@@ -206,6 +217,16 @@ class ModularAssistiveDrivingSystem:
     self.events.remove(EventName.buttonCancel)
     self.events.remove(EventName.pedalPressed)
     self.events.remove(EventName.wrongCruiseMode)
+
+    if self.fork_main_off:
+      self.fork_lane_assist_auto_arm(CS)
+
+  def fork_lane_assist_auto_arm(self, CS: structs.CarState) -> None:
+    """Camry fork: lane keeping comes on by itself, silently, once per drive (like the car's own lane assist)."""
+    blocked = any(self.events.contains(et) or self.events_sp.contains(et) for et in FORK_ARM_BLOCKERS)
+    lkas_pressed = any(be.type == ButtonType.lkas and be.pressed for be in CS.buttonEvents)
+    if self.fork_auto_arm.update(self.enabled, lkas_pressed, CS.gearShifter not in NOT_FORWARD_GEARS, CS.vEgo, blocked):
+      self.events_sp.add(EventNameSP.silentLkasEnable)
 
   def update(self, CS: structs.CarState):
     if not self.enabled_toggle:

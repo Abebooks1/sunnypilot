@@ -10,6 +10,7 @@ from opendbc.car import structs
 from opendbc.safety import ALTERNATIVE_EXPERIENCE
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP, HyundaiSafetyFlagsSP
 from opendbc.sunnypilot.car.tesla.values import MadsScreenButtonType, TeslaFlagsSP
+from openpilot.sunnypilot.fork.lane_assist import LANE_ASSIST_MAIN_OFF, wants_lane_assist_main_off
 
 
 MADS_NO_ACC_MAIN_BUTTON = ("rivian", "tesla")
@@ -61,6 +62,10 @@ def set_car_specific_params(CP: structs.CarParams, CP_SP: structs.CarParamsSP, p
     if hyundai_cruise_main_toggleable:
       CP_SP.flags |= HyundaiFlagsSP.LONGITUDINAL_MAIN_CRUISE_TOGGLEABLE.value
       CP_SP.safetyParam |= HyundaiSafetyFlagsSP.LONG_MAIN_CRUISE_TOGGLEABLE
+
+  # Camry fork: lane keeping with the cruise main button off (OEM-style lane departure assist), panda flag
+  if wants_lane_assist_main_off(CP.brand, CP.flags, params.get_bool("Mads"), params.get_bool("ForkNudgeLaneKeep")):
+    CP_SP.safetyParam |= LANE_ASSIST_MAIN_OFF
 
   # MADS Partial Support
   # MADS is currently partially supported for these platforms due to lack of consistent states to engage controls

@@ -193,8 +193,9 @@ sections:
   - key: ForkNudgeLaneKeep
     widget: toggle
     title: Nudge-only Lane Keeping
-    description: With the cruise button fully off and MADS on, steer only when the car drifts to the edge of its lane,
-      above 20 km/h, like the car's own lane keeping assist. It uses any lane line the driving model sees, the road edge
+    description: With the cruise button off, steer only when the car drifts to the edge of its lane, above 20 km/h, like
+      the car's own lane departure assist. It comes on by itself each drive once the car moves, and the lane assist
+      button on the steering wheel turns it off or on. It uses any lane line the driving model sees, the road edge
       where there is no line, and on unmarked roads the model's own path. Nudges are silent (no chimes, no lane departure
       or stay-alert warnings); the cruise mode label reads "lane nudge" when ready and "nudging" while it steers. Driver
       monitoring doesn't count distraction in this mode. With the cruise button on, even before a speed is set, MADS

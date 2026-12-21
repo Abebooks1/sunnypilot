@@ -57,6 +57,8 @@ def flash_panda(panda_serial: str):
     cloudlog.info("Version mismatch after flashing, exiting")
     raise AssertionError
 
+  # Camry fork: the running panda firmware's signature, for sunnypilot/fork/panda_check.py
+  Params().put("ForkPandaFirmware", panda_signature.hex()[:16])
   panda.close()
 
 

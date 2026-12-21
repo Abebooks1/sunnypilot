@@ -1,7 +1,8 @@
 """
 Camry fork: OEM-style nudge-only lane keeping (param ForkNudgeLaneKeep).
 
-Used while MADS lane keeping is on and the cruise main button is fully off (no set speed is not enough:
+Used while MADS lane keeping is on and the cruise main button is fully off (on a Toyota this needs the panda flag
+set up in lane_assist.py; no set speed is not enough:
 with the main button on, MADS centres as stock). Instead of centring all the time, steering only
 switches on when the car reaches the edge of its lane and switches off again once it is back inside.
 Nudges are silent: no chimes or warnings (the user's choice after the first drive).
