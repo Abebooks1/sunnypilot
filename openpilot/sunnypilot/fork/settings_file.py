@@ -15,6 +15,9 @@ from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, C
 # same numbers as longitudinal.COAST_LEAD_TIME_* (test_settings_file checks); not imported, because longitudinal pulls in
 # the MPC solver, which this small background process has no use for
 COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_DEFAULT = 2, 15, 6
+# same numbers as steering.py (test_steering checks), not imported for the same reason
+STEER_STRENGTH_MIN, STEER_STRENGTH_MAX, STEER_STRENGTH_STEP, STEER_STRENGTH_DEFAULT = 70, 150, 10, 100
+CURVE_OFFSET_MIN, CURVE_OFFSET_MAX, CURVE_OFFSET_STEP, CURVE_OFFSET_DEFAULT = -30, 50, 10, 0
 
 FILE_NAME = "camry-settings.txt"
 SYNC_KEY = "sync"
@@ -78,6 +81,8 @@ class Setting:
     for suffix in (self.unit, "s", "kmh", "km/h"):
       if suffix and t.endswith(suffix):
         t = t[:-len(suffix)].strip()
+    if t.startswith("+"):
+      t = t[1:].strip()
     if not t.lstrip("-").isdigit():
       return None, f"use a whole number {self.allowed()}, not '{text.strip()}'"
     n = int(t)
@@ -128,6 +133,14 @@ SETTINGS: tuple[Setting, ...] = (
           1, words=("early", "line", "late")),
   Setting("ForkNudgeStrength", "nudge strength", "gentle follows the lane path only; firm and strong push harder.",
           1, words=("gentle", "firm", "strong")),
+  Setting("ForkSteerStrength", "steering strength",
+          "Torque asked for per curve, 100 = stock. Higher turns in harder; the panda's 1500 torque cap stays.",
+          STEER_STRENGTH_DEFAULT, low=STEER_STRENGTH_MIN, high=STEER_STRENGTH_MAX, step=STEER_STRENGTH_STEP, unit="%"),
+  _b("ForkCurveCentring", "hold lane position in curves",
+     "Stops the car cutting toward the inside of curves. off = the model's own line (stock)."),
+  Setting("ForkCurveOffset", "curve position",
+          "cm toward the outside of curves, minus = inside, 0 = lane centre. Used only with the line above on.",
+          CURVE_OFFSET_DEFAULT, low=CURVE_OFFSET_MIN, high=CURVE_OFFSET_MAX, step=CURVE_OFFSET_STEP, unit="cm"),
   _b("ForkBrakeGlow", "brake glow", "Red glow along the bottom of the screen while braking."),
   _b("ForkCruiseModeDisplay", "cruise mode on driving screen", "SMART or CLASSIC in the bottom-left corner."),
   _b("ForkRadarDistance", "radar distance on driving screen", "Radar distance to the car ahead, bottom-right."),

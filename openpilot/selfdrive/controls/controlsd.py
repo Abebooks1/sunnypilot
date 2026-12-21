@@ -144,8 +144,12 @@ class Controls(ControlsExt):
       new_desired_curvature = self.sm['lateralManeuverPlan'].desiredCurvature if CC.latActive else self.curvature
     else:
       new_desired_curvature = model_v2.action.desiredCurvature if CC.latActive else self.curvature
+    # Camry fork: lane position through curves (from the model's own curve, before the nudge push)
+    fork_curve = self.fork_curve_curvature(self.sm, CS, new_desired_curvature, CC.latActive,
+                                           model_v2.meta.laneChangeState != LaneChangeState.off)
     if CC.latActive:
       new_desired_curvature += self.fork_nudge_curvature(CS.vEgo)  # Camry fork: firmer nudge-only lane keeping push
+      new_desired_curvature += fork_curve
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
     lat_delay = self.sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS
 

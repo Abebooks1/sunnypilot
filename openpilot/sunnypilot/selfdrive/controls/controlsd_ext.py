@@ -11,6 +11,7 @@ from openpilot.cereal import log, custom
 
 from opendbc.car import structs
 from openpilot.common.params import Params
+from openpilot.common.realtime import DT_CTRL
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
 from openpilot.sunnypilot.livedelay.helpers import get_lat_delay
@@ -18,6 +19,7 @@ from openpilot.sunnypilot.modeld_v2.modeld_base import ModelStateBase
 from openpilot.sunnypilot.selfdrive.controls.lib.blinker_pause_lateral import BlinkerPauseLateral
 from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_v0 import LatControlTorque as LatControlTorqueV0
 from openpilot.sunnypilot.fork.nudge_lane_keep import NudgeLaneKeep, nudge_mode
+from openpilot.sunnypilot.fork.steering import CurvePosition, lane_lines, strength_scale, wrap_steer_strength
 
 
 class ControlsExt(ModelStateBase):
@@ -31,6 +33,10 @@ class ControlsExt(ModelStateBase):
     self.fork_nudge_enabled = params.get_bool("ForkNudgeLaneKeep")
     self.nudge_lane_keep.set_options(params.get("ForkNudgePoint"), params.get("ForkNudgeStrength"))
     self.fork_nudging = False
+    self.fork_curve_position = CurvePosition()
+    self.fork_steer_strength = None
+    self._fork_lines_time = 0.
+    self._read_fork_steering_params()
     self.lat_active = False
     self._lead_frame = -1
     self._leads: tuple[dict, dict] = ({}, {})
@@ -44,14 +50,24 @@ class ControlsExt(ModelStateBase):
 
   def initialize_lateral_control(self, lac, CI, dt):
     if self.CP.lateralTuning.which() == 'torque' and self.params.get("TorqueControlTune") == 0.0:
-      return LatControlTorqueV0(self.CP, self.CP_SP, CI, dt)
+      lac = LatControlTorqueV0(self.CP, self.CP_SP, CI, dt)
+    if self.CP.lateralTuning.which() == 'torque':
+      # Camry fork: steering strength scales the torque asked for per curve (panda limits unchanged)
+      self.fork_steer_strength = wrap_steer_strength(lac)
+      self._read_fork_steering_params()
     return lac
+
+  def _read_fork_steering_params(self) -> None:
+    self.fork_curve_position.set_options(self.params.get_bool("ForkCurveCentring"), self.params.get("ForkCurveOffset"))
+    if self.fork_steer_strength is not None:
+      self.fork_steer_strength.set_scale(strength_scale(self.params.get("ForkSteerStrength")))
 
   def get_params_sp(self, sm: messaging.SubMaster) -> None:
     if time.monotonic() - self._param_update_time > PARAMS_UPDATE_PERIOD:
       self.blinker_pause_lateral.get_params()
       self.fork_nudge_enabled = self.params.get_bool("ForkNudgeLaneKeep")
       self.nudge_lane_keep.set_options(self.params.get("ForkNudgePoint"), self.params.get("ForkNudgeStrength"))
+      self._read_fork_steering_params()
 
       if self.CP.lateralTuning.which() == 'torque':
         self.lat_delay = get_lat_delay(self.params, sm["lateralDelay"].lateralDelay)
@@ -65,6 +81,20 @@ class ControlsExt(ModelStateBase):
   def fork_nudge_curvature(self, v_ego: float) -> float:
     """Camry fork: extra desired curvature that makes a nudge push firmly away from the line (0 outside a nudge)."""
     return self.nudge_lane_keep.curvature_offset(v_ego) if self.fork_nudging else 0.
+
+  def fork_curve_curvature(self, sm: messaging.SubMaster, car_state, model_curvature: float, lat_active: bool,
+                           lane_change: bool) -> float:
+    """Camry fork: extra desired curvature that keeps the car's chosen place in the lane through curves (0 when off,
+    nudging, on straights or with the driver steering). Called every frame so it sees each new model frame."""
+    lines, dt_lines = None, 0.
+    if sm.updated['modelV2']:
+      t = sm.logMonoTime['modelV2'] * 1e-9
+      dt_lines = t - self._fork_lines_time if self._fork_lines_time else 0.
+      self._fork_lines_time = t
+      lines = lane_lines(sm['modelV2'])
+    override = bool(car_state.steeringPressed or car_state.leftBlinker or car_state.rightBlinker or lane_change)
+    active = bool(lat_active and not self.fork_nudging and not sm.valid['lateralManeuverPlan'])
+    return self.fork_curve_position.update(DT_CTRL, car_state.vEgo, model_curvature, lines, dt_lines, active, override)
 
   def _get_lat_active(self, sm: messaging.SubMaster) -> bool:
     self.fork_nudging = False

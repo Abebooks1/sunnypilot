@@ -171,6 +171,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkCruiseModeTap", {CLEAR_ON_MANAGER_START, INT, "0"}},  // bumped by a tap on the screen's cruise mode label (not a setting)
     {"ForkCruiseModeDisplay", {PERSISTENT | BACKUP, BOOL, "1"}},  // smart / classic cruise indicator bottom-left on the driving screen
     {"ForkCruiseModes", {PERSISTENT | BACKUP, BOOL, "1"}},  // smart/classic cruise, no Autospeed
+    {"ForkCurveCentring", {PERSISTENT | BACKUP, BOOL, "1"}},  // keep the lane position through curves (no curb hugging)
+    {"ForkCurveOffset", {PERSISTENT | BACKUP, INT, "0"}},  // cm toward the outside of curves (-30 to 50, steps of 10), 0 lane centre
     {"ForkDecelProfile", {PERSISTENT | BACKUP, INT, "1"}},  // set-speed braking: 0 stock, 1 eco (default), 2 eco+ coasting
     {"ForkFootagePage", {PERSISTENT | BACKUP, BOOL, "1"}},  // footage page on the local network, port 5050, car off only
     {"ForkFootagePin", {PERSISTENT | DONT_LOG, STRING}},  // 6-digit PIN for the footage page, shown on the camry fork page
@@ -191,6 +193,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkRemoteSettingsState", {PERSISTENT, STRING}},  // that feature's memory and status (JSON), not a setting
     {"ForkSeatbeltOptional", {PERSISTENT | BACKUP, BOOL, "1"}},  // engage with the driver's belt unlatched; on-screen reminder instead of a block
     {"ForkStagedDM", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"ForkSteerStrength", {PERSISTENT | BACKUP, INT, "100"}},  // % steering torque per curve (70 to 150, steps of 10), panda limits unchanged
     {"ForkTrafficCoast", {PERSISTENT | BACKUP, BOOL, "1"}},  // early coasting and gentle braking for traffic ahead
     {"CarParamsSPCache", {CLEAR_ON_MANAGER_START, BYTES}},
     {"CarParamsSPPersistent", {PERSISTENT, BYTES}},

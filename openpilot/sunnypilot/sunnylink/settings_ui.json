@@ -2063,6 +2063,88 @@
               ]
             },
             {
+              "key": "ForkSteerStrength",
+              "widget": "option",
+              "title": "Steering Strength",
+              "description": "How much steering torque is asked for to make a curve. 100 % is stock. Higher turns in harder; the panda's torque cap stays the same.",
+              "min": 70,
+              "max": 150,
+              "step": 10,
+              "unit": {
+                "metric": "%",
+                "imperial": "%"
+              },
+              "enablement": [
+                {
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "ForkCurveCentring",
+              "widget": "toggle",
+              "title": "Hold Lane Position in Curves",
+              "description": "Stops the car cutting toward the inside (curb side) of curves. In a curve it leans back to the lane centre, or the curve position below. Off uses the model's own line. A steering press hands it back.",
+              "enablement": [
+                {
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "ForkCurveOffset",
+              "widget": "option",
+              "title": "Curve Position",
+              "description": "Where the car sits in curves, in cm toward the outside of the curve. 0 is the lane centre, minus moves toward the inside.",
+              "min": -30,
+              "max": 50,
+              "step": 10,
+              "unit": {
+                "metric": "cm",
+                "imperial": "cm"
+              },
+              "enablement": [
+                {
+                  "type": "any",
+                  "conditions": [
+                    {
+                      "type": "offroad_only"
+                    },
+                    {
+                      "type": "capability",
+                      "field": "fork_parked",
+                      "equals": true
+                    }
+                  ]
+                },
+                {
+                  "type": "param",
+                  "key": "ForkCurveCentring",
+                  "equals": true
+                }
+              ]
+            },
+            {
               "key": "ForkBrakeGlow",
               "widget": "toggle",
               "title": "Brake Glow",

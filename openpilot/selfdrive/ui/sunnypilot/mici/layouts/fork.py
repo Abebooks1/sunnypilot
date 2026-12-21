@@ -18,6 +18,8 @@ from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, C
                                                     CLASSIC_MIN_SPEED_STEP)
 from openpilot.sunnypilot.fork.longitudinal import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
 from openpilot.sunnypilot.fork.park import settings_unlocked
+from openpilot.sunnypilot.fork.steering import (CURVE_OFFSET_DEFAULT, CURVE_OFFSET_MAX, CURVE_OFFSET_MIN, CURVE_OFFSET_STEP,
+                                                STEER_STRENGTH_DEFAULT, STEER_STRENGTH_MAX, STEER_STRENGTH_MIN, STEER_STRENGTH_STEP)
 from openpilot.sunnypilot.fork import remote_settingsd
 from openpilot.sunnypilot.fork.thermal import heat_summary
 from openpilot.system.ui.lib.application import FontWeight
@@ -31,6 +33,12 @@ def _heat_lines() -> tuple[str, str]:
     return "no reading", ""
   s = heat_summary(ui_state.sm['deviceState'])
   return f"{s.max_c:.0f}°C {s.status}", f"cpu {s.cpu_c:.0f}  gpu {s.gpu_c:.0f}  memory {s.memory_c:.0f} °C"
+
+
+def _curve_offset_text(value: int) -> str:
+  if value == 0:
+    return "lane centre"
+  return f"{abs(value)} cm {'out' if value > 0 else 'in'}"
 
 
 def _unlocked() -> bool:
@@ -147,11 +155,13 @@ class RemoteSettingsInfo(Widget):
 
 class StepParamButton(BigButton):
   """A number setting: each tap moves one step up, and past the top it wraps to the bottom (like a slider in steps)."""
-  def __init__(self, text: str, param: str, low: int, high: int, step: int, default: int, unit: str, *, description: str = ""):
+  def __init__(self, text: str, param: str, low: int, high: int, step: int, default: int, unit: str, *, description: str = "",
+               fmt=None):
     super().__init__(text, "", description=description)
     self._param = param
     self._low, self._high, self._step, self._default = low, high, step, default
     self._unit = unit
+    self._fmt = fmt if fmt is not None else (lambda value: f"{value} {self._unit}")
     self._params = Params()
     self._load_value()
 
@@ -160,10 +170,12 @@ class StepParamButton(BigButton):
       value = int(self._params.get(self._param))
     except (TypeError, ValueError):
       value = self._default
+    if (value - self._low) % self._step:
+      value = self._default
     return min(max(value, self._low), self._high)
 
   def _load_value(self):
-    self.set_value(f"{self._read()} {self._unit}")
+    self.set_value(self._fmt(self._read()))
 
   def _handle_mouse_release(self, mouse_pos):
     super()._handle_mouse_release(mouse_pos)
@@ -171,7 +183,7 @@ class StepParamButton(BigButton):
     if value > self._high:
       value = self._low
     self._params.put(self._param, value)
-    self.set_value(f"{value} {self._unit}")
+    self.set_value(self._fmt(value))
 
 
 class ForkLayoutMici(NavScroller):
@@ -276,10 +288,25 @@ class ForkLayoutMici(NavScroller):
                                                description="How hard a nudge steers you back from the line.\n" +
                                                            "gentle follows the lane path only; firm and strong push harder, within the usual limits.")
     self._nudge_strength.set_enabled(_unlocked)
+    self._steer_strength = StepParamButton("steering strength", "ForkSteerStrength", STEER_STRENGTH_MIN, STEER_STRENGTH_MAX,
+                                           STEER_STRENGTH_STEP, STEER_STRENGTH_DEFAULT, "%",
+                                           description="How much steering torque is asked for to make a curve. 100 % is stock.\n" +
+                                                       "Higher turns in harder; the panda's torque cap stays. Tap to step up, it wraps after 150.")
+    self._steer_strength.set_enabled(_unlocked)
+    self._curve_toggle = toggle("hold lane position in curves", "ForkCurveCentring",
+                                "Stops the car cutting toward the inside (curb side) of curves: in a curve it leans back to the lane\n" +
+                                "centre, or the position set below. Off: the model's own line. A steering press hands it back.",
+                                offroad_only=True)
+    self._curve_offset = StepParamButton("curve position", "ForkCurveOffset", CURVE_OFFSET_MIN, CURVE_OFFSET_MAX,
+                                         CURVE_OFFSET_STEP, CURVE_OFFSET_DEFAULT, "cm", fmt=_curve_offset_text,
+                                         description="Where the car sits in curves: 0 is the lane centre, out moves it toward the\n" +
+                                                     "outside of the curve, in toward the inside. Tap to step 10 cm, it wraps after 50 out.")
+    self._curve_offset.set_enabled(lambda: _unlocked() and self._curve_toggle._checked)
 
     self._scroller.add_widgets([HeatInfo(), self._toggles[0], self._seatbelt_toggle, *self._toggles[1:3], self._classic_min_toggle, self._classic_min_speed,
                                 self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:7],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
+                                self._steer_strength, self._curve_toggle, self._curve_offset,
                                 *self._toggles[9:15], self._footage_info, self._toggles[15], self._new_pin,
                                 *self._toggles[16:], self._remote_info, self._remote_toggle])
 
@@ -304,4 +331,7 @@ class ForkLayoutMici(NavScroller):
     self._classic_min_speed._load_value()
     self._nudge_point._load_value()
     self._nudge_strength._load_value()
+    self._steer_strength._load_value()
+    self._curve_toggle.refresh()
+    self._curve_offset._load_value()
     self._footage_info.refresh()
