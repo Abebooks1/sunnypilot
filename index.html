@@ -265,7 +265,7 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bord
     </ol>
     <div class="field">
       <label>Settings file</label>
-      <input id="where" readonly>
+      <div id="where" style="padding:12px;border-radius:12px;border:.5px solid var(--line);background:var(--card);font-size:15px;overflow-wrap:anywhere"></div>
     </div>
     <div class="btns">
       <button class="btn sec" id="syncBtn">Offer every line again</button>
@@ -658,7 +658,7 @@ function fillSettingsSheet() {
   $("tok").value = ""; $("tok").placeholder = t ? `Saved (…${t.slice(-4)})` : "github_pat_…";
   $("tokState").textContent = t ? "A token is saved on this phone. Paste a new one to replace it." : "Viewing works without a token. Saving needs one.";
   $("tokDel").disabled = !t;
-  $("where").value = `${CFG.owner}/${CFG.repo} › ${CFG.branch} › ${CFG.path}`;
+  $("where").textContent = `${CFG.owner}/${CFG.repo} › ${CFG.branch} › ${CFG.path}`;
   $("syncNote").textContent = st.sync === null ? "" :
     `The comma normally offers only lines changed here. This raises "sync" (now ${st.sync}) so it offers every line once, including ones you changed on its screen or in sunnylink.`;
   $("syncBtn").disabled = st.sync === null || !st.sha;
