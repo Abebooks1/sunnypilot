@@ -44,12 +44,16 @@ def format_gap(d: float | None) -> str:
   return f"{d:.1f} m"
 
 
-def radar_lead_speed(radar_state) -> float | None:
-  """m/s of the car ahead from the radar track (radard: the radar's own relative speed plus ours), or None."""
+def radar_lead_speed(radar_state, scale: float = 1.0) -> float | None:
+  """m/s of the car ahead from the radar track (radard: the radar's own relative speed plus ours), or None.
+
+  radard's vLead is a true road speed, like openpilot's vEgo. scale (sunnypilot/fork/dash_speed.display_scale) puts it
+  on the dash's scale, which reads higher than true speed, so a car we follow at a steady gap shows the same figure as
+  our own dash. Display only."""
   lead = radar_state.leadOne
   if not (lead.present and lead.radar):
     return None
-  return max(float(lead.vLead), 0.)
+  return max(float(lead.vLead), 0.) * scale
 
 
 def format_lead_speed(v: float | None, metric: bool) -> str:

@@ -19,6 +19,7 @@ from opendbc.car.fw_versions import ObdCallback
 from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.sunnypilot.fork.brake_report import acc_braking
+from openpilot.sunnypilot.fork.dash_speed import DashScale, dash_speed
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
 from openpilot.selfdrive.car.helpers import convert_to_capnp
@@ -76,6 +77,7 @@ class Car:
     self.pm = messaging.PubMaster(['sendcan', 'carState', 'carParams', 'carOutput', 'radarTracks'] + ['carParamsSP', 'carStateSP'])
 
     self.can_rcv_cum_timeout_counter = 0
+    self.fork_dash_scale = DashScale()  # Camry fork: dash speed / true speed, for the car-ahead speed readout only
 
     self.CC_prev = car.CarControl.new_message()
     self.CS_prev = car.CarState.new_message()
@@ -195,6 +197,8 @@ class Car:
     CS, CS_SP = self.CI.update(can_list)
     CS_SP = convert_to_capnp(CS_SP)
     CS_SP.forkAccBraking = acc_braking(self.CP, self.CI.can_parsers)  # Camry fork: brake glow
+    # Camry fork: dash speed / true speed, display only (car-ahead speed on the dash's scale)
+    CS_SP.forkDashScale = self.fork_dash_scale.update(dash_speed(self.CP, self.CI.can_parsers), CS.vEgo)
 
     # Update radar tracks from CAN
     RD: structs.RadarDataT | None = self.RI.update(can_list)

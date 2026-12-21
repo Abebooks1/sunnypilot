@@ -4,12 +4,15 @@ Camry fork: speed of the car ahead from the car's own radar, in the left column 
 screen's own unit (km/h or mph). Display only.
 
 Only a radar-measured lead counts (sunnypilot/fork/radar_gap.py): radard gives the radar track's relative speed plus
-ours. With no radar lead it reads "--", never a camera estimate. With the time gap off, the stock following distance
-indicator (car + bars) shows above it, drawn smaller and higher to make room (radar_gap.BARS_COMPACT_*).
+ours, a true road speed. It is shown on the dash's scale (sunnypilot/fork/dash_speed.py: the dash's own speed signal
+over true speed, else the comma screen's vEgoCluster / vEgo), so a car followed at a steady gap reads like our own dash.
+With no radar lead it reads "--", never a camera estimate. With the time gap off, the stock following distance indicator
+(car + bars) shows above it, drawn smaller and higher to make room (radar_gap.BARS_COMPACT_*).
 """
 import raylib_nb as rl
 
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.sunnypilot.fork.dash_speed import display_scale
 from openpilot.sunnypilot.fork.radar_gap import LEAD_CAPTION_Y, LEAD_VALUE_Y, format_lead_speed, radar_lead_speed
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.text_measure import measure_text_cached
@@ -40,7 +43,12 @@ class LeadSpeed:
     if now - self._last_update < REFRESH and self._text:
       return
     self._last_update = now
-    v = radar_lead_speed(ui_state.sm['radarState']) if ui_state.sm.valid['radarState'] else None
+    sm = ui_state.sm
+    v = None
+    if sm.valid['radarState']:
+      car_state_sp = sm['carStateSP'] if sm.valid['carStateSP'] else None
+      scale = display_scale(car_state_sp, sm['carState'])
+      v = radar_lead_speed(sm['radarState'], scale)
     self._has_radar = v is not None
     self._text = format_lead_speed(v, ui_state.is_metric)
 

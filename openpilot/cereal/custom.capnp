@@ -462,6 +462,7 @@ struct BackupManagerSP @0xf98d843bfd7004a3 {
 struct CarStateSP @0xb86e6369214c01c8 {
   speedLimit @0 :Float32;
   forkAccBraking @1 :Bool;  # Camry fork: the car reports cruise is braking (Toyota ACC_BRAKING / BRAKE_LIGHTS_ACC)
+  forkDashScale @2 :Float32;  # Camry fork: dash speed / true speed (Toyota UI_SPEED), 0 until learned; display only
 }
 
 struct LiveMapDataSP @0xf416ec09499d9d19 {
