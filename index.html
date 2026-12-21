@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="author" content="MAK">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Camry">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; manifest-src 'self'">
+<title>Camry fork settings</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<style>
+:root {
+  --bg: #f2f2f7; --card: #ffffff; --card2: #f7f7fa; --text: #111114; --text2: #6b6b73; --text3: #9a9aa2;
+  --line: rgba(60,60,67,.16); --accent: #0a7cff; --accent-soft: rgba(10,124,255,.12); --green: #30c85a;
+  --orange: #ff9500; --red: #ff3b30; --track: #e3e3e8; --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06);
+  --hdr: rgba(242,242,247,.82);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000; --card: #1c1c1e; --card2: #232326; --text: #f4f4f6; --text2: #a1a1aa; --text3: #6e6e76;
+    --line: rgba(84,84,88,.45); --accent: #3d9bff; --accent-soft: rgba(61,155,255,.18); --green: #32d74b;
+    --orange: #ff9f0a; --red: #ff453a; --track: #3a3a3c; --shadow: none; --hdr: rgba(0,0,0,.72);
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body {
+  font: 16px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; min-height: 100vh;
+  padding: 0 max(16px, env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+input { font: inherit; color: inherit; }
+.wrap { max-width: 640px; margin: 0 auto; }
+
+/* header */
+header {
+  position: sticky; top: 0; z-index: 20; margin: 0 calc(-1 * max(16px, env(safe-area-inset-left)));
+  padding: calc(env(safe-area-inset-top) + 10px) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  background: var(--hdr); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: .5px solid transparent; transition: border-color .2s;
+}
+header.scrolled { border-bottom-color: var(--line); }
+.hrow { max-width: 640px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+.htitle { flex: 1; min-width: 0; }
+.htitle h1 { margin: 0; font-size: 30px; font-weight: 750; letter-spacing: -.02em; }
+.htitle .sub { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iconbtn {
+  width: 38px; height: 38px; border-radius: 19px; display: grid; place-items: center; background: var(--card);
+  box-shadow: var(--shadow); flex: none;
+}
+.iconbtn svg { width: 20px; height: 20px; stroke: var(--accent); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.iconbtn.spin svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* status card */
+.status { margin: 14px 0 6px; padding: 12px 14px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); display: flex; gap: 12px; align-items: center; }
+.dot { width: 10px; height: 10px; border-radius: 5px; background: var(--text3); flex: none; }
+.dot.ok { background: var(--green); } .dot.warn { background: var(--orange); } .dot.bad { background: var(--red); }
+.status .t1 { font-weight: 600; font-size: 15px; }
+.status .t2 { font-size: 13px; color: var(--text2); overflow-wrap: anywhere; }
+.status .grow { flex: 1; min-width: 0; }
+.status button.link { color: var(--accent); font-weight: 600; font-size: 15px; flex: none; }
+
+/* search */
+.search { margin: 12px 0 4px; position: relative; }
+.search input {
+  width: 100%; padding: 10px 12px 10px 36px; border-radius: 12px; border: 0; outline: none;
+  background: var(--card); box-shadow: var(--shadow); font-size: 16px;
+}
+.search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; stroke: var(--text3); fill: none; stroke-width: 2; }
+
+/* groups */
+.gtitle { margin: 22px 4px 8px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text2); display: flex; align-items: center; gap: 8px; }
+.gtitle svg { width: 16px; height: 16px; stroke: var(--text2); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.card { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.row { padding: 13px 14px; position: relative; transition: opacity .2s, background .2s; }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 14px; right: 0; border-top: .5px solid var(--line); }
+.row.changed { background: var(--accent-soft); }
+.row.changed::after { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.row.dim .rtop, .row.dim .ctl { opacity: .45; }
+.rtop { display: flex; align-items: center; gap: 12px; }
+.rlabel { flex: 1; min-width: 0; }
+.rlabel .name { font-size: 16px; font-weight: 550; }
+.rlabel .note { font-size: 13px; color: var(--text2); margin-top: 2px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; align-items: center; }
+.tag { font-size: 11.5px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: var(--card2); color: var(--text2); border: .5px solid var(--line); }
+.tag.drive { color: var(--orange); }
+.tag.was { color: var(--accent); background: transparent; border-color: var(--accent); }
+.tag.err { color: var(--red); border-color: var(--red); background: transparent; }
+.tag.btn { cursor: pointer; color: var(--accent); }
+.dep { font-size: 12.5px; color: var(--text2); margin-top: 6px; font-style: italic; }
+.ctl { margin-top: 11px; }
+
+/* switch */
+.sw { position: relative; width: 51px; height: 31px; flex: none; }
+.sw input { opacity: 0; position: absolute; inset: 0; margin: 0; cursor: pointer; z-index: 1; }
+.sw .tr { position: absolute; inset: 0; border-radius: 16px; background: var(--track); transition: background .2s; }
+.sw .kn { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 14px; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.25); transition: transform .22s cubic-bezier(.3,.7,.4,1); }
+.sw input:checked ~ .tr { background: var(--green); }
+.sw input:checked ~ .kn { transform: translateX(20px); }
+
+/* segmented */
+.seg { display: flex; background: var(--track); border-radius: 10px; padding: 2px; gap: 2px; }
+.seg button { flex: 1; padding: 7px 4px; border-radius: 8px; font-size: 14px; font-weight: 550; color: var(--text); transition: background .15s, box-shadow .15s; }
+.seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+@media (prefers-color-scheme: dark) { .seg button.on { background: #636366; } }
+
+/* number */
+.num { display: flex; align-items: center; gap: 10px; }
+.num .val { min-width: 76px; text-align: center; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+.step { width: 36px; height: 36px; border-radius: 18px; background: var(--card2); border: .5px solid var(--line); font-size: 22px; line-height: 1; color: var(--accent); flex: none; display: grid; place-items: center; }
+.step:disabled { color: var(--text3); }
+input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; height: 28px; background: transparent; margin: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) 0 var(--p, 50%), var(--track) var(--p, 50%) 100%); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 13px; background: #fff; margin-top: -11px; box-shadow: 0 1px 4px rgba(0,0,0,.3), 0 0 0 .5px rgba(0,0,0,.08); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
+input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 13px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.scale { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text3); margin: 2px 46px 0; font-variant-numeric: tabular-nums; }
+.txt { width: 100%; padding: 9px 11px; border-radius: 10px; border: .5px solid var(--line); background: var(--card2); outline: none; }
+
+/* warnings */
+.warn { margin-top: 16px; padding: 12px 14px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); border-left: 3px solid var(--orange); font-size: 14px; }
+.warn b { display: block; margin-bottom: 4px; }
+.warn ul { margin: 4px 0 0; padding-left: 18px; color: var(--text2); }
+
+/* bottom bar */
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--hdr); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-top: .5px solid var(--line); transform: translateY(110%); transition: transform .28s cubic-bezier(.3,.7,.4,1);
+}
+.bar.show { transform: none; }
+.bar .in { max-width: 640px; margin: 0 auto; display: flex; gap: 10px; }
+.btn { padding: 13px 16px; border-radius: 13px; font-weight: 650; font-size: 16px; text-align: center; }
+.btn.pri { background: var(--accent); color: #fff; flex: 1; }
+.btn.sec { background: var(--card); color: var(--text); box-shadow: var(--shadow); border: .5px solid var(--line); }
+.btn.dan { color: var(--red); }
+.btn:disabled { opacity: .5; }
+
+/* sheets */
+.scrim { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.38); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.scrim.show { opacity: 1; pointer-events: auto; }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88vh; overflow: auto; -webkit-overflow-scrolling: touch;
+  background: var(--bg); border-radius: 16px 16px 0 0; transform: translateY(105%); transition: transform .3s cubic-bezier(.3,.7,.4,1);
+  padding: 8px max(16px, env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.sheet.show { transform: none; }
+.sheet .in { max-width: 640px; margin: 0 auto; }
+.grab { width: 38px; height: 5px; border-radius: 3px; background: var(--text3); opacity: .5; margin: 4px auto 10px; }
+.sheet h2 { margin: 4px 0 4px; font-size: 22px; font-weight: 750; }
+.sheet p { color: var(--text2); font-size: 14.5px; margin: 6px 0; }
+.sheet ol { padding-left: 20px; font-size: 14.5px; color: var(--text2); margin: 6px 0; }
+.sheet ol li { margin: 4px 0; }
+.sheet a { color: var(--accent); }
+.chg { display: flex; justify-content: space-between; gap: 10px; padding: 11px 14px; font-size: 15px; }
+.chg + .chg { border-top: .5px solid var(--line); }
+.chg .k { font-weight: 550; }
+.chg .k small { display: block; color: var(--orange); font-weight: 600; font-size: 11.5px; }
+.chg .v { color: var(--text2); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chg .v b { color: var(--accent); }
+.field { margin: 12px 0; }
+.field label { display: block; font-size: 13px; color: var(--text2); margin: 0 4px 6px; }
+.field input { width: 100%; padding: 12px; border-radius: 12px; border: .5px solid var(--line); background: var(--card); outline: none; font-size: 16px; }
+.btns { display: flex; gap: 10px; margin-top: 14px; }
+.btns .btn { flex: 1; }
+.small { font-size: 12.5px; color: var(--text3); }
+
+/* toast */
+.toast {
+  position: fixed; left: 50%; z-index: 60; top: calc(env(safe-area-inset-top) + 12px); transform: translate(-50%, -150%);
+  max-width: min(92vw, 520px); padding: 11px 16px; border-radius: 14px; background: var(--card); color: var(--text);
+  box-shadow: 0 8px 30px rgba(0,0,0,.25); font-size: 14.5px; transition: transform .3s cubic-bezier(.3,.7,.4,1);
+}
+.toast.show { transform: translate(-50%, 0); }
+.toast.bad { border-left: 3px solid var(--red); } .toast.ok { border-left: 3px solid var(--green); }
+.empty { text-align: center; color: var(--text2); padding: 50px 20px; }
+.skel { height: 64px; border-radius: 14px; background: var(--card); margin: 10px 0; opacity: .6; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+</style>
+</head>
+<body>
+<header id="hdr">
+  <div class="hrow">
+    <div class="htitle">
+      <h1>Camry</h1>
+      <div class="sub" id="sub">camry fork settings</div>
+    </div>
+    <button class="iconbtn" id="refreshBtn" aria-label="Reload from GitHub">
+      <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+    </button>
+    <button class="iconbtn" id="setBtn" aria-label="Settings">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="status" id="status">
+    <span class="dot" id="sdot"></span>
+    <div class="grow"><div class="t1" id="st1">Loading…</div><div class="t2" id="st2"></div></div>
+    <button class="link" id="sbtn" hidden></button>
+  </div>
+  <div class="search" id="searchBox" hidden>
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    <input id="q" type="search" placeholder="Search settings" autocomplete="off" autocorrect="off" spellcheck="false">
+  </div>
+  <div id="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+  <div id="warnings"></div>
+  <p class="small" style="text-align:center;margin-top:26px" id="foot"></p>
+</main>
+
+<div class="bar" id="bar">
+  <div class="in">
+    <button class="btn sec" id="discardBtn">Discard</button>
+    <button class="btn pri" id="reviewBtn">Review changes</button>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+
+<section class="sheet" id="reviewSheet" aria-modal="true" role="dialog">
+  <div class="in">
+    <div class="grab"></div>
+    <h2>Save to GitHub</h2>
+    <p id="revIntro"></p>
+    <div class="card" id="revList"></div>
+    <p id="revNote" class="small" style="margin-top:10px"></p>
+    <div class="btns">
+      <button class="btn sec" data-close>Cancel</button>
+      <button class="btn pri" id="saveBtn">Save</button>
+    </div>
+  </div>
+</section>
+
+<section class="sheet" id="setSheet" aria-modal="true" role="dialog">
+  <div class="in">
+    <div class="grab"></div>
+    <h2>GitHub access</h2>
+    <p id="tokState"></p>
+    <div class="field">
+      <label for="tok">Fine-grained token (stays on this phone, sent only to api.github.com)</label>
+      <input id="tok" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
+    </div>
+    <div class="btns">
+      <button class="btn sec dan" id="tokDel">Remove</button>
+      <button class="btn pri" id="tokSave">Save and test</button>
+    </div>
+    <p style="margin-top:18px"><b style="color:var(--text)">Making a token</b></p>
+    <ol>
+      <li>On github.com, signed in as Abebooks1, open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Settings › Developer settings › Fine-grained tokens › Generate new token</a>.</li>
+      <li>Name it "Camry app", pick an expiry, Repository access: <b>Only select repositories</b> › Abebooks1/sunnypilot.</li>
+      <li>Permissions › Repository › <b>Contents: Read and write</b>. Nothing else.</li>
+      <li>Generate, copy it, and paste it above. Do this inside the Home Screen app: it keeps its own storage, apart from Safari.</li>
+    </ol>
+    <div class="field">
+      <label>Settings file</label>
+      <input id="where" readonly>
+    </div>
+    <div class="btns">
+      <button class="btn sec" id="syncBtn">Offer every line again</button>
+    </div>
+    <p class="small" id="syncNote"></p>
+    <div class="btns"><button class="btn sec" data-close>Done</button></div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const CFG = { owner: "Abebooks1", repo: "sunnypilot", branch: "camry-custom", path: "camry-settings.txt" };
+const API = "https://api.github.com";
+const TOKEN_KEY = "camry.token";
+
+// ---------- rules copied from openpilot/sunnypilot/fork/settings_file.py (what the comma accepts) ----------
+const TRUE_WORDS = ["on", "1", "yes", "true"];
+const FALSE_WORDS = ["off", "0", "no", "false"];
+const WORD_ALIASES = { "eco+": ["eco+ coast", "eco plus", "coast"], "line": ["at the line", "at line"] };
+
+function norm(text) { return String(text).trim().toLowerCase().split(/\s+/).filter(Boolean).join(" "); }
+
+// returns [value, ""] or [null, why]; value: bool | word index | integer
+function check(s, text) {
+  let t = norm(text);
+  const raw = String(text).trim();
+  if (s.kind === "bool") {
+    if (TRUE_WORDS.includes(t)) return [true, ""];
+    if (FALSE_WORDS.includes(t)) return [false, ""];
+    return [null, `use on or off, not '${raw}'`];
+  }
+  if (s.kind === "words") {
+    for (let i = 0; i < s.words.length; i++) {
+      const w = s.words[i];
+      if (t === w || (WORD_ALIASES[w] || []).includes(t)) return [i, ""];
+    }
+    if (/^\d+$/.test(t) && parseInt(t, 10) < s.words.length) return [parseInt(t, 10), ""];
+    return [null, `use ${s.words.join(", ")}, not '${raw}'`];
+  }
+  if (s.kind === "int") {
+    for (const suf of [s.unit, "s", "kmh", "km/h"]) {
+      if (suf && t.endsWith(suf)) t = t.slice(0, t.length - suf.length).trim();
+    }
+    if (t.startsWith("+")) t = t.slice(1).trim();
+    if (!/^-?\d+$/.test(t)) return [null, `use a whole number ${s.allowed}, not '${raw}'`];
+    const n = parseInt(t, 10);
+    if (n < s.low || n > s.high) return [null, `${n} is outside ${s.allowed}`];
+    if ((n - s.low) % s.step) return [null, `${n} is not on a step of ${s.step} from ${s.low}`];
+    return [n, ""];
+  }
+  return [raw, ""];
+}
+
+// how the comma writes a value (Setting.show)
+function show(s, v) {
+  if (s.kind === "bool") return v ? "on" : "off";
+  if (s.kind === "words") return s.words[v] ?? String(v);
+  return String(v);
+}
+function pretty(s, v) {
+  if (v === null || v === undefined) return "—";
+  if (s.kind === "int") {
+    const sign = s.low < 0 && v > 0 ? "+" : "";
+    return `${sign}${v}${s.unit ? (s.unit === "%" ? " %" : " " + s.unit) : ""}`;
+  }
+  return show(s, v);
+}
+
+// ---------- presentation ----------
+const GROUPS = [
+  { id: "safety", title: "Driver and safety", icon: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    keys: ["ForkStagedDM", "ForkSeatbeltOptional"] },
+  { id: "cruise", title: "Cruise", icon: '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M8 5.5L6.5 4M16 5.5L17.5 4"/>',
+    keys: ["ForkHighCruise", "ForkCruiseModes", "ForkClassicMinSpeedOn", "ForkClassicMinSpeed", "ForkRedLightStops", "ForkAccelProfile", "ForkDecelProfile"] },
+  { id: "follow", title: "Following and coasting", icon: '<rect x="3" y="11" width="7" height="6" rx="2"/><rect x="14" y="11" width="7" height="6" rx="2"/><path d="M10 14h4"/>',
+    keys: ["ForkHumanFollowing", "ForkAdaptiveFollowing", "ForkTrafficCoast", "ForkCoastLeadTime", "ForkNoLeadCoast"] },
+  { id: "steer", title: "Lane keeping and steering", icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3.5 10.5h6.6M13.9 10.5h6.6M12 14v7"/>',
+    keys: ["ForkNudgeLaneKeep", "ForkNudgePoint", "ForkNudgeStrength", "ForkSteerStrength", "ForkCurveCentring", "ForkCurveOffset"] },
+  { id: "screen", title: "Driving screen", icon: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    keys: ["ForkBrakeGlow", "ForkCruiseModeDisplay", "ForkRadarDistance", "ForkTimeGap", "ForkLeadSpeed"] },
+  { id: "phone", title: "Phone and privacy", icon: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    keys: ["ForkPhoneView", "ForkFootagePage", "ForkCabinCamLocalOnly"] },
+];
+const OTHER_ICON = '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>';
+// a setting that only matters while another is on
+const DEPENDS = {
+  ForkClassicMinSpeed: "ForkClassicMinSpeedOn", ForkCoastLeadTime: "ForkTrafficCoast",
+  ForkNudgePoint: "ForkNudgeLaneKeep", ForkNudgeStrength: "ForkNudgeLaneKeep", ForkCurveOffset: "ForkCurveCentring",
+};
+
+// ---------- state ----------
+const st = { text: null, sha: null, settings: [], byKey: {}, sync: null, syncLine: -1, rejected: [], edits: new Map(),
+             loading: false, source: "", lastCommit: null, readOnly: false, query: "" };
+
+// ---------- parse the file ----------
+const META_RE = /^#\s*(.+?)(\s+\(driving\))?:\s+(.+?)\.\s+Default\s+(.+?)\.\s*$/;
+const RANGE_RE = /^(-?\d+)\s+to\s+(-?\d+)(?:\s+(\S+))?(?:,\s*steps of\s+(\d+))?$/;
+
+function metaToSetting(m) {
+  const label = m[1].trim(), driving = !!m[2], allowed = m[3].trim(), defText = m[4].trim();
+  const s = { label, driving, allowed, note: "", kind: "text", words: [], low: 0, high: 0, step: 1, unit: "", def: null };
+  let r;
+  if (allowed === "on or off") s.kind = "bool";
+  else if ((r = RANGE_RE.exec(allowed))) {
+    s.kind = "int"; s.low = +r[1]; s.high = +r[2]; s.unit = r[3] || ""; s.step = r[4] ? +r[4] : 1;
+  } else if (allowed.includes(",")) { s.kind = "words"; s.words = allowed.split(",").map(w => norm(w)); }
+  const [d] = check(s, defText); s.def = d;
+  return s;
+}
+
+function parseFile(text) {
+  const lines = text.split("\n");
+  const settings = [], byKey = {}, rejected = [], seenAt = {};
+  let meta = null, noteLines = [], sync = null, syncLine = -1;
+  lines.forEach((raw, i) => {
+    const line = raw.replace(/\r$/, "");
+    const content = line.split("#")[0].trim();
+    if (!line.trim()) { meta = null; noteLines = []; return; }
+    if (!content) {                     // a note line
+      const m = META_RE.exec(line.trim());
+      if (m) { meta = metaToSetting(m); noteLines = []; }
+      else if (meta) noteLines.push(line.trim().replace(/^#\s?/, ""));
+      return;
+    }
+    if (!content.includes("=")) { rejected.push([i + 1, content.slice(0, 40), "no '=' on this line"]); return; }
+    const eq = content.indexOf("=");
+    const name = content.slice(0, eq).trim(), value = content.slice(eq + 1).trim();
+    if (name.toLowerCase() === "sync") {
+      if (/^-?\d+$/.test(value)) { sync = parseInt(value, 10); syncLine = i; }
+      else rejected.push([i + 1, "sync", `use a whole number, not '${value}'`]);
+      meta = null; return;
+    }
+    if (byKey[name]) {                  // set twice: the comma uses neither
+      byKey[name].dups.push(i);
+      rejected.push([i + 1, name, `also set on line ${seenAt[name]}`]);
+      return;
+    }
+    const s = meta ? { ...meta } : { label: name, driving: false, allowed: "", note: "", kind: "text", words: [], def: null, unknown: true };
+    s.key = name; s.line = i; s.dups = []; s.note = noteLines.join(" ");
+    s.raw = value;
+    const [v, why] = check(s, value);
+    s.value = v; s.why = why;
+    if (why) rejected.push([i + 1, name, why]);
+    seenAt[name] = i + 1;
+    settings.push(s); byKey[name] = s;
+    meta = null; noteLines = [];
+  });
+  for (const s of settings) if (s.dups.length) {
+    s.why = "set more than once, so the comma uses neither line"; s.value = null;
+    rejected.push([s.line + 1, s.key, "set more than once"]);
+  }
+  rejected.sort((a, b) => a[0] - b[0]);
+  return { settings, byKey, sync, syncLine, rejected };
+}
+
+// ---------- write the file ----------
+function rewriteLine(raw, newValue) {
+  const hash = raw.indexOf("#"), eq = raw.indexOf("=");
+  const comment = hash > eq ? " " + raw.slice(hash) : "";
+  return raw.slice(0, eq).replace(/\s*$/, "") + " = " + newValue + comment;
+}
+function buildText(baseText, edits, syncValue) {
+  const parsed = parseFile(baseText);
+  const lines = baseText.split("\n");
+  const drop = new Set();
+  for (const [key, v] of edits) {
+    const s = parsed.byKey[key];
+    if (!s) throw new Error(`'${key}' is no longer in the file`);
+    lines[s.line] = rewriteLine(lines[s.line], show(s, v));
+    for (const d of s.dups) drop.add(d);
+  }
+  if (syncValue !== undefined && parsed.syncLine >= 0) lines[parsed.syncLine] = rewriteLine(lines[parsed.syncLine], String(syncValue));
+  return lines.filter((_, i) => !drop.has(i)).join("\n");
+}
+
+// ---------- GitHub ----------
+function token() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } }
+function headers(json) {
+  const h = { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+  const t = token(); if (t) h["Authorization"] = "Bearer " + t;
+  if (json) h["Content-Type"] = "application/json";
+  return h;
+}
+const contentsUrl = () => `${API}/repos/${CFG.owner}/${CFG.repo}/contents/${encodeURIComponent(CFG.path)}`;
+
+function b64ToText(b64) {
+  const bin = atob(b64.replace(/\s/g, ""));
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+function textToB64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function ghError(res) {
+  let msg = ""; try { msg = (await res.json()).message || ""; } catch {}
+  const e = new Error(msg || `GitHub answered ${res.status}`); e.status = res.status; e.ghMessage = msg;
+  e.limited = res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0";
+  return e;
+}
+async function fetchFile() {
+  const res = await fetch(`${contentsUrl()}?ref=${encodeURIComponent(CFG.branch)}`, { headers: headers(), cache: "no-store" });
+  if (!res.ok) throw await ghError(res);
+  const j = await res.json();
+  return { text: b64ToText(j.content), sha: j.sha };
+}
+async function fetchRaw() {
+  const res = await fetch(`https://raw.githubusercontent.com/${CFG.owner}/${CFG.repo}/${CFG.branch}/${CFG.path}?t=${Date.now()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  return { text: await res.text(), sha: null };
+}
+async function fetchLastCommit() {
+  try {
+    const res = await fetch(`${API}/repos/${CFG.owner}/${CFG.repo}/commits?sha=${encodeURIComponent(CFG.branch)}&path=${encodeURIComponent(CFG.path)}&per_page=1`, { headers: headers(), cache: "no-store" });
+    if (!res.ok) return null;
+    const [c] = await res.json(); if (!c) return null;
+    return { date: c.commit.committer?.date || c.commit.author?.date, msg: (c.commit.message || "").split("\n")[0], sha: c.sha.slice(0, 7) };
+  } catch { return null; }
+}
+async function putFile(text, sha, message) {
+  const res = await fetch(contentsUrl(), {
+    method: "PUT", headers: headers(true), cache: "no-store",
+    body: JSON.stringify({ message, content: textToB64(text), sha, branch: CFG.branch }),
+  });
+  if (!res.ok) throw await ghError(res);
+  const j = await res.json();
+  return { sha: j.content.sha, commit: j.commit.sha.slice(0, 7) };
+}
+
+// ---------- ui helpers ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+function ago(iso) {
+  if (!iso) return "";
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return "just now"; if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`; return `${Math.round(s / 86400)} days ago`;
+}
+let toastTimer;
+function toast(msg, kind = "") {
+  const t = $("toast"); t.textContent = msg; t.className = "toast show " + kind;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = "toast " + kind, 3800);
+}
+function haptic() { try { navigator.vibrate && navigator.vibrate(8); } catch {} }
+function current(s) { return st.edits.has(s.key) ? st.edits.get(s.key) : s.value; }
+
+function setStatus(kind, t1, t2, btn) {
+  $("sdot").className = "dot " + kind; $("st1").textContent = t1; $("st2").textContent = t2 || "";
+  const b = $("sbtn");
+  if (btn) { b.hidden = false; b.textContent = btn.label; b.onclick = btn.onClick; } else b.hidden = true;
+}
+function refreshStatus() {
+  if (!st.text) return;
+  const lc = st.lastCommit;
+  const when = lc ? `Last change ${ago(lc.date)}: ${lc.msg}` : "";
+  if (!token()) setStatus("warn", "Read-only: no GitHub token yet", "Add a token to save changes from this phone.", { label: "Add", onClick: () => openSheet("setSheet") });
+  else if (st.readOnly) setStatus("warn", "Loaded a cached copy", "GitHub's API didn't answer, so saving is off until a reload works.", { label: "Retry", onClick: load });
+  else setStatus("ok", "Connected to GitHub", when);
+  $("sub").textContent = `${st.settings.filter(s => !s.unknown).length} settings · ${CFG.branch}`;
+}
+
+// ---------- render ----------
+function controlHtml(s) {
+  const v = current(s);
+  if (s.kind === "bool") return "";
+  if (s.kind === "words") {
+    return `<div class="ctl"><div class="seg" role="radiogroup">${s.words.map((w, i) =>
+      `<button role="radio" aria-checked="${v === i}" class="${v === i ? "on" : ""}" data-k="${esc(s.key)}" data-word="${i}">${esc(cap(w))}</button>`).join("")}</div></div>`;
+  }
+  if (s.kind === "int") {
+    const val = v === null ? s.def : v;
+    const p = ((val - s.low) / (s.high - s.low)) * 100;
+    return `<div class="ctl"><div class="num">
+      <button class="step" data-k="${esc(s.key)}" data-d="-1" aria-label="Less" ${val <= s.low ? "disabled" : ""}>−</button>
+      <input type="range" min="${s.low}" max="${s.high}" step="${s.step}" value="${val}" style="--p:${p}%" data-k="${esc(s.key)}" aria-label="${esc(s.label)}">
+      <button class="step" data-k="${esc(s.key)}" data-d="1" aria-label="More" ${val >= s.high ? "disabled" : ""}>+</button>
+      <div class="val" id="val-${esc(s.key)}">${esc(pretty(s, val))}</div></div>
+      <div class="scale"><span>${esc(pretty(s, s.low))}</span><span>${esc(pretty(s, s.high))}</span></div></div>`;
+  }
+  return `<div class="ctl"><input class="txt" data-k="${esc(s.key)}" data-text="1" value="${esc(v ?? s.raw ?? "")}" autocapitalize="off" autocorrect="off"></div>`;
+}
+function rowHtml(s) {
+  const v = current(s), changed = st.edits.has(s.key);
+  const parent = DEPENDS[s.key] && st.byKey[DEPENDS[s.key]];
+  const dim = parent && current(parent) === false;
+  const tags = [];
+  if (s.driving) tags.push(`<span class="tag drive">applies after disengage</span>`);
+  if (changed) tags.push(`<span class="tag was">was ${esc(s.value === null ? s.raw : pretty(s, s.value))}</span><span class="tag btn" data-undo="${esc(s.key)}">Undo</span>`);
+  else if (s.def !== null && s.def !== undefined && v !== s.def && !s.unknown) tags.push(`<span class="tag btn" data-def="${esc(s.key)}">Default: ${esc(pretty(s, s.def))}</span>`);
+  if (s.why && !changed) tags.push(`<span class="tag err">file says '${esc(s.raw)}': not used</span>`);
+  if (s.unknown) tags.push(`<span class="tag">not described in the file</span>`);
+  const sw = s.kind === "bool" ? `<label class="sw"><input type="checkbox" role="switch" data-k="${esc(s.key)}" ${v === true ? "checked" : ""} aria-label="${esc(s.label)}"><span class="tr"></span><span class="kn"></span></label>` : "";
+  return `<div class="row${changed ? " changed" : ""}${dim ? " dim" : ""}" id="row-${esc(s.key)}">
+    <div class="rtop"><div class="rlabel"><div class="name">${esc(cap(s.label))}</div>${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</div>${sw}</div>
+    ${controlHtml(s)}
+    ${dim ? `<div class="dep">Used only while "${esc(parent.label)}" is on.</div>` : ""}
+    ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
+  </div>`;
+}
+function matches(s) {
+  if (!st.query) return true;
+  const q = st.query.toLowerCase();
+  return (s.label + " " + s.note + " " + s.key).toLowerCase().includes(q);
+}
+function render() {
+  if (!st.text) return;
+  const used = new Set(); let html = "";
+  const groups = GROUPS.map(g => ({ ...g, items: g.keys.map(k => st.byKey[k]).filter(Boolean) }));
+  groups.forEach(g => g.items.forEach(s => used.add(s.key)));
+  const rest = st.settings.filter(s => !used.has(s.key));
+  if (rest.length) groups.push({ id: "other", title: "More", icon: OTHER_ICON, items: rest });
+  for (const g of groups) {
+    const items = g.items.filter(matches); if (!items.length) continue;
+    html += `<div class="gtitle"><svg viewBox="0 0 24 24">${g.icon}</svg>${esc(g.title)}</div><div class="card">${items.map(rowHtml).join("")}</div>`;
+  }
+  $("list").innerHTML = html || `<div class="empty">No setting matches "${esc(st.query)}".</div>`;
+  // warnings: what the comma can't use right now
+  const w = st.rejected;
+  $("warnings").innerHTML = w.length ? `<div class="warn"><b>Lines the comma can't use</b>The comma skips these until they're fixed. Changing the setting here writes a valid line.<ul>${
+    w.map(([n, name, why]) => `<li>Line ${n}, ${esc(name)}: ${esc(why)}</li>`).join("")}</ul></div>` : "";
+  const n = st.edits.size;
+  $("bar").classList.toggle("show", n > 0);
+  $("reviewBtn").textContent = n === 1 ? "Review 1 change" : `Review ${n} changes`;
+  $("foot").textContent = st.sha ? `${CFG.owner}/${CFG.repo} · ${CFG.branch} · ${CFG.path}` : "";
+  refreshStatus();
+}
+function rerenderRow(key) {
+  const s = st.byKey[key]; const el = $("row-" + key); if (!s || !el) return render();
+  el.outerHTML = rowHtml(s);
+  for (const [k, parent] of Object.entries(DEPENDS)) if (parent === key && $("row-" + k)) $("row-" + k).outerHTML = rowHtml(st.byKey[k]);
+  const n = st.edits.size;
+  $("bar").classList.toggle("show", n > 0);
+  $("reviewBtn").textContent = n === 1 ? "Review 1 change" : `Review ${n} changes`;
+}
+
+// ---------- editing ----------
+function setValue(key, v) {
+  const s = st.byKey[key]; if (!s) return;
+  if (s.kind === "int") v = Math.max(s.low, Math.min(s.high, s.low + Math.round((v - s.low) / s.step) * s.step));
+  if (v === s.value && !s.why && !s.dups.length) st.edits.delete(key); else st.edits.set(key, v);
+  haptic(); saveDraft(); rerenderRow(key);
+}
+$("list").addEventListener("change", e => {
+  const t = e.target, k = t.dataset.k; if (!k) return;
+  if (t.type === "checkbox") setValue(k, t.checked);
+  else if (t.type === "range") setValue(k, parseInt(t.value, 10));
+  else if (t.dataset.text) { const s = st.byKey[k]; if (t.value.trim() === s.raw) st.edits.delete(k); else st.edits.set(k, t.value.trim()); saveDraft(); rerenderRow(k); }
+});
+$("list").addEventListener("input", e => {
+  const t = e.target; if (t.type !== "range") return;
+  const s = st.byKey[t.dataset.k]; const v = parseInt(t.value, 10);
+  t.style.setProperty("--p", ((v - s.low) / (s.high - s.low)) * 100 + "%");
+  const lab = $("val-" + s.key); if (lab) lab.textContent = pretty(s, v);
+});
+$("list").addEventListener("click", e => {
+  const b = e.target.closest("button, .tag.btn"); if (!b) return;
+  if (b.dataset.word !== undefined) return setValue(b.dataset.k, parseInt(b.dataset.word, 10));
+  if (b.dataset.d) { const s = st.byKey[b.dataset.k]; const cur = current(s) ?? s.def; return setValue(s.key, cur + s.step * parseInt(b.dataset.d, 10)); }
+  if (b.dataset.undo) { st.edits.delete(b.dataset.undo); saveDraft(); haptic(); return rerenderRow(b.dataset.undo); }
+  if (b.dataset.def) { const s = st.byKey[b.dataset.def]; return setValue(s.key, s.def); }
+});
+$("q").addEventListener("input", e => { st.query = e.target.value.trim(); render(); });
+$("discardBtn").onclick = () => { st.edits.clear(); saveDraft(); render(); toast("Changes discarded"); };
+
+// unsaved edits survive the app being closed
+function saveDraft() { try { localStorage.setItem("camry.draft", JSON.stringify([...st.edits])); } catch {} }
+function loadDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem("camry.draft") || "[]");
+    for (const [k, v] of d) if (st.byKey[k] && v !== st.byKey[k].value) st.edits.set(k, v);
+  } catch {}
+}
+
+// ---------- sheets ----------
+function openSheet(id) {
+  closeSheets(); $("scrim").classList.add("show"); $(id).classList.add("show");
+  if (id === "setSheet") fillSettingsSheet();
+}
+function closeSheets() { document.querySelectorAll(".sheet").forEach(s => s.classList.remove("show")); $("scrim").classList.remove("show"); }
+$("scrim").onclick = closeSheets;
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeSheets);
+$("setBtn").onclick = () => openSheet("setSheet");
+
+function fillSettingsSheet() {
+  const t = token();
+  $("tok").value = ""; $("tok").placeholder = t ? `Saved (…${t.slice(-4)})` : "github_pat_…";
+  $("tokState").textContent = t ? "A token is saved on this phone. Paste a new one to replace it." : "Viewing works without a token. Saving needs one.";
+  $("tokDel").disabled = !t;
+  $("where").value = `${CFG.owner}/${CFG.repo} › ${CFG.branch} › ${CFG.path}`;
+  $("syncNote").textContent = st.sync === null ? "" :
+    `The comma normally offers only lines changed here. This raises "sync" (now ${st.sync}) so it offers every line once, including ones you changed on its screen or in sunnylink.`;
+  $("syncBtn").disabled = st.sync === null || !st.sha;
+}
+$("tokSave").onclick = async () => {
+  const v = $("tok").value.trim();
+  if (!v) return toast("Paste the token first", "bad");
+  if (!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(v)) return toast("That doesn't look like a GitHub token", "bad");
+  try { localStorage.setItem(TOKEN_KEY, v); } catch { return toast("This phone wouldn't store it", "bad"); }
+  try {
+    await fetchFile();
+    toast("Token saved and working", "ok"); closeSheets(); load();
+  } catch (e) {
+    toast(e.status === 401 ? "GitHub didn't accept that token" : e.status === 404 ? "The token can't see Abebooks1/sunnypilot" : e.message, "bad");
+  }
+};
+$("tokDel").onclick = () => { try { localStorage.removeItem(TOKEN_KEY); } catch {} fillSettingsSheet(); refreshStatus(); toast("Token removed from this phone"); };
+$("syncBtn").onclick = () => { closeSheets(); openReview(true); };
+
+// ---------- review and save ----------
+let pendingSync = false;
+function changeList() {
+  return [...st.edits].map(([k, v]) => ({ s: st.byKey[k], v })).filter(x => x.s);
+}
+function openReview(sync = false) {
+  pendingSync = sync;
+  if (!token()) { toast("Add a GitHub token to save", "bad"); return openSheet("setSheet"); }
+  if (st.readOnly || !st.sha) { toast("Reload first: GitHub's API isn't answering", "bad"); return; }
+  const list = changeList();
+  let html = list.map(({ s, v }) =>
+    `<div class="chg"><div class="k">${esc(cap(s.label))}${s.driving ? "<small>after disengage</small>" : ""}</div><div class="v">${esc(s.value === null ? s.raw : pretty(s, s.value))} → <b>${esc(s.kind === "text" ? v : pretty(s, v))}</b></div></div>`).join("");
+  if (sync) html += `<div class="chg"><div class="k">Offer every line again</div><div class="v">sync ${st.sync} → <b>${st.sync + 1}</b></div></div>`;
+  if (!html) return;
+  $("revList").innerHTML = html;
+  const n = list.length + (sync ? 1 : 0);
+  $("revIntro").textContent = `This commits ${n === 1 ? "1 change" : n + " changes"} to ${CFG.path} on ${CFG.branch}.`;
+  $("revNote").textContent = "The comma checks the file every few minutes while it has internet, then asks on its screen: install now or at next start. Nothing changes in the car until you tap one.";
+  openSheet("reviewSheet");
+}
+$("reviewBtn").onclick = () => openReview(false);
+
+function commitMessage(list, sync) {
+  const parts = list.map(({ s, v }) => `${s.label} ${s.kind === "text" ? v : pretty(s, v)}`);
+  if (sync) parts.push(`sync ${st.sync + 1}`);
+  let head = "Settings from phone: " + parts.join(", ");
+  if (head.length > 70) head = `Settings from phone: ${parts.length} changes`;
+  const body = list.map(({ s, v }) => `- ${s.key}: ${s.value === null ? s.raw : show(s, s.value)} -> ${s.kind === "text" ? v : show(s, v)}`);
+  if (sync) body.push(`- sync: ${st.sync} -> ${st.sync + 1}`);
+  return head + "\n\n" + body.join("\n");
+}
+
+$("saveBtn").onclick = async () => {
+  const btn = $("saveBtn"); btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const list = changeList();
+    // every value goes through the comma's own check before it's written
+    for (const { s, v } of list) {
+      if (s.kind === "text") continue;
+      const [ok, why] = check(s, show(s, v));
+      if (ok === null) throw new Error(`${s.label}: ${why}`);
+    }
+    const newText = buildText(st.text, st.edits, pendingSync ? st.sync + 1 : undefined);
+    if (newText === st.text) throw new Error("Nothing to save");
+    const chk = parseFile(newText);
+    for (const { s } of list) if (chk.byKey[s.key]?.why && s.kind !== "text") throw new Error(`${s.label}: ${chk.byKey[s.key].why}`);
+    const res = await putFile(newText, st.sha, commitMessage(list, pendingSync));
+    st.edits.clear(); saveDraft();
+    applyText(newText, res.sha);
+    st.lastCommit = { date: new Date().toISOString(), msg: commitMessage(list, pendingSync).split("\n")[0], sha: res.commit };
+    closeSheets(); render();
+    toast(`Saved (${res.commit}). Your comma will ask on its screen.`, "ok");
+  } catch (e) {
+    if (e.status === 409 || e.status === 422 && /sha/i.test(e.ghMessage || "")) {
+      // the file changed on GitHub since it was loaded: reload it, keep the edits, ask again
+      closeSheets(); await load(true); toast("The file changed on GitHub. I reloaded it and kept your changes; review again.", "bad");
+    } else if (e.status === 403 || e.status === 404) {
+      toast("GitHub refused the save. The token needs Contents: Read and write on Abebooks1/sunnypilot.", "bad");
+    } else if (e.status === 401) {
+      toast("GitHub didn't accept the token. It may have expired.", "bad");
+    } else toast(e.message || "Save failed", "bad");
+  } finally { btn.disabled = false; btn.textContent = "Save"; }
+};
+
+// ---------- load ----------
+function applyText(text, sha) {
+  const p = parseFile(text);
+  Object.assign(st, { text, sha, settings: p.settings, byKey: p.byKey, sync: p.sync, syncLine: p.syncLine, rejected: p.rejected });
+  // drop kept edits that now match the file
+  for (const [k, v] of [...st.edits]) { const s = st.byKey[k]; if (!s || (v === s.value && !s.why && !s.dups.length)) st.edits.delete(k); }
+}
+async function load(keepEdits = true) {
+  if (st.loading) return; st.loading = true; $("refreshBtn").classList.add("spin");
+  if (!keepEdits) st.edits.clear();
+  try {
+    let f;
+    try { f = await fetchFile(); st.readOnly = false; }
+    catch (e) {
+      if (e.status === 401) { toast("GitHub didn't accept the saved token. It may have expired.", "bad"); }
+      if (e.status === 404 && token()) throw new Error("The token can't see the settings file. Check its repository access.");
+      f = await fetchRaw(); st.readOnly = true;   // CDN copy, may be a few minutes old
+    }
+    const first = !st.text;
+    applyText(f.text, f.sha);
+    if (first) loadDraft();
+    $("searchBox").hidden = false;
+    render();
+    fetchLastCommit().then(c => { st.lastCommit = c; refreshStatus(); });
+  } catch (e) {
+    if (!st.text) $("list").innerHTML = `<div class="empty">Couldn't load the settings file.<br>${esc(e.message)}</div>`;
+    setStatus("bad", "Couldn't reach GitHub", e.message, { label: "Retry", onClick: load });
+  } finally { st.loading = false; $("refreshBtn").classList.remove("spin"); }
+}
+$("refreshBtn").onclick = () => load(true);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && st.text && !st.edits.size) load(true); });
+window.addEventListener("scroll", () => $("hdr").classList.toggle("scrolled", window.scrollY > 4), { passive: true });
+setInterval(() => { if (st.lastCommit) refreshStatus(); }, 30000);
+load();
+</script>
+</body>
+</html>
