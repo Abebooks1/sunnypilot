@@ -81,6 +81,14 @@ def fork_footage_page(started: bool, params: Params, CP: car.CarParams) -> bool:
   # never affect driving
   return params.get_bool("ForkFootagePage")
 
+def fork_code_updates(started: bool, params: Params, CP: car.CarParams) -> bool:
+  # camry fork: new fork builds offered on the driving screen (fork/code_updated.py), car on or off
+  return params.get_bool("ForkCodeUpdates")
+
+def stock_updater(started: bool, params: Params, CP: car.CarParams) -> bool:
+  # camry fork: sunnypilot's own updater stays off while the fork's update check runs, so they never share files
+  return not started and not params.get_bool("ForkCodeUpdates")
+
 def fork_remote_settings(started: bool, params: Params, CP: car.CarParams) -> bool:
   # camry fork: settings from camry-settings.txt on GitHub, car off or on; selfdrived ignores this process
   return params.get_bool("ForkRemoteSettings")
@@ -168,11 +176,12 @@ procs = [
   PythonProcess("radard", "openpilot.selfdrive.controls.radard", only_onroad),
   PythonProcess("hardwared", "openpilot.system.hardware.hardwared", always_run),
   PythonProcess("tombstoned", "openpilot.system.tombstoned", always_run, enabled=not PC),
-  PythonProcess("updated", "openpilot.system.updated.updated", only_offroad, enabled=not PC),
+  PythonProcess("updated", "openpilot.system.updated.updated", stock_updater, enabled=not PC),
   PythonProcess("uploader", "openpilot.system.loggerd.uploader", uploader_ready),
   PythonProcess("statsd", "openpilot.sunnypilot.system.statsd", always_run),
   PythonProcess("fork_footage", "openpilot.sunnypilot.fork.footage.server", fork_footage_page),
   PythonProcess("fork_remote_settings", "openpilot.sunnypilot.fork.remote_settingsd", fork_remote_settings),
+  PythonProcess("fork_code_updated", "openpilot.sunnypilot.fork.code_updated", fork_code_updates, enabled=not PC),
 
   # debug procs
   PythonProcess("webrtcd", "openpilot.system.webrtc.webrtcd", or_(livestream, or_(notcar, fork_phone_view))),

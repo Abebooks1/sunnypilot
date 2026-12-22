@@ -188,6 +188,9 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkPhoneView", {PERSISTENT | BACKUP, BOOL, "1"}},  // webrtcd on the local network while driving, read-only (opview app)
     {"ForkRadarDistance", {PERSISTENT | BACKUP, BOOL, "1"}},  // radar-measured distance to the car ahead on the driving screen
     {"ForkRedLightStops", {PERSISTENT | BACKUP, BOOL, "1"}},  // only used in smart cruise (ForkCruiseModes)
+    {"ForkCodeUpdates", {PERSISTENT | BACKUP, BOOL, "1"}},  // offer new camry-custom builds on the driving screen, install after the driver answers (fork/code_updated.py)
+    {"ForkCodeUpdateAnswer", {CLEAR_ON_MANAGER_START, STRING}},  // the driving screen's answer to the update card: "<offer>:now" or "<offer>:start"
+    {"ForkCodeUpdateState", {PERSISTENT, STRING}},  // that feature's memory and status (JSON), not a setting
     {"ForkRemoteSettings", {PERSISTENT | BACKUP, BOOL, "1"}},  // offer changes made in camry-settings.txt on GitHub on the driving screen (fork/remote_settingsd.py)
     {"ForkRemoteSettingsAnswer", {CLEAR_ON_MANAGER_START, STRING}},  // the driving screen's answer to its prompt: "<list>:now" or "<list>:start"
     {"ForkRemoteSettingsState", {PERSISTENT, STRING}},  // that feature's memory and status (JSON), not a setting

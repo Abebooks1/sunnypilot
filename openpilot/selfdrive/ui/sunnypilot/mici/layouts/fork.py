@@ -20,7 +20,7 @@ from openpilot.sunnypilot.fork.longitudinal import COAST_LEAD_TIME_DEFAULT, COAS
 from openpilot.sunnypilot.fork.park import settings_unlocked
 from openpilot.sunnypilot.fork.steering import (CURVE_OFFSET_DEFAULT, CURVE_OFFSET_MAX, CURVE_OFFSET_MIN, CURVE_OFFSET_STEP,
                                                 STEER_STRENGTH_DEFAULT, STEER_STRENGTH_MAX, STEER_STRENGTH_MIN, STEER_STRENGTH_STEP)
-from openpilot.sunnypilot.fork import remote_settingsd
+from openpilot.sunnypilot.fork import code_update, code_updated, remote_settingsd
 from openpilot.sunnypilot.fork.thermal import heat_summary
 from openpilot.system.ui.lib.application import FontWeight
 from openpilot.system.ui.widgets import Widget
@@ -153,6 +153,26 @@ class RemoteSettingsInfo(Widget):
     self._detail.render()
 
 
+class CodeUpdateInfo(RemoteSettingsInfo):
+  """Status of new fork builds ("ForkCodeUpdates"): the build on the comma, the last check, and what waits."""
+  def __init__(self):
+    super().__init__()
+    self._header.set_text("fork updates")
+
+  def _read(self) -> tuple[str, str]:
+    now = time.monotonic()
+    if now - self._read_at > 2:
+      self._read_at = now
+      try:
+        raw = self._params.get(code_updated.STATE_PARAM)
+        state = json.loads(raw) if raw else {}
+      except Exception:
+        state = {}
+      self._lines = code_update.status_lines(state, time.time(),  # noqa: TID251  (wall clock: the check time is saved across restarts)
+                                             self._params.get_bool(code_updated.PARAM))
+    return self._lines
+
+
 class StepParamButton(BigButton):
   """A number setting: each tap moves one step up, and past the top it wraps to the bottom (like a slider in steps)."""
   def __init__(self, text: str, param: str, low: int, high: int, step: int, default: int, unit: str, *, description: str = "",
@@ -256,6 +276,10 @@ class ForkLayoutMici(NavScroller):
     self._remote_toggle = toggle("settings from GitHub", "ForkRemoteSettings",
                                  "Checks camry-settings.txt in your GitHub fork every few minutes while the comma has internet.\n" +
                                  "Changed lines show on the driving screen with install now / at next start.")
+    self._code_info = CodeUpdateInfo()
+    self._code_toggle = toggle("fork updates on the driving screen", "ForkCodeUpdates",
+                               "Checks camry-custom on GitHub every few minutes while the comma has internet and downloads\n" +
+                               "a new build in the background. The driving screen asks: install now (in Park) or at next start.")
     self._footage_info = FootageInfo()
     self._new_pin = BigButton("new footage PIN", "", description="Makes a new PIN for the footage page.\n" +
                               "Phones and computers that used the old PIN have to enter the new one.")
@@ -308,7 +332,8 @@ class ForkLayoutMici(NavScroller):
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
                                 self._steer_strength, self._curve_toggle, self._curve_offset,
                                 *self._toggles[9:15], self._footage_info, self._toggles[15], self._new_pin,
-                                *self._toggles[16:], self._remote_info, self._remote_toggle])
+                                *self._toggles[16:], self._remote_info, self._remote_toggle,
+                                self._code_info, self._code_toggle])
 
   def _make_new_pin(self):
     try:
@@ -328,6 +353,8 @@ class ForkLayoutMici(NavScroller):
     self._seatbelt_toggle.refresh()
     self._remote_toggle.refresh()
     self._remote_info.refresh()
+    self._code_toggle.refresh()
+    self._code_info.refresh()
     self._classic_min_speed._load_value()
     self._nudge_point._load_value()
     self._nudge_strength._load_value()

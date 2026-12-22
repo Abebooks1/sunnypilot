@@ -65,6 +65,18 @@ function launch {
     fi
   fi
 
+  # camry fork: a fork update the driver answered on the driving screen (or one cut off by switching the car off) goes
+  # in here, before anything starts; then this script starts again from the new build. Never stops the start-up.
+  if [ -z "$FORK_UPDATE_RAN" ] && { [ -f /data/fork_update/install_at_start.json ] || [ -f /data/fork_update/installing.json ]; }; then
+    export FORK_UPDATE_RAN=1
+    cd "$DIR"
+    if timeout 900 python3 "$DIR/openpilot/sunnypilot/fork/code_update.py" boot; then
+      echo "Fork update installed, restarting launch script"
+      unset AGNOS_VERSION
+      exec "$DIR/launch_chffrplus.sh"
+    fi
+  fi
+
   # handle pythonpath
   ln -sfn "$(pwd)" /data/pythonpath
   export PYTHONPATH="$PWD"

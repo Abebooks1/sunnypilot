@@ -3,6 +3,10 @@ Camry fork: the driving screen's question about changes made in camry-settings.t
 (fork/remote_settingsd.py). It lists the waiting changes and asks "install now" or "at next start"; the answer goes
 back through the ForkRemoteSettingsAnswer param. Nothing is applied until the driver taps one.
 
+The same card asks about a new fork build (fork/code_updated.py): it lists the build's commits and the answer goes back
+through ForkCodeUpdateAnswer. Settings are asked first when both wait. While a build installs, the card says so (no
+buttons) until the comma restarts.
+
 It fills the whole screen (the user found the first, smaller card too small; 22 Dec 2026). It still stays out of the
 way of sunnypilot's own alerts: augmented_road_view doesn't draw it while an alert shows, and the road view comes back
 the moment it's answered.
@@ -13,7 +17,7 @@ import time
 import raylib_nb as rl
 
 from openpilot.common.params import Params
-from openpilot.sunnypilot.fork import remote_settingsd
+from openpilot.sunnypilot.fork import code_update, code_updated, remote_settingsd
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 
@@ -34,10 +38,43 @@ LATER_BG = rl.Color(255, 255, 255, 45)
 PRESSED = rl.Color(255, 255, 255, 60)
 TITLE = "settings from GitHub"
 NOW_LABEL, LATER_LABEL = "install now", "at next start"
+SETTINGS, CODE, NOTICE = "settings", "code", "notice"
+INSTALLING_TITLE = "installing fork update"
+INSTALLING_LINES = ["the comma restarts in a moment", "then builds the new version"]
 
 
 def answer_value(offer: int, choice: str) -> str:
   return f"{offer}:{choice}"
+
+
+def read_state(params, state_param: str, enabled_param: str) -> tuple[dict, bool]:
+  try:
+    raw = params.get(state_param)
+    state = json.loads(raw) if raw else {}
+    return (state if isinstance(state, dict) else {}), bool(params.get_bool(enabled_param))
+  except Exception:
+    return {}, False
+
+
+def choose(params, answered: dict) -> tuple[str, int | None, str, list[str], bool]:
+  """(source, offer, title, lines, no_buttons): settings first, then a new fork build, then an install under way, then
+  how the last install ended (shown once, a tap hides it)."""
+  state, enabled = read_state(params, remote_settingsd.STATE_PARAM, remote_settingsd.PARAM)
+  offer = remote_settingsd.prompt_offer(state) if enabled else None
+  if offer is not None and offer != answered.get(SETTINGS):
+    return SETTINGS, offer, TITLE, remote_settingsd.prompt_lines(state, MAX_LINES), False
+  state, enabled = read_state(params, code_updated.STATE_PARAM, code_updated.PARAM)
+  if not enabled:
+    return SETTINGS, None, TITLE, [], False
+  if code_update.installing(state, time.time()):  # noqa: TID251  (wall clock, saved by the background process)
+    return CODE, None, INSTALLING_TITLE, list(INSTALLING_LINES), True
+  offer = code_update.prompt_offer(state)
+  if offer is not None and offer != answered.get(CODE):
+    return CODE, offer, code_update.prompt_title(state), code_update.prompt_lines(state, MAX_LINES), False
+  ended = code_update.notice(state, time.time())  # noqa: TID251  (wall clock, saved by the background process)
+  if ended is not None and ended[0] != answered.get(NOTICE):
+    return NOTICE, None, ended[1], ended[2][:MAX_LINES], True
+  return SETTINGS, None, TITLE, [], False
 
 
 class SettingsPrompt:
@@ -45,8 +82,13 @@ class SettingsPrompt:
     self._params = params if params is not None else Params()
     self._read_at = -1e9
     self._offer: int | None = None
+    self._source = SETTINGS
+    self._title = TITLE
+    self._installing = False
     self._lines: list[str] = []
-    self._answered: int | None = None   # hides the card at once, before the background process takes the answer
+    # hides the card at once, before the process takes the answer (NOTICE: the "installed" card the driver tapped away)
+    self._answered: dict[str, float | None] = {SETTINGS: None, CODE: None, NOTICE: None}
+    self._notice_at: float | None = None
     self._card: rl.Rectangle | None = None
     self._now_rect: rl.Rectangle | None = None
     self._later_rect: rl.Rectangle | None = None
@@ -59,20 +101,14 @@ class SettingsPrompt:
     if now - self._read_at < READ_PERIOD:
       return
     self._read_at = now
-    try:
-      raw = self._params.get(remote_settingsd.STATE_PARAM)
-      state = json.loads(raw) if raw else {}
-      enabled = self._params.get_bool(remote_settingsd.PARAM)
-    except Exception:
-      state, enabled = {}, False
-    offer = remote_settingsd.prompt_offer(state) if enabled else None
-    if offer is not None and offer == self._answered:
-      offer = None
-    self._offer = offer
-    self._lines = remote_settingsd.prompt_lines(state, MAX_LINES) if offer is not None else []
+    self._source, self._offer, self._title, self._lines, self._installing = choose(self._params, self._answered)
+    self._notice_at = None
+    if self._source == NOTICE:
+      ended = code_update.notice(read_state(self._params, code_updated.STATE_PARAM, code_updated.PARAM)[0], time.time())  # noqa: TID251
+      self._notice_at = ended[0] if ended else None
 
   def showing(self) -> bool:
-    return self._offer is not None
+    return self._offer is not None or self._installing
 
   # ---- taps (augmented_road_view hands them over) ----
   def hit(self, pos) -> bool:
@@ -90,11 +126,17 @@ class SettingsPrompt:
     self._pressed = self._button_at(pos)
 
   def release(self, pos) -> None:
+    if self._source == NOTICE and self._notice_at is not None:  # a tap hides how the install ended
+      self._answered[NOTICE] = self._notice_at
+      self._installing = False
+      self._pressed = None
+      return
     choice = self._button_at(pos)
     if choice is not None and choice == self._pressed and self._offer is not None:
       try:
-        self._params.put(remote_settingsd.ANSWER_PARAM, answer_value(self._offer, choice))
-        self._answered = self._offer
+        param = code_updated.ANSWER_PARAM if self._source == CODE else remote_settingsd.ANSWER_PARAM
+        self._params.put(param, answer_value(self._offer, choice))
+        self._answered[self._source] = self._offer
         self._offer = None
       except Exception:
         pass
@@ -118,7 +160,7 @@ class SettingsPrompt:
     self._card = card
     rl.draw_rectangle_rec(card, CARD_BG)
     x, y = card.x + PAD, card.y + PAD
-    rl.draw_text_ex(self._title_font, TITLE, rl.Vector2(x, y), TITLE_SIZE, 0, TITLE_COLOR)
+    rl.draw_text_ex(self._title_font, self._title, rl.Vector2(x, y), TITLE_SIZE, 0, TITLE_COLOR)
     y += TITLE_SIZE + 10
     max_w = card.width - 2 * PAD
     for line in self._lines:
@@ -127,6 +169,9 @@ class SettingsPrompt:
         text = text[:-2].rstrip() + "…"
       rl.draw_text_ex(self._line_font, text, rl.Vector2(x, y), LINE_SIZE, 0, LINE_COLOR)
       y += LINE_SIZE + LINE_GAP
+    if self._offer is None:  # installing: nothing to answer
+      self._now_rect = self._later_rect = None
+      return
     bw = (card.width - 2 * PAD - BUTTON_GAP) / 2
     by = card.y + card.height - PAD - BUTTON_H
     self._now_rect = rl.Rectangle(x, by, bw, BUTTON_H)

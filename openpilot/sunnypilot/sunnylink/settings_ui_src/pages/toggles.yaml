@@ -327,3 +327,9 @@ sections:
     description: Checks camry-settings.txt at the top of your GitHub fork's camry-custom branch every few minutes while
       the comma has internet. When lines have changed, the driving screen lists them and asks to install now or at the
       next start. Driving settings wait until cruise and steering are disengaged. Lines you don't change are left alone.
+  - key: ForkCodeUpdates
+    widget: toggle
+    title: Fork Updates on the Driving Screen
+    description: Checks your GitHub fork's camry-custom branch every few minutes while the comma has internet and
+      downloads a new build in the background. The driving screen lists the new commits and asks to install now (once
+      the car is in Park) or at the next start. Nothing installs before you answer; a failed install goes back to the old build.

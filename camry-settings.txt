@@ -124,3 +124,7 @@ ForkFootagePage = on
 # keep cabin video on device: on or off. Default on.
 # Driver camera video is never uploaded.
 ForkCabinCamLocalOnly = on
+
+# fork updates on the driving screen: on or off. Default on.
+# New camry-custom builds download by themselves; the screen asks install now or at next start.
+ForkCodeUpdates = on

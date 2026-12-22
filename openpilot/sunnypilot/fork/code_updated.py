@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""
+Camry fork: background process for new builds of the fork (camry-custom on GitHub). Git work is in fork/code_update.py.
+
+Whenever the comma has internet (car on or off) it asks GitHub every few minutes whether camry-custom has a newer commit.
+If it has, it downloads all of it in the background (code, submodules incl. the panda code, model files), and the
+driving screen shows the same full-screen card as settings from GitHub: the new commits and "install now" /
+"at next start". Nothing is installed before the driver answers.
+- install now: installs as soon as the car is in Park (stopped, nothing engaged) or off, then restarts the comma. Tapped
+  while driving, it waits for Park; if the car is switched off first, it installs at the next start.
+- at next start: launch_chffrplus.sh installs it at the next start, before openpilot starts.
+Either way the comma then builds and pandad flashes the panda like after an update over ssh. A failed install goes back
+to the old build and the camry fork page says why. While this is on, sunnypilot's own updater stays off, so the two
+never touch the same files.
+"""
+import json
+import os
+import time
+
+from openpilot.sunnypilot.fork import code_update as cu
+
+PARAM = "ForkCodeUpdates"
+STATE_PARAM = "ForkCodeUpdateState"
+ANSWER_PARAM = "ForkCodeUpdateAnswer"   # from the screen: "<offer>:now" or "<offer>:start"
+NOW, AT_START = cu.NOW, cu.AT_START
+
+CHECK_PERIOD = 300.     # s between checks after a good one
+RETRY_PERIOD = 120.     # s after a failed one
+FIRST_CHECK_DELAY = 45. # s after start, out of the way while the car starts up
+LOOP_PERIOD = 0.5
+STOCK_FINALIZED_FLAG = "/data/safe_staging/finalized/.overlay_consistent"
+
+
+class CodeUpdater:
+  # wall-clock time on purpose: the page shows how long ago the last check was, across restarts
+  def __init__(self, params, repo: str = cu.REPO_DIR, clock=time.time, installer=None, preparer=None,  # noqa: TID251
+               rebooter=None):
+    self.params = params
+    self.repo = repo
+    self.clock = clock
+    self.installer = installer or cu.install
+    self.preparer = preparer or cu.prepare
+    self.rebooter = rebooter or _reboot
+    self.state = self._load()
+
+  def _load(self) -> dict:
+    try:
+      raw = self.params.get(STATE_PARAM)
+      state = json.loads(raw) if raw else {}
+    except (TypeError, ValueError):
+      state = {}
+    for key, default in (("current", ""), ("target", ""), ("subjects", []), ("count", 0), ("needs_network", False),
+                         ("pending", False), ("offer", 0), ("decision", None), ("blocked", []), ("error", None),
+                         ("checked", 0.), ("failed_target", ""), ("phase", "idle"), ("last", {}), ("notice", {})):
+      state.setdefault(key, default)
+    if state["phase"] != "idle":
+      state["phase"] = "idle"  # a restart mid-way: the next check sorts it out
+    return state
+
+  def save(self) -> None:
+    try:
+      self.params.put(STATE_PARAM, json.dumps(self.state, separators=(",", ":")))
+    except Exception:
+      pass
+
+  # ---- after a start ----
+  def startup(self) -> None:
+    """Takes in what the start-up install did, and where the checkout is now."""
+    if self.state["notice"].pop("after_restart", False):
+      self.state["notice"]["at"] = self.clock()
+    result = cu.read_json(cu.RESULT_NAME)
+    if result:
+      self.take_result(result)
+      cu.remove_file(cu.RESULT_NAME)
+    try:
+      self.state["current"] = cu.head(self.repo)
+    except cu.UpdateError:
+      pass
+    if self.state["pending"] and self.state["target"] and self.state["target"] == self.state["current"]:
+      self.state["pending"] = False
+      self.state["decision"] = None
+    if not self.state["pending"] or self.state["decision"] is None:
+      cu.remove_file(cu.REQUEST_NAME)
+    try:  # sunnypilot's own updater is off while this runs; an update it left ready must not be swapped in
+      os.unlink(STOCK_FINALIZED_FLAG)
+    except OSError:
+      pass
+
+  def take_result(self, result: dict) -> None:
+    self.state["last"] = {k: result.get(k) for k in ("ok", "from", "to", "why", "rolled_back", "at")}
+    started = bool(result.get("from")) and result.get("ok") is not None
+    kept_old = not result.get("ok") and (result.get("rolled_back") or not result.get("recovered"))
+    self.state["notice"] = {"ok": bool(result.get("ok")), "to": result.get("to"), "why": result.get("why"),
+                            "kept_old": bool(kept_old), "at": self.clock()} if started else {}
+    if result.get("ok"):
+      self.state["pending"] = False
+      self.state["decision"] = None
+      self.state["error"] = None
+      self.state["failed_target"] = ""
+    else:
+      to = str(result.get("to") or "")
+      if result.get("retry"):
+        self.state["pending"] = False   # downloaded again at the next check, then asked again
+        self.state["decision"] = None
+      else:
+        self.state["failed_target"] = to  # not offered again; a newer commit is
+        self.state["pending"] = False
+        self.state["decision"] = None
+
+  # ---- GitHub ----
+  def check(self) -> bool:
+    """One look at GitHub (and a download when there's something new). True when GitHub was reached."""
+    try:
+      remote = cu.remote_head(self.repo)
+      self.state["checked"] = self.clock()
+      self.state["error"] = None
+      self.state["current"] = cu.head(self.repo)
+      if remote == self.state["current"]:
+        self._clear_offer()
+        self.state["blocked"] = []
+        return True
+      if remote == self.state["target"] and (self.state["pending"] or remote == self.state["failed_target"]):
+        return True  # already downloaded and offered (or it failed and isn't offered again)
+      self.state["phase"] = "downloading"
+      self.save()
+      p = self.preparer(self.repo, remote)
+      self.state["phase"] = "idle"
+      self.state["current"] = p.current
+      if p.status in ("up_to_date", "ahead"):
+        self._clear_offer()
+        self.state["blocked"] = []
+      elif p.status == "blocked":
+        self._clear_offer()
+        self.state["target"] = p.target
+        self.state["blocked"] = p.blocked[:5]
+      else:
+        self.state["blocked"] = []
+        self._new_offer(p)
+      return True
+    except cu.UpdateError as e:
+      self.state["phase"] = "idle"
+      self.state["error"] = str(e)[:160]
+    except Exception as e:  # never let a surprise stop the process; the page shows it
+      self.state["phase"] = "idle"
+      self.state["error"] = f"unexpected: {type(e).__name__}"
+    return False
+
+  def _clear_offer(self) -> None:
+    if self.state["pending"]:
+      cu.remove_file(cu.REQUEST_NAME)
+    self.state["pending"] = False
+    self.state["decision"] = None
+
+  def _new_offer(self, p) -> None:
+    same = p.target == self.state["target"] and self.state["pending"]
+    self.state.update(target=p.target, subjects=p.subjects[:cu.MAX_SUBJECTS], count=p.count, needs_network=p.needs_network)
+    if p.target == self.state["failed_target"]:
+      self.state["pending"] = False
+      return
+    if not same:
+      cu.remove_file(cu.REQUEST_NAME)
+      self.state["pending"] = True
+      self.state["offer"] += 1      # the screen asks again, about the whole new list
+      self.state["decision"] = None
+
+  # ---- the driver's answer ----
+  def take_answer(self, answer: str | None) -> bool:
+    if not answer:
+      return False
+    offer, _, choice = str(answer).partition(":")
+    if choice not in (NOW, AT_START) or offer != str(self.state["offer"]) or not self.state["pending"]:
+      return False
+    self.state["decision"] = choice
+    try:  # both answers install at the next start if nothing else has by then
+      cu.write_request(self.state["target"], self.state["current"], bool(self.state["needs_network"]))
+    except OSError:
+      pass
+    return True
+
+  def step(self, can_install_now: bool) -> bool:
+    """can_install_now: car off, or in Park, stopped and not engaged. Installs a "now" answer. True when state changed."""
+    if not (self.state["pending"] and self.state["decision"] == NOW and can_install_now):
+      return False
+    self.state["phase"] = "installing"
+    self.state["phase_at"] = self.clock()
+    self.save()
+    result = self.installer(self.repo, self.state["target"], allow_network=bool(self.state["needs_network"]))
+    self.state["phase"] = "idle"
+    if result.get("ok"):
+      cu.remove_file(cu.REQUEST_NAME)
+      self.take_result(result)
+      self.state["notice"]["after_restart"] = True  # "installed" shows once the comma is back up
+      self.state["current"] = self.state["target"]
+      self.state["phase"] = "installing"  # the card says so until the restart
+      self.state["phase_at"] = self.clock()
+      self.save()
+      self.rebooter()
+      return True
+    cu.remove_file(cu.REQUEST_NAME)
+    self.take_result(result)
+    return True
+
+
+def _reboot() -> None:
+  try:
+    from openpilot.common.hardware import HARDWARE
+    HARDWARE.reboot(reason="fork update")
+  except Exception:
+    os.system("sudo reboot")
+
+
+def main() -> None:
+  try:
+    os.nice(19)
+  except OSError:
+    pass
+  try:  # disk too: idle class, so logging never waits on a download
+    import subprocess
+    subprocess.run(["ionice", "-c", "3", "-p", str(os.getpid())], capture_output=True, timeout=5)
+  except Exception:
+    pass
+  import openpilot.cereal.messaging as messaging
+  from openpilot.common.params import Params
+  from openpilot.sunnypilot.fork.park import PARK_SERVICES, is_offroad, parked_idle_sm
+
+  params = Params()
+  updater = CodeUpdater(params)
+  updater.startup()
+  updater.save()
+  sm = messaging.SubMaster(list(PARK_SERVICES))
+  next_check = time.monotonic() + FIRST_CHECK_DELAY
+  while True:
+    sm.update(0)
+    dirty = False
+    try:
+      answer = params.get(ANSWER_PARAM)
+    except Exception:
+      answer = None
+    if answer:
+      dirty = updater.take_answer(answer)
+      try:
+        params.remove(ANSWER_PARAM)
+      except Exception:
+        pass
+    can_install = is_offroad(params) or parked_idle_sm(sm)
+    dirty = updater.step(can_install) or dirty
+    now = time.monotonic()
+    if now >= next_check:
+      ok = updater.check()
+      next_check = time.monotonic() + (CHECK_PERIOD if ok else RETRY_PERIOD)
+      dirty = True
+    if dirty:
+      updater.save()
+    time.sleep(LOOP_PERIOD)
+
+
+if __name__ == "__main__":
+  main()
