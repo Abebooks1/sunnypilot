@@ -83,7 +83,7 @@ ForkNudgeStrength = firm
 
 # steering strength (driving): 70 to 150 %, steps of 10. Default 100.
 # Torque asked for per curve, 100 = stock. Higher turns in harder; the panda's 1500 torque cap stays.
-ForkSteerStrength = 130
+ForkSteerStrength = 150
 
 # hold lane position in curves (driving): on or off. Default on.
 # Stops the car cutting toward the inside of curves. off = the model's own line (stock).
@@ -91,7 +91,7 @@ ForkCurveCentring = on
 
 # curve position (driving): -30 to 50 cm, steps of 10. Default 0.
 # cm toward the outside of curves, minus = inside, 0 = lane centre. Used only with the line above on.
-ForkCurveOffset = 0
+ForkCurveOffset = 10
 
 # brake glow: on or off. Default on.
 # Red glow along the bottom of the screen while braking.
