@@ -83,7 +83,7 @@ ForkNudgeStrength = firm
 
 # steering strength (driving): 70 to 150 %, steps of 10. Default 100.
 # Torque asked for per curve, 100 = stock. Higher turns in harder; the panda's 1500 torque cap stays.
-ForkSteerStrength = 100
+ForkSteerStrength = 130
 
 # hold lane position in curves (driving): on or off. Default on.
 # Stops the car cutting toward the inside of curves. off = the model's own line (stock).
