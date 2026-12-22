@@ -2,12 +2,13 @@
 """
 Camry fork: background process for new builds of the fork (camry-custom on GitHub). Git work is in fork/code_update.py.
 
-Whenever the comma has internet (car on or off) it asks GitHub every few minutes whether camry-custom has a newer commit.
+Whenever the comma has internet (car on or off) it asks GitHub every 3 minutes whether camry-custom has a newer commit.
 If it has, it downloads all of it in the background (code, submodules incl. the panda code, model files), and the
 driving screen shows the same full-screen card as settings from GitHub: the new commits and "install now" /
 "at next start". Nothing is installed before the driver answers.
-- install now: installs as soon as the car is in Park (stopped, nothing engaged) or off, then restarts the comma. Tapped
-  while driving, it waits for Park; if the car is switched off first, it installs at the next start.
+- install now: installs at once and restarts the comma, also while driving (user's choice, 22 Dec 2026: "Install even
+  driving"; sunnypilot and lane keeping are off while the comma restarts and builds). If the car is switched off
+  before it's done, it installs at the next start.
 - at next start: launch_chffrplus.sh installs it at the next start, before openpilot starts.
 Either way the comma then builds and pandad flashes the panda like after an update over ssh. A failed install goes back
 to the old build and the camry fork page says why. While this is on, sunnypilot's own updater stays off, so the two
@@ -24,9 +25,9 @@ STATE_PARAM = "ForkCodeUpdateState"
 ANSWER_PARAM = "ForkCodeUpdateAnswer"   # from the screen: "<offer>:now" or "<offer>:start"
 NOW, AT_START = cu.NOW, cu.AT_START
 
-CHECK_PERIOD = 300.     # s between checks after a good one
-RETRY_PERIOD = 120.     # s after a failed one
-FIRST_CHECK_DELAY = 45. # s after start, out of the way while the car starts up
+CHECK_PERIOD = 180.     # s between checks after a good one (user, 22 Dec: every 3 minutes)
+RETRY_PERIOD = 60.      # s after a failed one (no internet is the usual reason)
+FIRST_CHECK_DELAY = 20. # s after start, out of the way while the car starts up
 LOOP_PERIOD = 0.5
 STOCK_FINALIZED_FLAG = "/data/safe_staging/finalized/.overlay_consistent"
 
@@ -177,9 +178,9 @@ class CodeUpdater:
       pass
     return True
 
-  def step(self, can_install_now: bool) -> bool:
-    """can_install_now: car off, or in Park, stopped and not engaged. Installs a "now" answer. True when state changed."""
-    if not (self.state["pending"] and self.state["decision"] == NOW and can_install_now):
+  def step(self) -> bool:
+    """Installs a "now" answer at once (car on, off or driving). True when the state changed."""
+    if not (self.state["pending"] and self.state["decision"] == NOW):
       return False
     self.state["phase"] = "installing"
     self.state["phase_at"] = self.clock()
@@ -219,18 +220,13 @@ def main() -> None:
     subprocess.run(["ionice", "-c", "3", "-p", str(os.getpid())], capture_output=True, timeout=5)
   except Exception:
     pass
-  import openpilot.cereal.messaging as messaging
   from openpilot.common.params import Params
-  from openpilot.sunnypilot.fork.park import PARK_SERVICES, is_offroad, parked_idle_sm
-
   params = Params()
   updater = CodeUpdater(params)
   updater.startup()
   updater.save()
-  sm = messaging.SubMaster(list(PARK_SERVICES))
   next_check = time.monotonic() + FIRST_CHECK_DELAY
   while True:
-    sm.update(0)
     dirty = False
     try:
       answer = params.get(ANSWER_PARAM)
@@ -242,8 +238,7 @@ def main() -> None:
         params.remove(ANSWER_PARAM)
       except Exception:
         pass
-    can_install = is_offroad(params) or parked_idle_sm(sm)
-    dirty = updater.step(can_install) or dirty
+    dirty = updater.step() or dirty
     now = time.monotonic()
     if now >= next_check:
       ok = updater.check()

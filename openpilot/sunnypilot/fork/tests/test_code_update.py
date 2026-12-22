@@ -345,12 +345,12 @@ def test_new_build_is_offered_once(h):
   assert h.prepared == [h.remote] and h.u.state["offer"] == 1
 
 
-def test_now_waits_for_park_then_installs_and_restarts(h):
+def test_now_installs_at_once_even_driving_and_restarts(h):
   h.u.check()
+  assert not h.u.step() and h.installs == []                   # nothing before the answer
   assert h.u.take_answer("1:now")
-  assert cu.read_json(cu.REQUEST_NAME)["target"] == h.remote   # switched off before Park: next start installs it
-  assert not h.u.step(False) and h.installs == []
-  assert h.u.step(True)
+  assert cu.read_json(cu.REQUEST_NAME)["target"] == h.remote   # switched off before it's done: next start installs it
+  assert h.u.step()
   assert h.installs == [h.remote] and h.reboots == 1
   assert not h.u.state["pending"] and h.u.state["last"]["ok"]
   assert cu.read_json(cu.REQUEST_NAME) is None
@@ -370,7 +370,7 @@ def test_now_waits_for_park_then_installs_and_restarts(h):
 def test_at_next_start_leaves_it_to_the_start(h):
   h.u.check()
   assert h.u.take_answer("1:start")
-  assert not h.u.step(True) and h.installs == []
+  assert not h.u.step() and h.installs == []
   assert cu.read_json(cu.REQUEST_NAME)["target"] == h.remote
 
 
@@ -395,7 +395,7 @@ def test_failed_install_is_not_offered_again(h):
                       "rolled_back": False}
   h.u.check()
   h.u.take_answer("1:now")
-  h.u.step(True)
+  h.u.step()
   assert h.reboots == 0 and not h.u.state["pending"] and h.u.state["failed_target"] == h.remote
   h.u.check()
   assert not h.u.state["pending"] and cu.prompt_offer(h.u.state) is None
@@ -409,7 +409,7 @@ def test_retryable_failure_downloads_and_asks_again(h):
   h.install_result = {"ok": False, "why": "not downloaded yet: opendbc_repo 1234567", "retry": True}
   h.u.check()
   h.u.take_answer("1:now")
-  h.u.step(True)
+  h.u.step()
   h.u.check()
   assert h.prepared == [h.remote, h.remote] and h.u.state["pending"] and h.u.state["offer"] == 2
 
@@ -463,12 +463,17 @@ def test_page_texts():
   base = {"current": "a" * 40, "checked": 1000.0, "target": "b" * 40}
   assert cu.status_lines({}, 0, enabled=False) == ("turned off", "toggle is below")
   assert cu.status_lines(dict(base, pending=True, decision="now"), 1050.0) == ("aaaaaaa, checked just now",
-                                                                               "bbbbbbb installs once in Park")
+                                                                               "bbbbbbb installing now")
   assert cu.status_lines(dict(base, pending=True, decision="start"), 1100.0)[1] == "bbbbbbb installs at next start"
   assert cu.status_lines(dict(base, blocked=["code.py"]), 1100.0)[1] == "bbbbbbb blocked by local edits: code.py"
 
 
 # ---------------- wiring ----------------
+
+def test_checks_every_3_minutes():
+  # the user's pick (22 Dec); git ls-remote isn't GitHub's 60-an-hour API, so this is well within limits
+  assert cud.CHECK_PERIOD == 180 and cud.RETRY_PERIOD <= cud.CHECK_PERIOD and cud.FIRST_CHECK_DELAY <= 30
+
 
 def test_wiring():
   procs = (OPENPILOT / "system/manager/process_config.py").read_text()
@@ -552,7 +557,7 @@ def test_screen_says_how_the_install_ended_and_a_tap_hides_it(monkeypatch):
 
 
 def test_whole_way_with_real_git(world):
-  """The background process with the real download and install: GitHub push -> card -> install now in Park."""
+  """The background process with the real download and install: GitHub push -> card -> install now -> restart."""
   params = FakeParams()
   reboots = []
   u = cud.CodeUpdater(params, repo=str(world.device), clock=lambda: 1000.0, rebooter=lambda: reboots.append(1))
@@ -562,6 +567,5 @@ def test_whole_way_with_real_git(world):
   assert u.check() and u.state["pending"] and u.state["target"] == target
   assert cu.prompt_lines(u.state) == ["Lane nudges hold the centre"]
   assert u.take_answer(f"{u.state['offer']}:now")
-  assert not u.step(False) and cu.head(str(world.device)) != target   # driving: waits
-  assert u.step(True) and reboots == [1]
+  assert u.step() and reboots == [1]
   assert cu.head(str(world.device)) == target and u.state["last"]["ok"]

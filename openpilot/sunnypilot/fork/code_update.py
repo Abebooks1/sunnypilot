@@ -14,7 +14,7 @@ Download (car on or off, lowest priority, nothing in the running code changes):
   build's own lfs.py.
 - local edits on the comma that the new build would overwrite are found here and reported; nothing is offered then.
 
-Install (only parked in Park, with the car off, or at the next start before openpilot starts):
+Install (right after the driver taps "install now", driving or not, or at the next start before openpilot starts):
 - git reset --keep: moves camry-custom to the new commit and keeps local edits to files the build doesn't change (the
   qrcode test files that show as modified are left alone); it refuses, and changes nothing, if an edit would be lost.
 - git submodule sync + update --init --recursive (everything is already downloaded, so no internet is needed), then
@@ -807,7 +807,7 @@ def status_lines(state: dict, now: float, enabled: bool = True) -> tuple[str, st
   elif state.get("pending") and decision == AT_START:
     detail = f"{target} installs at next start"
   elif state.get("pending") and decision == NOW:
-    detail = f"{target} installs once in Park"
+    detail = f"{target} installing now"
   elif last and not last.get("ok"):
     back = ", back on the old build" if last.get("rolled_back") else ""
     detail = f"{str(last.get('to') or '')[:7]} didn't install: {last.get('why') or 'unknown'}{back}"
