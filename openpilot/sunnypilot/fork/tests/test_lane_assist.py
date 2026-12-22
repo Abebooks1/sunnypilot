@@ -56,27 +56,45 @@ def test_set_car_specific_params_sets_flag():
 
 
 class TestAutoArm:
-  def test_arms_once_when_moving_forward(self):
+  def test_arms_when_moving_forward(self):
     a = AutoArm()
     assert not a.update(False, False, True, 0.0, False)  # stopped
     assert not a.update(False, False, False, 5.0, False)  # not in a forward gear
     assert a.update(False, False, True, AUTO_ARM_SPEED + 0.1, False)
-    assert not a.update(False, False, True, 10.0, False)  # once per drive
 
   def test_waits_while_blocked(self):
     a = AutoArm()
     assert not a.update(False, False, True, 5.0, True)
     assert a.update(False, False, True, 5.0, False)
 
-  def test_lane_button_before_arming_wins(self):
+  def test_comes_back_after_going_off_by_itself(self):
     a = AutoArm()
-    assert not a.update(False, True, False, 0.0, False)
-    assert not a.update(False, False, True, 10.0, False)
+    assert a.update(False, False, True, 10.0, False)
+    for _ in range(100):
+      a.update(True, False, True, 10.0, False)      # on
+    arms = [a.update(False, False, True, 10.0, False) for _ in range(int(la.REARM_DELAY / a.dt) + 5)]  # a fault
+    assert sum(arms) == 1 and not any(arms[:int(la.REARM_DELAY / a.dt) - 1])
 
-  def test_already_on(self):
+  def test_lane_button_off_stays_off(self):
     a = AutoArm()
-    assert not a.update(True, False, True, 10.0, False)
-    assert not a.update(False, False, True, 10.0, False)  # turned off later by the driver: stays off
+    a.update(True, False, True, 10.0, False)
+    assert not a.update(True, True, True, 10.0, False)      # pressed while on: driver turned it off
+    assert not any(a.update(False, False, True, 10.0, False) for _ in range(2000))
+    assert not a.update(False, True, True, 10.0, False)     # pressed again: MADS turns it on itself
+    a.update(True, False, True, 10.0, False)
+    assert not a.user_off
+
+  def test_recurring_fault_is_capped(self):
+    a = AutoArm()
+    n = 0
+    for _ in range(int(la.REARM_WINDOW / a.dt)):
+      n += a.update(False, False, True, 10.0, False)
+    assert n == la.MAX_ARMS
+
+  def test_once_per_drive_without_rearm(self):
+    a = AutoArm(rearm=False)
+    assert a.update(False, False, True, 10.0, False)
+    assert not any(a.update(False, False, True, 10.0, False) for _ in range(2000))
 
 
 def _mads_source():
@@ -154,6 +172,11 @@ def _drive_mads(fork_flag: bool):
   out["button_off"] = step(v=10., press=True)
   out["stays_off"] = step(v=10.)
   out["button_on"] = step(v=10., press=True)
+  for _ in range(3):
+    step(v=10.)
+  out["fault_off"] = step(v=10., extra=(EventName.controlsMismatch,))   # something other than the button ends it
+  for _ in range(int(3.5 / 0.01)):
+    out["after_fault"] = step(v=10.)
   return out
 
 
@@ -167,6 +190,8 @@ def test_mads_drive_with_lane_assist_main_off():
   assert out["button_off"][0] is False          # lane button turns it off with main off
   assert out["stays_off"][0] is False
   assert out["button_on"] == (True, True)       # and back on
+  assert out["fault_off"][0] is False
+  assert out["after_fault"] == (True, True)     # comes back by itself a few seconds later
 
 
 def test_mads_drive_stock_without_flag():

@@ -43,7 +43,7 @@ class Road:
 
 
 def _cs(**kw):
-  d = {'vEgo': 25., 'leftBlinker': False, 'rightBlinker': False, 'steeringPressed': False}
+  d = {'vEgo': 25., 'leftBlinker': False, 'rightBlinker': False, 'steeringPressed': False, 'steeringTorque': 0.}
   d.update(kw)
   return NS(**d)
 
@@ -258,12 +258,32 @@ def test_armed_cue_logic():
 
 
 class TestNudgeLifecycle:
-  def test_releases_when_back_inside(self):
+  def test_holds_centre_then_lets_go(self):
+    """Toyota-style: back near the line's start point isn't the end; it holds the car near the centre and lets go only
+    after it has been centred and steady for HOLD_TIME."""
     road = Road()
     n = settled(road)
     assert drive(n, road, 60, offset=0.85)[-1]
-    out = drive(n, road, 40, offset=0.3)
-    assert out[0] and not out[-1]
+    out = drive(n, road, 50, offset=0.)          # back to the centre (0.4 m/s, about 2.1 s), then steady
+    assert all(out) and n.phase == nlk.HOLD     # still holding well after reaching the line's start point
+    out = drive(n, road, int((nlk.HOLD_TIME + 1.) / 0.05), offset=0.)
+    assert not out[-1]                          # let go once centred and steady for HOLD_TIME
+    held = out.index(False) * n.dt + 50 * 0.05 - 2.1
+    assert nlk.HOLD_TIME <= held + 0.5
+
+  def test_no_letting_go_while_swinging(self):
+    road = Road(step=0.01)                       # 0.2 m/s sideways, faster than CENTRE_SPEED
+    n = settled(road)
+    assert drive(n, road, 120, offset=0.85)[-1]
+    out = drive(n, road, int(nlk.HOLD_TIME / 0.05) + 20, offset=-0.6)  # swinging through the centre
+    assert all(out)
+
+  def test_swing_to_other_line_corrects_from_that_side(self):
+    road = Road()
+    n = settled(road)
+    assert drive(n, road, 60, offset=0.85)[-1] and n.side == nlk.RIGHT
+    out = drive(n, road, 120, offset=-0.85)      # over to the left line without letting go
+    assert all(out) and n.side == nlk.LEFT and n.push_accel < 0.   # now pushes to the right
 
   def test_never_longer_than_max(self):
     road = Road()
@@ -282,7 +302,10 @@ class TestNudgeLifecycle:
     road = Road()
     n2 = settled(road)
     assert drive(n2, road, 60, offset=0.9)[-1]
-    assert not drive(n2, road, 1, offset=0.9, cs=_cs(steeringPressed=True))[-1]
+    # the driver steering the same way as the nudge (back toward the centre: right line, so to the left, +torque) helps
+    assert drive(n2, road, 5, offset=0.9, cs=_cs(steeringPressed=True, steeringTorque=150.))[-1]
+    # steering toward the line ends it
+    assert not drive(n2, road, 1, offset=0.9, cs=_cs(steeringPressed=True, steeringTorque=-150.))[-1]
     # no nudge right after the driver steered
     assert not any(drive(n2, road, int(nlk.OVERRIDE_COOLDOWN / 0.05) - 2, offset=0.9))
 
@@ -310,8 +333,9 @@ class TestPush:
     n = settled(road)
     drive(n, road, 230, offset=offset_for_right_gap(TRIGGER_POINTS[1] - 0.05))
     road.step = 0.025   # 0.5 m/s back toward the lane centre
-    drive(n, road, 6, offset=0.)
-    assert n.active and n.push_accel == 0.
+    drive(n, road, 20, offset=0.)
+    # no more push away from the line; holding now, it damps the swing instead (a little to the right, toward the line)
+    assert n.active and n.phase == nlk.HOLD and n.push_accel < 0.
     road = Road(step=0.004)
     n = settled(road)
     drive(n, road, 230, offset=-offset_for_right_gap(TRIGGER_POINTS[1] - 0.05))
@@ -410,3 +434,43 @@ def test_path_drift_follows_openpilots_curvature_sign():
   k = 2 * (nlk.PATH_TRIGGERS[1] + 0.1) / 25. ** 2
   out = drive(n, road, 40, offset=0., prob=0.1, plan_y1=0., curvature=k)
   assert out[-1] and n.side == nlk.RIGHT and n.curvature_offset(25.) < 0.   # pushes back left
+
+
+
+def closed_loop(strength, point, drift, side=1, seconds=20., v_ego=25.):
+  """The car drifts toward a line with nobody steering. While a nudge steers: model path (stand-in: PD toward the lane
+  centre) + push, through a 0.3 s actuator lag. Returns (furthest toward the first line, furthest toward the other),
+  up to 2 s after the nudge lets go."""
+  n = NudgeLaneKeep()
+  n.set_options(point, strength)
+  road = Road(step=10.)
+  y, v, a = 0., drift * side, 0.
+  ys, model, was_active, released_at = [], None, False, None
+  cs = NS(vEgo=v_ego, leftBlinker=False, rightBlinker=False, steeringPressed=False, steeringTorque=0.)
+  for i in range(int(seconds / n.dt)):
+    if i % CTRL_PER_MODEL == 0:
+      model = road.model(y, jump=True)
+    active = n.should_nudge(model, cs, None)
+    if was_active and not active and released_at is None:
+      released_at = i
+    was_active = was_active or active
+    if released_at is not None and i - released_at > 2. / n.dt:
+      break   # after letting go nobody steers here (no driver, no heading): only the nudge itself is judged
+    a_cmd = (-0.35 * y - 1.0 * v - n.push_accel) if active else 0.   # y and v right-positive, push_accel left-positive
+    a += (a_cmd - a) * n.dt / 0.3
+    v += a * n.dt
+    y += v * n.dt
+    ys.append(y * side)
+  return max(ys), -min(ys)
+
+
+def test_closed_loop_no_swing_to_the_other_line():
+  """User, 22 Dec: early + strong pushed them from one line all the way to the other. Tyre on the line is about
+  0.88 m from the centre in a 3.6 m lane (car half width 0.92)."""
+  for strength in range(3):
+    for point in range(3):
+      for drift in (0.2, 0.35, 0.5):
+        for side in (1, -1):
+          toward, other = closed_loop(strength, point, drift, side)
+          assert other < 0.5, (strength, point, drift, side, other)
+          assert toward < 1.15, (strength, point, drift, side, toward)
