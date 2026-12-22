@@ -281,8 +281,8 @@ class ForkLayoutMici(NavScroller):
                                                           "Tap to step up by 5 km/h, it wraps after 180.")
     self._classic_min_speed.set_enabled(lambda: _unlocked() and self._classic_min_toggle._checked)
     self._nudge_point = BigMultiParamToggle("nudge starts", "ForkNudgePoint", ["early", "at the line", "late"],
-                                            description="When a lane keeping nudge starts. early: the tyre is about 10 cm from the line.\n" +
-                                                        "at the line: the tyre reaches the paint. late: the tyre is about halfway onto it.")
+                                            description="When a lane keeping nudge starts. early: the tyre is about 30 cm from the line.\n" +
+                                                        "line: about 15 cm before it. late: the tyre reaches the line.")
     self._nudge_point.set_enabled(_unlocked)
     self._nudge_strength = BigMultiParamToggle("nudge strength", "ForkNudgeStrength", ["gentle", "firm", "strong"],
                                                description="How hard a nudge steers you back from the line.\n" +

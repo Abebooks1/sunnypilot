@@ -81,16 +81,17 @@ class TestTriggerPoint:
     n = settled(road)
     assert not any(drive(n, road, 100, offset=0.))
 
-  def test_no_nudge_before_the_line(self):
-    road = Road()
+  def test_no_nudge_short_of_the_start_point(self):
+    road = Road(step=0.004)  # slow drift (0.08 m/s), so the look ahead adds only 4 cm
     n = settled(road)
-    assert not any(drive(n, road, 60, offset=offset_for_right_gap(TRIGGER_POINTS[1] + 0.12)))
+    assert not any(drive(n, road, 250, offset=offset_for_right_gap(TRIGGER_POINTS[1] + 0.08)))
 
-  def test_old_start_point_is_now_quiet(self):
-    # the first version started 1.15 m from the line's middle (tyre about 17 cm from the paint)
-    road = Road()
+  def test_starts_before_the_line_now(self):
+    """User, 22 Dec: "early" (then 1.10 m) acted at the line. The default now starts further out than that."""
+    road = Road(step=0.004)
     n = settled(road)
-    assert not any(drive(n, road, 60, offset=offset_for_right_gap(1.15)))
+    assert drive(n, road, 250, offset=offset_for_right_gap(1.10))[-1]
+    assert TRIGGER_POINTS[1] > 1.10 and TRIGGER_POINTS[0] > TRIGGER_POINTS[1] > TRIGGER_POINTS[2]
 
   def test_nudges_at_the_line(self):
     road = Road()
@@ -102,12 +103,16 @@ class TestTriggerPoint:
     road = Road()
     early = settled(road)
     early.set_options(0, 1)
-    assert drive(early, road, 60, offset=offset_for_right_gap(1.04))[-1]
-    road = Road(step=0.004)  # slow drift, so the short look ahead adds only a centimetre or two
+    assert drive(early, road, 60, offset=offset_for_right_gap(TRIGGER_POINTS[0] - 0.05))[-1]
+    road = Road(step=0.004)  # slow drift, so the look ahead adds only a few centimetres
+    early = settled(road)
+    early.set_options(0, 1)
+    assert not any(drive(early, road, 250, offset=offset_for_right_gap(TRIGGER_POINTS[0] + 0.08)))
+    road = Road(step=0.004)
     late = settled(road)
     late.set_options(2, 1)
-    assert not any(drive(late, road, 250, offset=offset_for_right_gap(0.95)))
-    assert drive(late, road, 60, offset=offset_for_right_gap(0.89))[-1]
+    assert not any(drive(late, road, 250, offset=offset_for_right_gap(TRIGGER_POINTS[2] + 0.06)))
+    assert drive(late, road, 60, offset=offset_for_right_gap(TRIGGER_POINTS[2] - 0.02))[-1]
 
   def test_bad_option_values_fall_back_to_defaults(self):
     n = NudgeLaneKeep()
@@ -185,8 +190,8 @@ class TestNoLines:
   """Worn paint, construction, dirt roads: road edges and the model's planned path."""
   def test_road_edge_nudges_inside_the_edge(self):
     road = Road()
-    n = settled(road, prob=0.1, edge_gap=(3., 2.))
     trigger = TRIGGER_POINTS[1] + nlk.EDGE_MARGIN
+    n = settled(road, prob=0.1, edge_gap=(3., trigger + 0.15))   # steady just outside the start point: quiet
     assert not any(drive(n, road, 60, offset=0., prob=0.1, edge_gap=(3., trigger + 0.15)))
     out = drive(n, road, 60, offset=0., prob=0.1, edge_gap=(3., trigger - 0.05))
     assert out[-1] and n.side == nlk.RIGHT and n.mode == nlk.LINE_MODE and n.push_accel > 0.
@@ -296,7 +301,7 @@ class TestNudgeLifecycle:
   def test_driver_intent_wins(self):
     road = Road()
     n = settled(road)
-    assert not any(drive(n, road, 60, offset=0.6))
+    assert not any(drive(n, road, 60, offset=0.4))
     assert not any(drive(n, road, 20, offset=0.9, cs=_cs(rightBlinker=True)))
     assert not any(drive(n, road, 5, offset=0.9))  # blinker cooldown
     road = Road()

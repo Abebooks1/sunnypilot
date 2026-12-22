@@ -129,7 +129,7 @@ SETTINGS: tuple[Setting, ...] = (
      "With no car close ahead, rolls instead of braking gently near the set speed (up to 5 km/h over downhill)."),
   _b("ForkNudgeLaneKeep", "nudge-only lane keeping",
      "Cruise button off, above 20 km/h: steer only at the lane's edge. On each drive; lane button turns it off."),
-  Setting("ForkNudgePoint", "nudge starts", "early: tyre about 10 cm from the line. line: at the paint. late: halfway on.",
+  Setting("ForkNudgePoint", "nudge starts", "early: tyre about 30 cm from the line. line: about 15 cm before it. late: at the line.",
           1, words=("early", "line", "late")),
   Setting("ForkNudgeStrength", "nudge strength", "gentle follows the lane path only; firm and strong push harder.",
           1, words=("gentle", "firm", "strong")),

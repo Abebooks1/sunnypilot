@@ -205,9 +205,9 @@ sections:
   - key: ForkNudgePoint
     widget: multiple_button
     title: Nudge Starts
-    description: When a lane keeping nudge starts. Early, the tyre is about 10 cm from the line; At the Line, the tyre reaches
-      the paint; Late, the tyre is about halfway onto it. On a road edge it keeps 25 cm more room, and on unmarked roads
-      it starts when the car heads 0.35, 0.5 or 0.65 m off the model's path within a second.
+    description: When a lane keeping nudge starts. Early, the tyre is about 30 cm from the line; At the Line, about 15 cm
+      before it; Late, the tyre reaches the line. On a road edge it keeps 25 cm more room, and on unmarked roads
+      it starts when the car heads 0.25, 0.35 or 0.5 m off the model's path within a second.
     options:
     - value: 0
       label: Early

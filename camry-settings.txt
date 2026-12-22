@@ -74,7 +74,7 @@ ForkNoLeadCoast = on
 ForkNudgeLaneKeep = on
 
 # nudge starts (driving): early, line, late. Default line.
-# early: tyre about 10 cm from the line. line: at the paint. late: halfway on.
+# early: tyre about 30 cm from the line. line: about 15 cm before it. late: at the line.
 ForkNudgePoint = early
 
 # nudge strength (driving): gentle, firm, strong. Default firm.

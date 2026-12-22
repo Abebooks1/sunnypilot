@@ -17,10 +17,10 @@ What counts as the edge of the lane, per side, from the driving model (modelV2):
 The nearer of 1 and 2 is the boundary; 3 runs alongside 2 on a side with no line.
 
 When a nudge starts (ForkNudgePoint):
-  early:       the tyre is about 10 cm from the line (path: 0.35 m off the model's path within 1 s)
-  at the line: the tyre reaches the line (default) (path: 0.5 m)
-  late:        the tyre is about halfway onto the line (path: 0.65 m)
-A short look ahead (at most 12 cm, only while drifting toward the line) makes up for the steering delay,
+  early:       the tyre is about 30 cm from the line (path: 0.25 m off the model's path within 1 s)
+  line:        the tyre is about 15 cm from the line (default) (path: 0.35 m)
+  late:        the tyre reaches the line (path: 0.5 m)
+A look ahead (0.5 s of drift, at most 25 cm, only while drifting toward the line) makes up for the steering delay,
 and the car has to stay past the start point for NEAR_CONFIRM_TIME (PATH_CONFIRM_TIME off the path).
 
 How hard it pushes (ForkNudgeStrength): while a nudge runs, push_accel adds a lateral acceleration away
@@ -50,16 +50,18 @@ from openpilot.common.realtime import DT_CTRL
 
 CAMERA_OFFSET = 0.04          # m, same as selfdrive/controls/lib/ldw.py
 # m from the car's centre line to the middle of the painted line (Camry: tyre outer edge ~0.91 m, paint ~0.15 m wide)
-TRIGGER_POINTS = (1.10, 0.99, 0.91)  # early, at the line, late
-PATH_TRIGGERS = (0.35, 0.50, 0.65)   # m off the model's path within PATH_TIME, same order
+# m from the car's centre to the middle of the line, where a nudge starts. Moved out 22 Dec 2026 (user: "early" acted at
+# the line): steering is only felt a few tenths of a second after the start, by which time the car has drifted on.
+TRIGGER_POINTS = (1.30, 1.15, 0.99)  # early (~30 cm before the line), before the line (default, ~15 cm), at the line
+PATH_TRIGGERS = (0.25, 0.35, 0.50)   # m off the model's path within PATH_TIME, same order
 NUDGE_POINT_DEFAULT = 1
 # m/s^2 of extra lateral acceleration away from the line while nudging: gentle (model path only), firm, strong
 PUSH_ACCELS = (0.0, 0.6, 1.0)
 NUDGE_STRENGTH_DEFAULT = 1
 PUSH_STOP_SPEED = 0.3         # m/s heading back from the line at which the extra push is gone
 
-PREDICT_TIME = 0.25           # s of drift looked ahead
-MAX_PREDICT = 0.12            # m
+PREDICT_TIME = 0.5            # s of drift looked ahead (about the time until the steering is felt)
+MAX_PREDICT = 0.25            # m
 NEAR_CONFIRM_TIME = 0.1       # s past the start point before a nudge starts
 MIN_SPEED = 20 * CV.KPH_TO_MS
 
@@ -85,6 +87,7 @@ RELEASE_CENTER_DIST = 0.25    # m from the lane centre that counts as centred
 HOLD_TIME = 2.0               # s centred and steady before letting go
 CENTRE_SPEED = 0.10           # m/s sideways (to the lane) that counts as steady
 ONE_LINE_CENTRE = 0.55        # m inside the start point that counts as centred when only one boundary is known
+ONE_LINE_MAX = 1.6            # m from that boundary is always enough (narrow lanes with an early start point)
 DAMP_GAIN = 1.2               # m/s^2 per m/s of sideways speed, while holding
 DAMP_DEADBAND = 0.08          # m/s
 DAMP_MAX = (0.5, 0.6, 0.8)    # m/s^2 cap of the damping, by nudge strength
@@ -345,7 +348,7 @@ class NudgeLaneKeep:
     if LEFT in self.lined and RIGHT in self.lined and LEFT in self.dists and RIGHT in self.dists:
       centred = abs((self.dists[RIGHT][0] - self.dists[LEFT][0]) / 2.) < RELEASE_CENTER_DIST
     else:
-      centred = self.side in self.dists and self.dists[self.side][0] >= self.trigger_dist + ONE_LINE_CENTRE
+      centred = self.side in self.dists and self.dists[self.side][0] >= min(self.trigger_dist + ONE_LINE_CENTRE, ONE_LINE_MAX)
     v_left = self._lateral_speed_left()
     return centred and v_left is not None and abs(v_left) < CENTRE_SPEED
 
