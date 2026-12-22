@@ -523,9 +523,14 @@ def test_status_lines():
 def test_screen_card_wiring():
   view = (OPENPILOT / "selfdrive/ui/mici/onroad/augmented_road_view.py").read_text()
   assert "SettingsPrompt()" in view and "self._settings_prompt.update()" in view
-  assert "self._render_settings_prompt(self._content_rect, alert_to_render)" in view
+  assert "self._render_settings_prompt(alert_to_render)" in view
   assert "self._settings_prompt_drawn = alert is None and self._settings_prompt.showing()" in view  # never over alerts
+  # whole screen, drawn after everything else in the road view
+  assert "self._settings_prompt.render(self.rect)" in view
+  body = view[view.index("  def _render(self, rect: rl.Rectangle):"):view.index("  def _render_settings_prompt(")]
+  assert body.rstrip().endswith("self._render_settings_prompt(alert_to_render)  # camry fork: whole screen, drawn last")
   card = (OPENPILOT / "selfdrive/ui/sunnypilot/mici/onroad/settings_prompt.py").read_text()
+  assert "card = rl.Rectangle(rect.x, rect.y, rect.width, rect.height)" in card
   assert "remote_settingsd.ANSWER_PARAM" in card and "remote_settingsd.prompt_offer" in card
   # the screen's answer format is the one the background process takes
   m = re.search(r'return f"\{offer\}:\{choice\}"', card)
@@ -534,3 +539,14 @@ def test_screen_card_wiring():
   rs.check(0.)
   assert rs.take_answer(f"{rs.state['offer']}:{rsd.AT_START}")
   assert _keys()[rsd.ANSWER_PARAM][0] == "STRING"
+
+
+def test_full_screen_card_layout_fits_the_comma_four_screen():
+  card = (OPENPILOT / "selfdrive/ui/sunnypilot/mici/onroad/settings_prompt.py").read_text()
+  v = {k: int(re.search(rf"^{k} = (\d+)", card, flags=re.M).group(1))
+       for k in ("PAD", "TITLE_SIZE", "LINE_SIZE", "LINE_GAP", "BUTTON_H", "MAX_LINES")}
+  height = 240  # comma four screen (system/ui/lib/application.py)
+  text_bottom = v["PAD"] + v["TITLE_SIZE"] + 10 + v["MAX_LINES"] * (v["LINE_SIZE"] + v["LINE_GAP"])
+  assert text_bottom <= height - v["PAD"] - v["BUTTON_H"]
+  state = {"pending": {s.key: s.default for s in sf.SETTINGS}}
+  assert len(rsd.prompt_lines(state, v["MAX_LINES"])) == v["MAX_LINES"]

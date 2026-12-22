@@ -260,8 +260,7 @@ class AugmentedRoadView(CameraView):
       self._hud_renderer.set_wheel_critical_icon(False)
       self._driver_state_renderer.set_warning(False)
       self._render_left_panel(False)
-      self._render_settings_prompt(rl.Rectangle(self.rect.x + SIDE_PANEL_WIDTH, self.rect.y,
-                                                self.rect.width - SIDE_PANEL_WIDTH, self.rect.height), None)
+      self._render_settings_prompt(None)
       return
 
     self._switch_stream_if_needed(ui_state.sm)
@@ -321,7 +320,6 @@ class AugmentedRoadView(CameraView):
     rl.end_scissor_mode()
 
     self._render_left_panel(show_navigation)
-    self._render_settings_prompt(self._content_rect, alert_to_render)
 
     # Custom UI extension point - add custom overlays here
     # Use self._content_rect for positioning within camera bounds
@@ -329,12 +327,13 @@ class AugmentedRoadView(CameraView):
       self._navigation.render(rl.Rectangle(self._content_rect.x + self._content_rect.width, self.rect.y, PANEL_WIDTH, self.rect.height))
 
     self._bookmark_icon.render(self.rect)
+    self._render_settings_prompt(alert_to_render)  # camry fork: whole screen, drawn last
 
-  def _render_settings_prompt(self, rect: rl.Rectangle, alert) -> None:
-    # camry fork: never over sunnypilot's own alerts; the card comes back once the alert has gone
+  def _render_settings_prompt(self, alert) -> None:
+    # camry fork: the whole screen, but never over sunnypilot's own alerts; the card comes back once the alert has gone
     self._settings_prompt_drawn = alert is None and self._settings_prompt.showing()
     if self._settings_prompt_drawn:
-      self._settings_prompt.render(rect)
+      self._settings_prompt.render(self.rect)
 
   def _render_offroad_text(self, rect: rl.Rectangle):
     rect = rl.Rectangle(rect.x + 8, rect.y + 8, rect.width - 16, rect.height - 16)
