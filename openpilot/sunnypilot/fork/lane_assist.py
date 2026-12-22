@@ -11,7 +11,7 @@ CarParamsSP.safetyParam. Then:
     (heartbeat rising edge). Its torque and rate limits are the same as before.
   - MADS stays on when main goes off (main off = nudges, main on = full centring), the steering wheel's lane
     assist button turns it on or off with main off too, and it is on by default: it comes on by itself, silently,
-    when the car moves forward with nothing blocking it, and again a few seconds after anything other than the lane
+    when the car moves forward with nothing blocking it, and again at once after anything other than the lane
     button turned it off (see AutoArm).
 """
 from opendbc.car.toyota.values import ToyotaFlags
@@ -31,15 +31,15 @@ def lane_assist_main_off(brand: str, safety_param_sp: int) -> bool:
   return bool(brand == "toyota" and (int(safety_param_sp) & LANE_ASSIST_MAIN_OFF))
 
 
-REARM_DELAY = 3.0             # s after lane keeping went off by itself before it comes back on
+REARM_DELAY = 0.0             # s after lane keeping went off by itself before it comes back on: at once (user, 22 Dec)
 REARM_WINDOW, MAX_ARMS = 60.0, 3   # at most this many automatic turn-ons per window (a fault that keeps recurring)
 
 
 class AutoArm:
   """Keeps lane keeping on by default, like the car's own lane departure assist.
 
-  It turns on by itself (silently) when the car moves forward with nothing blocking it, and again a few seconds after
-  anything other than the driver turned it off (a fault, a hiccup). Only the lane assist button decides off: pressed
+  It turns on by itself (silently) when the car moves forward with nothing blocking it, and again as soon as nothing
+  blocks it after anything other than the driver turned it off (a fault, a hiccup). Only the lane assist button decides off: pressed
   while on, it stays off until pressed again (or cruise main is switched on, which turns MADS on as stock)."""
   def __init__(self, dt: float = 0.01, rearm: bool = True):
     self.dt = dt

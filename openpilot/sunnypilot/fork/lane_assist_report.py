@@ -165,8 +165,8 @@ def analyse(ticks: list[Tick], trigger: float, qlog: bool = False) -> str:
       why = "below 20 km/h"
     elif k.blinker or any(x.blinker for x in ticks[max(0, a - 300):a]):
       why = "blinker on or just used"
-    elif any(x.pressed for x in ticks[max(0, a - 150):a + 1]):
-      why = "you were steering (the nudge waits 1.5 s after you steer)"
+    elif any(x.pressed for x in ticks[max(0, a - 10):a + 1]):
+      why = "you were steering"
     elif not k.mads_active:
       why = "lane keeping paused"
     elif k.fault:

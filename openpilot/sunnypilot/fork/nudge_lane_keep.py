@@ -91,7 +91,7 @@ DAMP_MAX = (0.5, 0.6, 0.8)    # m/s^2 cap of the damping, by nudge strength
 CORRECT, HOLD = "correct", "hold"
 LINE_LOST_TIME = 0.3          # s without a usable boundary (or path) ends a nudge
 BLINKER_COOLDOWN = 3.0        # s
-OVERRIDE_COOLDOWN = 1.5       # s after the driver steers
+OVERRIDE_COOLDOWN = 0.0       # s after the driver steers: none, a nudge can start the moment you let go (user, 22 Dec)
 TIMEOUT_COOLDOWN = 2.0        # s, pause after a nudge hits MAX_ACTIVE_TIME
 
 LEFT, RIGHT = 1, 2            # indices into modelV2.laneLines
@@ -278,7 +278,8 @@ class NudgeLaneKeep:
     self._read_boundaries(model)
     self._read_path(model, CS.vEgo, curvature)
 
-    if self.override_time < OVERRIDE_COOLDOWN or self.cooldown > 0. or self.blinker_time < BLINKER_COOLDOWN or CS.vEgo < MIN_SPEED:
+    overriding = CS.steeringPressed and not self._driver_helps(CS)
+    if overriding or self.override_time < OVERRIDE_COOLDOWN or self.cooldown > 0. or self.blinker_time < BLINKER_COOLDOWN or CS.vEgo < MIN_SPEED:
       self.reset()
       return False
 

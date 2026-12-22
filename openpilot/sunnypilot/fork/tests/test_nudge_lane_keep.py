@@ -306,8 +306,8 @@ class TestNudgeLifecycle:
     assert drive(n2, road, 5, offset=0.9, cs=_cs(steeringPressed=True, steeringTorque=150.))[-1]
     # steering toward the line ends it
     assert not drive(n2, road, 1, offset=0.9, cs=_cs(steeringPressed=True, steeringTorque=-150.))[-1]
-    # no nudge right after the driver steered
-    assert not any(drive(n2, road, int(nlk.OVERRIDE_COOLDOWN / 0.05) - 2, offset=0.9))
+    # a nudge can start again the moment the driver lets go
+    assert drive(n2, road, 3, offset=0.9)[-1]   # just the usual 0.1 s confirm
 
   def test_works_from_20_kph(self):
     road = Road()

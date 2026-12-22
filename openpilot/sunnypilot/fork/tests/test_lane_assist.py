@@ -72,8 +72,8 @@ class TestAutoArm:
     assert a.update(False, False, True, 10.0, False)
     for _ in range(100):
       a.update(True, False, True, 10.0, False)      # on
-    arms = [a.update(False, False, True, 10.0, False) for _ in range(int(la.REARM_DELAY / a.dt) + 5)]  # a fault
-    assert sum(arms) == 1 and not any(arms[:int(la.REARM_DELAY / a.dt) - 1])
+    assert a.update(False, False, True, 10.0, True) is False   # a fault: off, and blocked while it lasts
+    assert a.update(False, False, True, 10.0, False)           # back on the moment nothing blocks it
 
   def test_lane_button_off_stays_off(self):
     a = AutoArm()
@@ -175,8 +175,7 @@ def _drive_mads(fork_flag: bool):
   for _ in range(3):
     step(v=10.)
   out["fault_off"] = step(v=10., extra=(EventName.controlsMismatch,))   # something other than the button ends it
-  for _ in range(int(3.5 / 0.01)):
-    out["after_fault"] = step(v=10.)
+  out["after_fault"] = step(v=10.)
   return out
 
 
@@ -191,7 +190,7 @@ def test_mads_drive_with_lane_assist_main_off():
   assert out["stays_off"][0] is False
   assert out["button_on"] == (True, True)       # and back on
   assert out["fault_off"][0] is False
-  assert out["after_fault"] == (True, True)     # comes back by itself a few seconds later
+  assert out["after_fault"] == (True, True)     # comes back by itself at once
 
 
 def test_mads_drive_stock_without_flag():
