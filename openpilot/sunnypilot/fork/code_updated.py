@@ -2,7 +2,7 @@
 """
 Camry fork: background process for new builds of the fork (camry-custom on GitHub). Git work is in fork/code_update.py.
 
-Whenever the comma has internet (car on or off) it asks GitHub every 3 minutes whether camry-custom has a newer commit.
+Whenever the comma has internet (car on or off) it asks GitHub every 5 minutes whether camry-custom has a newer commit.
 If it has, it downloads all of it in the background (code, submodules incl. the panda code, model files), and the
 driving screen shows the same full-screen card as settings from GitHub: the new commits and "install now" /
 "at next start". Nothing is installed before the driver answers.
@@ -25,7 +25,7 @@ STATE_PARAM = "ForkCodeUpdateState"
 ANSWER_PARAM = "ForkCodeUpdateAnswer"   # from the screen: "<offer>:now" or "<offer>:start"
 NOW, AT_START = cu.NOW, cu.AT_START
 
-CHECK_PERIOD = 180.     # s between checks after a good one (user, 22 Dec: every 3 minutes)
+CHECK_PERIOD = 300.     # s between checks after a good one (user, 22 Dec: every 5 minutes)
 RETRY_PERIOD = 60.      # s after a failed one (no internet is the usual reason)
 FIRST_CHECK_DELAY = 20. # s after start, out of the way while the car starts up
 LOOP_PERIOD = 0.5

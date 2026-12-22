@@ -470,9 +470,9 @@ def test_page_texts():
 
 # ---------------- wiring ----------------
 
-def test_checks_every_3_minutes():
+def test_checks_every_5_minutes():
   # the user's pick (22 Dec); git ls-remote isn't GitHub's 60-an-hour API, so this is well within limits
-  assert cud.CHECK_PERIOD == 180 and cud.RETRY_PERIOD <= cud.CHECK_PERIOD and cud.FIRST_CHECK_DELAY <= 30
+  assert cud.CHECK_PERIOD == 300 and cud.RETRY_PERIOD <= cud.CHECK_PERIOD and cud.FIRST_CHECK_DELAY <= 30
 
 
 def test_wiring():
