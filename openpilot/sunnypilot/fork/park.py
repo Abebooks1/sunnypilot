@@ -17,7 +17,8 @@ HOT_THERMAL = ("overheated", "critical")  # log.DeviceState.ThermalStatus
 FORK_DRIVING_KEYS = (
   "ForkStagedDM", "ForkHighCruise", "ForkCruiseModes", "ForkClassicMinSpeedOn", "ForkClassicMinSpeed",
   "ForkRedLightStops", "ForkAccelProfile", "ForkDecelProfile", "ForkHumanFollowing", "ForkAdaptiveFollowing",
-  "ForkFollowGap", "ForkTrafficCoast", "ForkCoastLeadTime", "ForkNoLeadCoast", "ForkNudgeLaneKeep", "ForkNudgePoint", "ForkNudgeStrength",
+  "ForkComfortLevel", "ForkComfortTtc", "ForkComfortLearn", "ForkTrafficCoast", "ForkCoastLeadTime", "ForkNoLeadCoast",
+  "ForkNudgeLaneKeep", "ForkNudgePoint", "ForkNudgeStrength",
   "ForkPhoneView", "ForkSeatbeltOptional", "ForkSteerStrength", "ForkCurveCentring", "ForkCurveOffset",
 )
 

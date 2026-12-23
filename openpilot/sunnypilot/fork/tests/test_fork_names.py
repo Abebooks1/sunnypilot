@@ -207,6 +207,6 @@ def test_fork_params_types():
     assert keys[k] == "FLOAT", k
   for k in ("ForkNudgePoint", "ForkNudgeStrength", "ForkClassicMinSpeed", "ForkCruiseModeTap"):
     assert keys[k] == "INT", k
-  for k in ("ForkCoastLeadTime", "ForkFollowGap"):
+  for k in ("ForkCoastLeadTime", "ForkComfortTtc"):
     assert keys[k] == "FLOAT", k
   assert keys["ForkFootagePin"] == "STRING"

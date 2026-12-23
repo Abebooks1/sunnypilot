@@ -171,8 +171,13 @@ def test_ranges_match_the_fork():
   assert (coast.low, coast.high, coast.default, coast.tenths) == (ts.COAST_LEAD_TIME_MIN, ts.COAST_LEAD_TIME_MAX,
                                                                   ts.COAST_LEAD_TIME_DEFAULT, True)
   assert (coast.low, coast.high, coast.default) == (0.1, 10.0, 6.0)
-  gap = sf.BY_KEY["ForkFollowGap"]
-  assert (gap.low, gap.high, gap.default, gap.zero_word) == (0.1, 10.0, 0.0, "auto")
+  from openpilot.sunnypilot.fork import comfort
+  level = sf.BY_KEY["ForkComfortLevel"]
+  assert (level.low, level.high, level.default, level.zero_word) == (comfort.LEVEL_MIN, comfort.LEVEL_MAX,
+                                                                     comfort.LEVEL_DEFAULT, "auto")
+  ttc = sf.BY_KEY["ForkComfortTtc"]
+  assert (ttc.low, ttc.high, ttc.default, ttc.tenths) == (comfort.TTC_MIN, comfort.TTC_MAX, comfort.TTC_DEFAULT, True)
+  assert (ttc.low, ttc.high, ttc.default) == (1.0, 10.0, 4.0)
   classic = sf.BY_KEY["ForkClassicMinSpeed"]
   assert (classic.low, classic.high, classic.step) == (cruise_modes.CLASSIC_MIN_SPEED_MIN, cruise_modes.CLASSIC_MIN_SPEED_MAX,
                                                        cruise_modes.CLASSIC_MIN_SPEED_STEP)
@@ -204,17 +209,25 @@ def test_coasting_starts_in_tenths(text, value):
   assert sf.BY_KEY["ForkCoastLeadTime"].check(text)[0] == value
 
 
-@pytest.mark.parametrize("text,value", [("auto", 0.0), ("AUTO", 0.0), ("0", 0.0), ("0.1", 0.1), ("1.5 s", 1.5), ("10", 10.0),
-                                        ("10.1", None), ("1.25", None), ("-0.5", None), ("close", None)])
-def test_following_gap_in_tenths_or_auto(text, value):
-  assert sf.BY_KEY["ForkFollowGap"].check(text)[0] == value
+@pytest.mark.parametrize("text,value", [("auto", 0), ("AUTO", 0), ("0", 0), ("1", 1), ("5", 5), ("9", 9),
+                                        ("10", None), ("4.5", None), ("-1", None), ("close", None)])
+def test_comfort_band_level_or_auto(text, value):
+  assert sf.BY_KEY["ForkComfortLevel"].check(text)[0] == value
+
+
+@pytest.mark.parametrize("text,value", [("1", 1.0), ("4.0 s", 4.0), ("2,5", 2.5), ("10", 10.0),
+                                        ("0.9", None), ("10.1", None), ("1.25", None), ("auto", None)])
+def test_collision_time_in_tenths(text, value):
+  assert sf.BY_KEY["ForkComfortTtc"].check(text)[0] == value
 
 
 def test_tenths_settings_write_one_decimal():
-  gap, coast = sf.BY_KEY["ForkFollowGap"], sf.BY_KEY["ForkCoastLeadTime"]
-  assert (gap.show(0.0), gap.show(1.5), gap.show(10.0)) == ("auto", "1.5", "10.0")
+  level, ttc, coast = sf.BY_KEY["ForkComfortLevel"], sf.BY_KEY["ForkComfortTtc"], sf.BY_KEY["ForkCoastLeadTime"]
+  assert (level.show(0), level.show(5), level.show(9)) == ("auto", "5", "9")
+  assert (ttc.show(4.0), ttc.show(1.5), ttc.show(10.0)) == ("4.0", "1.5", "10.0")
   assert (coast.show(6.0), coast.show(2), coast.show(0.1)) == ("6.0", "2.0", "0.1")
-  assert gap.allowed() == "auto or 0.1 to 10.0 s, steps of 0.1"
+  assert ttc.allowed() == "1.0 to 10.0 s, steps of 0.1"
+  assert level.allowed().startswith("auto or 1 to 9")
   assert coast.allowed() == "0.1 to 10.0 s, steps of 0.1"
 
 
@@ -228,17 +241,17 @@ def test_old_whole_second_value_reads_the_same():
   assert rs.state["pending"] == {} and rs.state["differs"] == []
 
 
-def test_following_gap_is_written_as_a_float_and_auto_as_zero():
+def test_comfort_settings_are_written_with_their_types():
   rs, params, gh = _rs()
   rs.check(0.)
-  gh.text = _edit(sf.render(), ForkFollowGap="2.3")
+  gh.text = _edit(sf.render(), ForkComfortTtc="2.3", ForkComfortLevel="7")
   rs.check(200.)
   _answer(rs, rsd.NOW)
-  assert params.get("ForkFollowGap") == 2.3
-  gh.text = _edit(sf.render(), ForkFollowGap="auto")
+  assert params.get("ForkComfortTtc") == 2.3 and params.get("ForkComfortLevel") == 7
+  gh.text = _edit(sf.render(), ForkComfortLevel="auto")
   rs.check(400.)
   _answer(rs, rsd.NOW)
-  assert params.get("ForkFollowGap") == 0.0
+  assert params.get("ForkComfortLevel") == 0
   assert sf.BY_KEY["ForkClassicMinSpeed"].check("45 km/h")[0] == 45
   assert sf.BY_KEY["ForkClassicMinSpeed"].check("47")[0] is None  # off the 5 km/h steps
   assert sf.BY_KEY["ForkClassicMinSpeed"].check("fast")[0] is None
@@ -314,11 +327,11 @@ def test_unchanged_lines_never_overwrite_the_comma():
 def test_install_now_applies_driving_settings_at_once_in_any_gear():
   rs, params, gh = _rs()
   rs.check(0.)
-  gh.text = _edit(gh.text, ForkAccelProfile="sport", ForkNudgeStrength="strong", ForkBrakeGlow="off", ForkFollowGap="2.0")
+  gh.text = _edit(gh.text, ForkAccelProfile="sport", ForkNudgeStrength="strong", ForkBrakeGlow="off", ForkComfortTtc="2.0")
   rs.check(200.)
   _answer(rs, rsd.NOW)
   assert params.get_bool("ForkBrakeGlow") is False
-  assert params.get("ForkAccelProfile") == 3 and params.get("ForkNudgeStrength") == 2 and params.get("ForkFollowGap") == 2.0
+  assert params.get("ForkAccelProfile") == 3 and params.get("ForkNudgeStrength") == 2 and params.get("ForkComfortTtc") == 2.0
   assert rs.state["pending"] == {} and rs.state["decision"] is None
   assert rsd.prompt_offer(rs.state) is None
 

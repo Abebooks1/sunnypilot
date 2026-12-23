@@ -166,6 +166,11 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkCabinCamLocalOnly", {PERSISTENT | BACKUP, BOOL, "1"}},  // on: cabin video never uploaded
     {"ForkClassicMinSpeed", {PERSISTENT | BACKUP, INT, "30"}},  // km/h, classic changes to smart below this (only with ForkClassicMinSpeedOn)
     {"ForkClassicMinSpeedOn", {PERSISTENT | BACKUP, BOOL, "0"}},  // optional classic minimum speed, off by default
+    {"ForkComfortLearn", {PERSISTENT | BACKUP, BOOL, "1"}},  // comfort band learns from hand driving in traffic and gas/brake presses
+    {"ForkComfortLearned", {PERSISTENT | BACKUP, STRING}},  // what the comfort band learned (JSON, fork/comfort.py), not a setting
+    {"ForkComfortLevel", {PERSISTENT | BACKUP, INT, "5"}},  // comfort band: 0 auto (distance button gap), 1 relaxed .. 9 tight, 5 = learned/default band
+    {"ForkComfortTtc", {PERSISTENT | BACKUP, FLOAT, "4.0"}},  // s, comfort band: time to collision under which the firmer following comes in (1.0-10.0, steps of 0.1)
+    {"ForkComfortReset", {PERSISTENT | BACKUP, INT, "0"}},  // raise by one to forget what the comfort band learned
     {"ForkCoastLeadTime", {PERSISTENT | BACKUP, FLOAT, "6.0"}},  // s, early coasting starts this long before the follow gap (0.1-10.0, steps of 0.1)
     {"ForkCruiseClassic", {PERSISTENT | BACKUP, BOOL, "0"}},  // remembered cruise mode: 1 classic, 0 smart (not a setting)
     {"ForkCruiseModeTap", {CLEAR_ON_MANAGER_START, INT, "0"}},  // bumped by a tap on the screen's cruise mode label (not a setting)
@@ -174,7 +179,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkCurveCentring", {PERSISTENT | BACKUP, BOOL, "1"}},  // keep the lane position through curves (no curb hugging)
     {"ForkCurveOffset", {PERSISTENT | BACKUP, INT, "0"}},  // cm toward the outside of curves (-30 to 50, steps of 10), 0 lane centre
     {"ForkDecelProfile", {PERSISTENT | BACKUP, INT, "1"}},  // set-speed braking: 0 stock, 1 eco (default), 2 eco+ coasting
-    {"ForkFollowGap", {PERSISTENT | BACKUP, FLOAT, "0.0"}},  // s, following time gap to the car ahead (0.1-10.0, steps of 0.1); 0 = auto (distance button gap)
     {"ForkFootagePage", {PERSISTENT | BACKUP, BOOL, "1"}},  // footage page on the local network, port 5050, car off only
     {"ForkFootagePin", {PERSISTENT | DONT_LOG, STRING}},  // 6-digit PIN for the footage page, shown on the camry fork page
     {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "1"}},

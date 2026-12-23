@@ -19,7 +19,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import COMFORT_BRAKE, STOP_DISTANCE
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.sunnypilot.fork import time_settings
+from openpilot.sunnypilot.fork import comfort, time_settings
 
 # from FrogPilot
 STOP_TIME = 8.0                    # s, how far ahead the model's speeds are checked
@@ -376,11 +376,97 @@ class ClassicGuard:
     return self.active
 
 
+# Comfort band (fork/comfort.py; params ForkComfortLevel, ForkComfortLearn, ForkComfortReset). Above about 15 km/h
+# with the slider not on auto:
+#   * the MPC is given the following time that puts the comfort level at the band's safe edge for the speeds of this
+#     moment, so it eases off or brakes as the level tightens toward the edge (earlier when closing fast or when the
+#     car ahead brakes), and harder the further past the edge,
+#   * at the safe edge and inside the band the lead-following law asks for no more than holding the current speed,
+#   * past the relaxed edge it may close in again, gently at first and more the further past.
+# Time to collision under the TTC slider (ForkComfortTtc, default 4 s), the car ahead braking hard, or a cut-in far past the safe edge also bring in the normal
+# (distance button) following time when that is firmer, and the forward collision warning works as always. Below
+# 12 km/h it is the normal following, blended in over 12 to 18 km/h. Early coasting, human-like and adaptive following
+# step aside while the band is in use: the relaxed edge is where the gas comes off.
+COMFORT_BLEND = (12 * 0.27778, 18 * 0.27778)  # m/s: normal following below, the band above
+COMFORT_LEAD_BRAKE = -1.0                     # m/s^2
+COMFORT_CUT_IN = 0.5                          # m/s^2 past the safe edge counts as a cut-in
+COMFORT_T_MIN, COMFORT_T_MAX = 0.1, 6.0       # s, range of the following time given to the MPC
+COMFORT_RELAX_RATE = 0.3                      # s per s, how quickly the following time may shorten (it lengthens at once)
+COMFORT_ACCEL_PAST = [0., 0.15, 0.5]          # share past the relaxed edge (1 - level / relaxed) ...
+COMFORT_ACCEL_CAP = [0., 0.4, 2.0]            # ... lead-following accel allowed (m/s^2)
+COMFORT_CAP_FADE = 2.0                        # m/s^2 added to the cap below the blend (no cap in effect)
+MPC_COMFORT_BRAKE = COMFORT_BRAKE             # the MPC's own assumption for a stopping car ahead
+LEARNED_PARAM = "ForkComfortLearned"          # what learning found (JSON, comfort.Learned)
+
+
+def t_follow_for_level(safe: float, v_ego: float, v_lead: float, a_lead: float) -> float:
+  """The MPC following time whose desired distance is where the comfort level reaches `safe` at these speeds."""
+  v_ego, v_lead = max(v_ego, 0.1), max(v_lead, 0.)
+  lead_brake = max(comfort.LEAD_FIRM_BRAKE, -a_lead)
+  # comfort: v^2 / (2 room) = safe, room = d + vl^2 / (2 b) - v r - m
+  d_safe = v_ego ** 2 / (2 * safe) - v_lead ** 2 / (2 * lead_brake) + v_ego * comfort.REACTION + comfort.MARGIN
+  # MPC: desired distance = v^2 / (2 c) + t v + STOP_DISTANCE - vl^2 / (2 c)
+  t = (d_safe - STOP_DISTANCE - (v_ego ** 2 - v_lead ** 2) / (2 * MPC_COMFORT_BRAKE)) / v_ego
+  return float(np.clip(t, COMFORT_T_MIN, COMFORT_T_MAX))
+
+
+class ComfortBand:
+  """The MPC's following time for the comfort band, and the cap on the lead-following candidate."""
+  def __init__(self, dt: float = DT_MDL):
+    self.dt = dt
+    self.reset()
+
+  def reset(self) -> None:
+    self.active = False
+    self.hazard = False
+    self.t_prev: float | None = None
+    self.edges: tuple[float, float] | None = None
+    self.level: float | None = None
+    self.weight = 0.
+
+  @staticmethod
+  def blend_weight(v_ego: float) -> float:
+    return float(np.interp(v_ego, COMFORT_BLEND, [0., 1.]))
+
+  def t_follow(self, radar_state, v_ego: float, personality_t: float, edges: tuple[float, float],
+               ttc_limit: float = comfort.TTC_DEFAULT) -> float:
+    self.edges = edges
+    self.weight = self.blend_weight(v_ego)
+    self.active = self.weight > 0.
+    lead = radar_state.leadOne
+    self.level = comfort.comfort_level(radar_state, v_ego)
+    if not lead.present:
+      self.hazard = False
+      self.t_prev = None
+      return personality_t
+    _relaxed, safe = edges
+    t = t_follow_for_level(safe, v_ego, float(lead.vLead), float(lead.aLeadK))
+    closing = v_ego - lead.vLead
+    ttc = lead.dRel / closing if closing > 0.1 else math.inf
+    self.hazard = (ttc < ttc_limit or lead.aLeadK < COMFORT_LEAD_BRAKE or
+                   (self.level is not None and self.level > safe + COMFORT_CUT_IN))
+    if self.hazard:
+      t = max(t, personality_t)
+    if self.t_prev is not None and t < self.t_prev:
+      t = max(t, self.t_prev - COMFORT_RELAX_RATE * self.dt)  # firmer at once, back gently
+    self.t_prev = t
+    return float(personality_t + self.weight * (t - personality_t))
+
+  def accel_cap(self) -> float | None:
+    """Most the lead-following candidate may ask for, or None for no cap."""
+    if not self.active or self.edges is None or self.level is None or self.t_prev is None:
+      return None
+    relaxed, _safe = self.edges
+    past = max(1. - self.level / relaxed, 0.) if relaxed > 0. else 0.
+    cap = float(np.interp(past, COMFORT_ACCEL_PAST, COMFORT_ACCEL_CAP))
+    return cap + (1. - self.weight) * COMFORT_CAP_FADE
+
+
 class ForkLongitudinal:
   BOOL_KEYS = ("ForkCruiseModes", "ForkRedLightStops", "ForkHumanFollowing", "ForkTrafficCoast", "ForkAdaptiveFollowing",
-               "ForkNoLeadCoast")
-  INT_KEYS: tuple[str, ...] = ("ForkAccelProfile", "ForkDecelProfile")
-  FLOAT_KEYS: tuple[str, ...] = ("ForkCoastLeadTime", "ForkFollowGap")
+               "ForkNoLeadCoast", "ForkComfortLearn")
+  INT_KEYS: tuple[str, ...] = ("ForkAccelProfile", "ForkDecelProfile", "ForkComfortLevel", "ForkComfortReset")
+  FLOAT_KEYS: tuple[str, ...] = ("ForkCoastLeadTime", "ForkComfortTtc")
 
   def __init__(self, fork_params, dt: float = DT_MDL):
     self.fork_params = fork_params
@@ -389,6 +475,18 @@ class ForkLongitudinal:
     self.adaptive = AdaptiveFollowing()
     self.no_lead_coast = NoLeadCoast(dt)
     self.classic_guard = ClassicGuard(dt)
+    self.comfort_band = ComfortBand(dt)
+    self.dt = dt
+    store = getattr(fork_params, "params", None)   # the real Params behind ForkParams; tests pass a plain dict
+    self._store = store
+    learned = None
+    if store is not None:
+      try:
+        learned = comfort.Learned.from_json(store.get(LEARNED_PARAM))
+      except Exception:
+        learned = None
+    self.learner = comfort.ComfortLearner(learned)
+    self._save_clock = 0.
 
   def _flag(self, key: str) -> bool:
     try:
@@ -402,8 +500,8 @@ class ForkLongitudinal:
 
   def personality(self, chosen: int, v_ego: float, long_active: bool) -> int:
     """Following personality the planner uses; the screen keeps showing the driver's choice.
-    With a fixed following gap set (ForkFollowGap), adaptive following steps aside: the gap is the same at every speed."""
-    if not self.fork_params["ForkAdaptiveFollowing"] or not long_active or self.follow_gap() is not None:
+    With the comfort band on (ForkComfortLevel not auto), adaptive following steps aside."""
+    if not self.fork_params["ForkAdaptiveFollowing"] or not long_active or self.comfort_on():
       self.adaptive.reset()
       return chosen
     return self.adaptive.personality(chosen, v_ego)
@@ -415,18 +513,73 @@ class ForkLongitudinal:
       value = None
     return time_settings.coast_lead_time(value)
 
-  def follow_gap(self) -> float | None:
-    """The driver's own following time gap (ForkFollowGap), or None for auto (the distance button's gap)."""
+  def _int(self, key: str, default: int) -> int:
     try:
-      return time_settings.follow_gap(self.fork_params["ForkFollowGap"])
-    except (KeyError, TypeError):
-      return None
+      value = self.fork_params[key]
+      return default if value is None else int(value)
+    except (KeyError, TypeError, ValueError):
+      return default
 
-  def base_t_follow(self, personality_t_follow: float) -> float:
-    """Following time the MPC aims for before human-like following shapes the approach: the slider's gap when one is set,
-    otherwise the personality's (distance button, or adaptive following's close gap in slow traffic)."""
-    gap = self.follow_gap()
-    return personality_t_follow if gap is None else gap
+  def comfort_level_setting(self) -> int:
+    return comfort.level_value(self._int("ForkComfortLevel", comfort.LEVEL_DEFAULT))
+
+  def comfort_on(self) -> bool:
+    return self.comfort_level_setting() != comfort.LEVEL_AUTO
+
+  def comfort_edges(self) -> tuple[float, float] | None:
+    return comfort.band_edges(self.comfort_level_setting(), self.learner.learned)
+
+  def mpc_t_follow(self, radar_state, v_ego: float, personality_t: float, long_active: bool) -> float:
+    """Following time for the MPC: the comfort band's when the slider isn't on auto, otherwise the personality's,
+    shaped by human-like following."""
+    edges = self.comfort_edges()
+    if edges is None or not long_active:
+      self.comfort_band.reset()
+      human = self.t_follow(radar_state, v_ego, personality_t, long_active)
+      return personality_t if human is None else human
+    try:
+      ttc_limit = comfort.ttc_value(self.fork_params["ForkComfortTtc"])
+    except (KeyError, TypeError):
+      ttc_limit = comfort.TTC_DEFAULT
+    return self.comfort_band.t_follow(radar_state, v_ego, personality_t, edges, ttc_limit)
+
+  def apply_comfort_band(self, mpc):
+    """Caps the lead-following candidate at and inside the band (no gas until past the relaxed edge)."""
+    cap = self.comfort_band.accel_cap()
+    if cap is None:
+      return mpc
+    a_mpc, source, should_stop = mpc
+    return min(a_mpc, cap), source, should_stop
+
+  def comfort_learn(self, sm, v_ego: float) -> None:
+    """Learning from the driver (ForkComfortLearn), every planner frame; also acts on a reset and saves now and then."""
+    self.learner.check_reset(self._int("ForkComfortReset", 0))
+    if self._flag("ForkComfortLearn"):
+      try:
+        radar, cs = sm['radarState'], sm['carState']
+        engaged = bool(sm['selfdriveState'].enabled)
+        lead = radar.leadOne
+        level = comfort.comfort_level(radar, v_ego)
+        gap_s = lead.dRel / v_ego if lead.present and v_ego > 1. else None
+        band_driving = self.comfort_band.active and lead.present
+        self.learner.update(self.dt, level=level, v_ego=v_ego, a_ego=float(cs.aEgo), gap_s=gap_s, engaged=engaged,
+                            band_driving=band_driving, gas=bool(cs.gasPressed), brake=bool(cs.brakePressed))
+      except (KeyError, AttributeError, TypeError, ValueError):
+        pass
+    self._save_clock += self.dt
+    if self.learner.dirty and (self._save_clock >= comfort.SAVE_PERIOD or self.learner.learned.samples == 0):
+      self.save_learned()
+
+  def save_learned(self) -> None:
+    self._save_clock = 0.
+    if self._store is None:
+      self.learner.dirty = False
+      return
+    try:
+      self._store.put(LEARNED_PARAM, self.learner.learned.to_json())
+      self.learner.dirty = False
+    except Exception:
+      pass
 
   def apply_traffic_coast(self, sm, v_ego: float, mpc, t_follow: float, crash_cnt: float, prev_a_target: float):
     """Changes the lead-following candidate for early coasting and returns (mpc, extra candidates)."""
@@ -526,7 +679,11 @@ class ForkLongitudinal:
       return candidates
     self.classic_guard.reset()
     extra = []
-    if t_follow is not None:
+    if self.comfort_band.active:
+      # the band's relaxed edge decides when the gas comes off, so early coasting steps aside
+      self.traffic_coast.reset()
+      mpc = self.apply_comfort_band(mpc)
+    elif t_follow is not None:
       mpc, extra = self.apply_traffic_coast(sm, v_ego, mpc, t_follow, crash_cnt, prev_a_target)
     use_model = self.use_model_accel(sm, v_ego)
     candidates = [mpc, self.apply_no_lead_coast(sm, v_ego, cruise, v_cruise, crash_cnt, long_active), *extra]

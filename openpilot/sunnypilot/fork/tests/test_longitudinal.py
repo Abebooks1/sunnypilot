@@ -274,9 +274,13 @@ class TestAdaptiveFollowing:
   def test_off_or_disengaged_keeps_choice(self):
     fl = ForkLongitudinal({"ForkAdaptiveFollowing": False})
     assert fl.personality(1, 10., True) == 1
-    fl = ForkLongitudinal({"ForkAdaptiveFollowing": True})
+    fl = ForkLongitudinal({"ForkAdaptiveFollowing": True, "ForkComfortLevel": 0})
     assert fl.personality(1, 10., False) == 1
     assert fl.personality(1, 10., True) == PERSONALITY_AGGRESSIVE
+
+  def test_comfort_band_on_leaves_the_choice_alone(self):
+    fl = ForkLongitudinal({"ForkAdaptiveFollowing": True, "ForkComfortLevel": 5})
+    assert fl.personality(1, 10., True) == 1
 
 
 from openpilot.sunnypilot.fork.longitudinal import NoLeadCoast, NO_LEAD_COAST_OVERSPEED

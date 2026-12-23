@@ -16,7 +16,7 @@ from openpilot.sunnypilot.fork.footage import auth as footage_auth
 from openpilot.sunnypilot.fork.footage.net import page_url
 from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_MIN,
                                                     CLASSIC_MIN_SPEED_STEP)
-from openpilot.sunnypilot.fork import time_settings
+from openpilot.sunnypilot.fork import comfort, time_settings
 from openpilot.sunnypilot.fork.time_settings import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
 from openpilot.sunnypilot.fork.steering import (CURVE_OFFSET_DEFAULT, CURVE_OFFSET_MAX, CURVE_OFFSET_MIN, CURVE_OFFSET_STEP,
                                                 STEER_STRENGTH_DEFAULT, STEER_STRENGTH_MAX, STEER_STRENGTH_MIN, STEER_STRENGTH_STEP)
@@ -215,8 +215,10 @@ class TenthsParamButton(BigButton):
   SIDE = 44
 
   def __init__(self, text: str, param: str, low: float, high: float, default: float, unit: str, *, description: str = "",
-               auto_word: str = "", fmt=None):
+               auto_word: str = "", fmt=None, on_change=None):
     super().__init__(text, "", description=description)
+    self._on_change = on_change
+    self.current = default
     self._param = param
     self._low, self._high, self._default = low, high, default
     self._unit = unit
@@ -249,7 +251,8 @@ class TenthsParamButton(BigButton):
     return self._auto_word if self._auto_word and value == 0.0 else self._fmt(value)
 
   def _load_value(self):
-    self.set_value(self._show(self._read()))
+    self.current = self._read()
+    self.set_value(self._show(self.current))
 
   def _handle_mouse_release(self, mouse_pos):
     super()._handle_mouse_release(mouse_pos)
@@ -257,7 +260,10 @@ class TenthsParamButton(BigButton):
     value = time_settings.tap_step(self._read(), (mouse_pos.x - self._rect.x) / width, self._low, self._high,
                                    auto=bool(self._auto_word))
     self._params.put(self._param, float(value))
+    self.current = value
     self.set_value(self._show(value))
+    if self._on_change is not None:
+      self._on_change()
 
   def _draw_subtitle(self, rect: rl.Rectangle):
     color = rl.Color(255, 255, 255, int(255 * (0.75 if self.enabled else 0.3)))
@@ -266,6 +272,74 @@ class TenthsParamButton(BigButton):
     self._minus.render(rl.Rectangle(rect.x, rect.y, self.SIDE, rect.height))
     self._plus.render(rl.Rectangle(rect.x + rect.width - self.SIDE, rect.y, self.SIDE, rect.height))
     self._sub_label.render(rl.Rectangle(rect.x + self.SIDE, rect.y, rect.width - 2 * self.SIDE, rect.height))
+
+
+class LevelParamButton(BigButton):
+  """A whole-number setting with "auto" one step below the lowest: tap the right half to raise, the left half to lower."""
+  NAMES = {1: "1 relaxed", 5: "5 your band", 9: "9 tight"}
+
+  def __init__(self, text: str, param: str, low: int, high: int, default: int, *, description: str = "", on_change=None):
+    super().__init__(text, "", description=description)
+    self._param, self._low, self._high, self._default = param, low, high, default
+    self._on_change = on_change
+    self._params = Params()
+    self.current = default
+    self._load_value()
+
+  def _read(self) -> int:
+    try:
+      return comfort.level_value(self._params.get(self._param))
+    except Exception:
+      return self._default
+
+  def _show(self, value: int) -> str:
+    return time_settings.AUTO_WORD if value == 0 else self.NAMES.get(value, str(value))
+
+  def _load_value(self):
+    self.current = self._read()
+    self.set_value(self._show(self.current))
+
+  def _handle_mouse_release(self, mouse_pos):
+    super()._handle_mouse_release(mouse_pos)
+    up = (mouse_pos.x - self._rect.x) / max(self._rect.width, 1.0) >= 0.5
+    value = min(self.current + 1, self._high) if up else max(self.current - 1, 0)
+    if up and self.current == 0:
+      value = self._low
+    self._params.put(self._param, int(value))
+    self.current = value
+    self.set_value(self._show(value))
+    if self._on_change is not None:
+      self._on_change()
+
+
+class ComfortInfo(RemoteSettingsInfo):
+  """The comfort band in seconds at 60 km/h, and what learning has found and from how much driving."""
+  def __init__(self):
+    super().__init__()
+    self._header.set_text("comfort band")
+    self._pending_reset = False
+
+  def refresh(self, pending_reset: bool = False):
+    self._pending_reset = pending_reset or self._pending_reset
+    self._read_at = -1e9
+
+  def _read(self) -> tuple[str, str]:
+    now = time.monotonic()
+    if now - self._read_at > 2:
+      self._read_at = now
+      try:
+        edges, learned = comfort.read_settings(self._params)
+        if self._pending_reset and learned.reset_seen == int(self._params.get("ForkComfortReset") or 0):
+          self._pending_reset = False
+        main = "auto: distance button gap" if edges is None else f"now {comfort.show_band(edges)}"
+        if self._pending_reset:
+          detail = "reset asked: forgets within seconds with the car on"
+        else:
+          detail = comfort.learned_lines(learned, self._params.get_bool("ForkComfortLearn"))[1]
+      except Exception:
+        main, detail = "no reading", ""
+      self._lines = (main, detail)
+    return self._lines
 
 
 class ForkLayoutMici(NavScroller):
@@ -353,17 +427,28 @@ class ForkLayoutMici(NavScroller):
                                               description="How hard the car slows when you lower the set speed and nothing is ahead.\n" +
                                                           "eco brakes gently, eco+ mostly coasts. Cars ahead keep normal braking.")
     self._decel_profile.set_enabled(_unlocked)
-    self._follow_gap = TenthsParamButton("following gap", "ForkFollowGap", time_settings.FOLLOW_GAP_MIN,
-                                         time_settings.FOLLOW_GAP_MAX, time_settings.FOLLOW_GAP_AUTO, "s",
-                                         auto_word=time_settings.FOLLOW_GAP_AUTO_WORD,
-                                         description="Time gap to the car ahead that smart cruise keeps, the same at every speed. auto: the distance\n" +
-                                                     "button's gap, as before. Tap right to raise, left to lower: 0.1 s, or 1 s near the edges.")
-    self._follow_gap.set_enabled(_unlocked)
+    self._comfort_level = LevelParamButton("comfort band", "ForkComfortLevel", comfort.LEVEL_MIN, comfort.LEVEL_MAX,
+                                           comfort.LEVEL_DEFAULT, on_change=lambda: self._comfort_info.refresh(),
+                                           description="How close smart cruise follows above 15 km/h: 1 relaxed to 9 tight, 5 = your band\n" +
+                                                       "(learned, or the one set here). auto: the distance button's gap. Tap right/left.")
+    self._comfort_level.set_enabled(_unlocked)
+    self._comfort_ttc = TenthsParamButton("firmer below collision time", "ForkComfortTtc", comfort.TTC_MIN, comfort.TTC_MAX,
+                                          comfort.TTC_DEFAULT, "s",
+                                          description="Under this time to collision the band brings in the normal, firmer following.\n" +
+                                                      "Learning never changes it. Tap right to raise, left to lower: 0.1 s, or 1 s near the edges.")
+    self._comfort_ttc.set_enabled(lambda: _unlocked() and self._comfort_on())
+    self._comfort_learn = toggle("learn from my traffic driving", "ForkComfortLearn",
+                                 "On: learns the band from your own following in traffic (cruise off, 15-80 km/h) and from\n" +
+                                 "gas or brake presses while the band drives. Off: stops learning, keeps what it learned.", offroad_only=True)
+    self._comfort_info = ComfortInfo()
+    self._comfort_reset = BigButton("reset learned comfort", "", description="Forgets what the band learned. The band set here is used\n" +
+                                    "again, still moved by the comfort band slider.")
+    self._comfort_reset.set_click_callback(self._reset_comfort)
     self._coast_lead_time = TenthsParamButton("coasting starts", "ForkCoastLeadTime", COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX,
                                               COAST_LEAD_TIME_DEFAULT, "s early",
-                                              description="How long before reaching the normal gap to a slower car the gas comes off.\n" +
-                                                          "Higher starts further back. Tap right to raise, left to lower: 0.1 s, or 1 s near the edges.")
-    self._coast_lead_time.set_enabled(_unlocked)
+                                              description="With the comfort band on auto: how long before the normal gap to a slower car the gas comes off.\n" +
+                                                          "With the band on, its relaxed edge decides that. Tap right to raise, left to lower.")
+    self._coast_lead_time.set_enabled(lambda: _unlocked() and not self._comfort_on())
     self._classic_min_toggle = toggle("classic minimum speed", "ForkClassicMinSpeedOn",
                                       "Off: classic cruise works at every speed. On, with classic picked: smart runs below\n" +
                                       "the speed set just below and classic comes back 5 km/h above it.", offroad_only=True)
@@ -396,12 +481,25 @@ class ForkLayoutMici(NavScroller):
     self._curve_offset.set_enabled(lambda: _unlocked() and self._curve_toggle._checked)
 
     self._scroller.add_widgets([HeatInfo(), self._toggles[0], self._seatbelt_toggle, *self._toggles[1:3], self._classic_min_toggle, self._classic_min_speed,
-                                self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:6], self._follow_gap, self._toggles[6],
+                                self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:6], self._comfort_level,
+                                self._comfort_info, self._comfort_ttc, self._comfort_learn, self._comfort_reset, self._toggles[6],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
                                 self._steer_strength, self._curve_toggle, self._curve_offset,
                                 *self._toggles[9:15], self._footage_info, self._toggles[15], self._new_pin,
                                 *self._toggles[16:], self._remote_info, self._remote_toggle,
                                 self._code_info, self._code_toggle])
+
+  def _comfort_on(self) -> bool:
+    """The comfort band slider isn't on auto."""
+    return self._comfort_level.current != comfort.LEVEL_AUTO
+
+  def _reset_comfort(self):
+    params = Params()
+    try:
+      params.put("ForkComfortReset", int(params.get("ForkComfortReset") or 0) + 1)
+    except Exception:
+      pass
+    self._comfort_info.refresh(pending_reset=True)
 
   def _make_new_pin(self):
     try:
@@ -416,7 +514,10 @@ class ForkLayoutMici(NavScroller):
       control.refresh()
     self._accel_profile._load_value()
     self._decel_profile._load_value()
-    self._follow_gap._load_value()
+    self._comfort_level._load_value()
+    self._comfort_ttc._load_value()
+    self._comfort_learn.refresh()
+    self._comfort_info.refresh()
     self._coast_lead_time._load_value()
     self._classic_min_toggle.refresh()
     self._seatbelt_toggle.refresh()

@@ -1,11 +1,11 @@
 """
-Camry fork: the two time settings set in tenths of a second.
+Camry fork: settings in tenths of a second.
 
-  ForkFollowGap      following time gap to the car ahead that smart cruise keeps, 0.1 to 10.0 s.
-                     0 (shown as "auto") keeps the gap the distance button picks, with adaptive following as before.
-  ForkCoastLeadTime  early coasting starts this long before the normal gap to a slower car is reached, 0.1 to 10.0 s.
+  ForkCoastLeadTime  early coasting starts this long before the normal gap to a slower car is reached, 0.1 to 10.0 s
+                     (used with the comfort band on auto; the band's relaxed edge decides otherwise).
+  (ForkFollowGap, a fixed following gap, was replaced by the comfort band, fork/comfort.py, on 23 Dec.)
 
-Both are FLOAT params. Values are kept on the 0.1 s grid: anything read is rounded to the nearest tenth and clipped to
+They are FLOAT params. Values are kept on the 0.1 s grid: anything read is rounded to the nearest tenth and clipped to
 the range, so a stray value can never reach the planner. Kept free of other imports so the settings file process and the
 comma's settings page can use it without pulling in the planner.
 """
@@ -13,9 +13,7 @@ import math
 
 TIME_STEP = 0.1  # s
 
-FOLLOW_GAP_MIN, FOLLOW_GAP_MAX = 0.1, 10.0  # s
-FOLLOW_GAP_AUTO = 0.0                        # param value meaning "auto": the distance button's gap, as before
-FOLLOW_GAP_AUTO_WORD = "auto"
+AUTO_WORD = "auto"   # a slider's lowest step when it means "stock behaviour"
 
 COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_DEFAULT = 0.1, 10.0, 6.0  # s
 
@@ -36,17 +34,6 @@ def coast_lead_time(value) -> float:
   if not math.isfinite(v):
     return COAST_LEAD_TIME_DEFAULT
   return snap(v, COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX)
-
-
-def follow_gap(value) -> float | None:
-  """ForkFollowGap as read from params -> the fixed gap in seconds, or None for auto (also for anything unreadable)."""
-  try:
-    v = float(value)
-  except (TypeError, ValueError):
-    return None
-  if not math.isfinite(v) or v < FOLLOW_GAP_MIN - TIME_STEP / 2:
-    return None
-  return snap(v, FOLLOW_GAP_MIN, FOLLOW_GAP_MAX)
 
 
 def show_seconds(value: float) -> str:
