@@ -18,7 +18,6 @@ from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, C
                                                     CLASSIC_MIN_SPEED_STEP)
 from openpilot.sunnypilot.fork import time_settings
 from openpilot.sunnypilot.fork.time_settings import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
-from openpilot.sunnypilot.fork.park import settings_unlocked
 from openpilot.sunnypilot.fork.steering import (CURVE_OFFSET_DEFAULT, CURVE_OFFSET_MAX, CURVE_OFFSET_MIN, CURVE_OFFSET_STEP,
                                                 STEER_STRENGTH_DEFAULT, STEER_STRENGTH_MAX, STEER_STRENGTH_MIN, STEER_STRENGTH_STEP)
 from openpilot.sunnypilot.fork import code_update, code_updated, remote_settingsd
@@ -43,8 +42,10 @@ def _curve_offset_text(value: int) -> str:
 
 
 def _unlocked() -> bool:
-  # driving settings change with the car off, or on and parked: in Park, stopped, not engaged (cruise or MADS steering)
-  return settings_unlocked(ui_state.started, ui_state.sm)
+  # driving settings on this page change in every gear, moving or engaged too (user, 23 Dec; was Park only, 2f61d07).
+  # A change reaches the car within about 3 s (ForkParams refresh). sunnylink and camry-settings.txt keep their own
+  # rules (Park / disengage, park.FORK_DRIVING_KEYS).
+  return True
 
 
 class HeatInfo(Widget):
@@ -274,14 +275,14 @@ class ForkLayoutMici(NavScroller):
     def toggle(text, param, description, offroad_only=False):
       control = BigParamControl(text, param, description=description)
       if offroad_only:
-        # driving behaviour: changes with the car off or parked in Park (not engaged), so nothing switches mid-drive
+        # driving behaviour: kept behind _unlocked (now always open) so a lock can come back in one place
         control.set_enabled(_unlocked)
       return control
 
     self._toggles: list[BigParamControl] = [
       toggle("staged driver monitoring", "ForkStagedDM",
              "Alerts at about 90, 120 and 240 s of not watching the road, with no hands-on-wheel fallback.\n" +
-             "A steering press clears the alert. Changes in Park take effect at once.", offroad_only=True),
+             "A steering press clears the alert. Changes take effect at once.", offroad_only=True),
       toggle("top speed 180 km/h", "ForkHighCruise",
              "Raises the planning cap from 145 to 180 km/h. The model is untested above 145 km/h.", offroad_only=True),
       toggle("smart and classic cruise", "ForkCruiseModes",

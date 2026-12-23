@@ -342,3 +342,11 @@ class TestFootageInPark:
     assert not srv.app.onroad_streams.acquire(timeout=0.1)  # a third waits
     srv.app.onroad_streams.release()
     srv.app.onroad_streams.release()
+
+
+def test_comma_page_driving_settings_open_in_every_gear():
+  """User (23 Dec): the camry fork page changes settings in all gears, not only in Park. sunnylink keeps fork_parked."""
+  src = (OPENPILOT / "selfdrive" / "ui" / "sunnypilot" / "mici" / "layouts" / "fork.py").read_text()
+  body = src[src.index("def _unlocked() -> bool:"):src.index("\n\n", src.index("def _unlocked() -> bool:"))]
+  assert body.rstrip().endswith("return True"), body
+  assert "settings_unlocked" not in src
