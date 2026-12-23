@@ -6,10 +6,11 @@ Whenever the comma has internet (car on or off) it asks GitHub every 5 minutes w
 If it has, it downloads all of it in the background (code, submodules incl. the panda code, model files), and the
 driving screen shows the same full-screen card as settings from GitHub: the new commits and "install now" /
 "at next start". Nothing is installed before the driver answers.
-- install now: installs at once and restarts the comma, also while driving (user's choice, 22 Dec 2026: "Install even
-  driving"; sunnypilot and lane keeping are off while the comma restarts and builds). If the car is switched off
-  before it's done, it installs at the next start.
+- install now: installs once the car is in Park (stopped, nothing engaged) or off, then restarts the comma (user,
+  23 Dec 2026: never mid-drive). Tapped while driving it waits for Park; switched off first, it installs at next start.
 - at next start: launch_chffrplus.sh installs it at the next start, before openpilot starts.
+- X (top right): closes the card without choosing; it comes back on the next drive (next start of the comma, or the
+  car going from off to on).
 Either way the comma then builds and pandad flashes the panda like after an update over ssh. A failed install goes back
 to the old build and the camry fork page says why. While this is on, sunnypilot's own updater stays off, so the two
 never touch the same files.
@@ -23,7 +24,7 @@ from openpilot.sunnypilot.fork import code_update as cu
 PARAM = "ForkCodeUpdates"
 STATE_PARAM = "ForkCodeUpdateState"
 ANSWER_PARAM = "ForkCodeUpdateAnswer"   # from the screen: "<offer>:now" or "<offer>:start"
-NOW, AT_START = cu.NOW, cu.AT_START
+NOW, AT_START, LATER = cu.NOW, cu.AT_START, cu.LATER
 
 CHECK_PERIOD = 300.     # s between checks after a good one (user, 22 Dec: every 5 minutes)
 RETRY_PERIOD = 60.      # s after a failed one (no internet is the usual reason)
@@ -35,8 +36,10 @@ STOCK_FINALIZED_FLAG = "/data/safe_staging/finalized/.overlay_consistent"
 class CodeUpdater:
   # wall-clock time on purpose: the page shows how long ago the last check was, across restarts
   def __init__(self, params, repo: str = cu.REPO_DIR, clock=time.time, installer=None, preparer=None,  # noqa: TID251
-               rebooter=None):
+               rebooter=None, boot_id=None):
     self.params = params
+    self.boot_id = boot_id if boot_id is not None else _read_boot_id()
+    self.was_offroad: bool | None = None
     self.repo = repo
     self.clock = clock
     self.installer = installer or cu.install
@@ -52,7 +55,7 @@ class CodeUpdater:
       state = {}
     for key, default in (("current", ""), ("target", ""), ("subjects", []), ("count", 0), ("needs_network", False),
                          ("pending", False), ("offer", 0), ("decision", None), ("blocked", []), ("error", None),
-                         ("checked", 0.), ("failed_target", ""), ("phase", "idle"), ("last", {}), ("notice", {})):
+                         ("checked", 0.), ("failed_target", ""), ("phase", "idle"), ("last", {}), ("notice", {}), ("dismissed_boot", None)):
       state.setdefault(key, default)
     if state["phase"] != "idle":
       state["phase"] = "idle"  # a restart mid-way: the next check sorts it out
@@ -82,6 +85,8 @@ class CodeUpdater:
       self.state["decision"] = None
     if not self.state["pending"] or self.state["decision"] is None:
       cu.remove_file(cu.REQUEST_NAME)
+    if self.state["dismissed_boot"] is not None and self.state["dismissed_boot"] != self.boot_id:
+      self.state["dismissed_boot"] = None   # closed with X on an earlier drive: ask again
     try:  # sunnypilot's own updater is off while this runs; an update it left ready must not be swapped in
       os.unlink(STOCK_FINALIZED_FLAG)
     except OSError:
@@ -169,8 +174,11 @@ class CodeUpdater:
     if not answer:
       return False
     offer, _, choice = str(answer).partition(":")
-    if choice not in (NOW, AT_START) or offer != str(self.state["offer"]) or not self.state["pending"]:
+    if choice not in (NOW, AT_START, LATER) or offer != str(self.state["offer"]) or not self.state["pending"]:
       return False
+    if choice == LATER:  # X: no answer, the card comes back on the next drive
+      self.state["dismissed_boot"] = self.boot_id or "unknown"
+      return True
     self.state["decision"] = choice
     try:  # both answers install at the next start if nothing else has by then
       cu.write_request(self.state["target"], self.state["current"], bool(self.state["needs_network"]))
@@ -178,9 +186,18 @@ class CodeUpdater:
       pass
     return True
 
-  def step(self) -> bool:
-    """Installs a "now" answer at once (car on, off or driving). True when the state changed."""
-    if not (self.state["pending"] and self.state["decision"] == NOW):
+  def new_drive(self, offroad: bool) -> bool:
+    """The car going from off to on (with the comma staying on) is a new drive too: a card closed with X comes back."""
+    started = self.was_offroad is True and not offroad
+    self.was_offroad = offroad
+    if started and self.state["dismissed_boot"] is not None:
+      self.state["dismissed_boot"] = None
+      return True
+    return False
+
+  def step(self, can_install_now: bool) -> bool:
+    """can_install_now: car off, or in Park, stopped and not engaged. Installs a "now" answer. True when state changed."""
+    if not (self.state["pending"] and self.state["decision"] == NOW and can_install_now):
       return False
     self.state["phase"] = "installing"
     self.state["phase_at"] = self.clock()
@@ -202,6 +219,14 @@ class CodeUpdater:
     return True
 
 
+def _read_boot_id() -> str | None:
+  try:
+    with open("/proc/sys/kernel/random/boot_id") as f:
+      return f.read().strip() or None
+  except OSError:
+    return None
+
+
 def _reboot() -> None:
   try:
     from openpilot.common.hardware import HARDWARE
@@ -220,13 +245,18 @@ def main() -> None:
     subprocess.run(["ionice", "-c", "3", "-p", str(os.getpid())], capture_output=True, timeout=5)
   except Exception:
     pass
+  import openpilot.cereal.messaging as messaging
   from openpilot.common.params import Params
+  from openpilot.sunnypilot.fork.park import PARK_SERVICES, is_offroad, parked_idle_sm
+
   params = Params()
   updater = CodeUpdater(params)
   updater.startup()
   updater.save()
+  sm = messaging.SubMaster(list(PARK_SERVICES))
   next_check = time.monotonic() + FIRST_CHECK_DELAY
   while True:
+    sm.update(0)
     dirty = False
     try:
       answer = params.get(ANSWER_PARAM)
@@ -238,7 +268,9 @@ def main() -> None:
         params.remove(ANSWER_PARAM)
       except Exception:
         pass
-    dirty = updater.step() or dirty
+    offroad = is_offroad(params)
+    dirty = updater.new_drive(offroad) or dirty
+    dirty = updater.step(offroad or parked_idle_sm(sm)) or dirty
     now = time.monotonic()
     if now >= next_check:
       ok = updater.check()

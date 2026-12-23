@@ -345,12 +345,13 @@ def test_new_build_is_offered_once(h):
   assert h.prepared == [h.remote] and h.u.state["offer"] == 1
 
 
-def test_now_installs_at_once_even_driving_and_restarts(h):
+def test_now_waits_for_park_then_installs_and_restarts(h):
   h.u.check()
-  assert not h.u.step() and h.installs == []                   # nothing before the answer
+  assert not h.u.step(True) and h.installs == []               # nothing before the answer
   assert h.u.take_answer("1:now")
-  assert cu.read_json(cu.REQUEST_NAME)["target"] == h.remote   # switched off before it's done: next start installs it
-  assert h.u.step()
+  assert cu.read_json(cu.REQUEST_NAME)["target"] == h.remote   # switched off before Park: next start installs it
+  assert not h.u.step(False) and h.installs == []              # driving: never mid-drive (user, 23 Dec)
+  assert h.u.step(True)
   assert h.installs == [h.remote] and h.reboots == 1
   assert not h.u.state["pending"] and h.u.state["last"]["ok"]
   assert cu.read_json(cu.REQUEST_NAME) is None
@@ -370,14 +371,38 @@ def test_now_installs_at_once_even_driving_and_restarts(h):
 def test_at_next_start_leaves_it_to_the_start(h):
   h.u.check()
   assert h.u.take_answer("1:start")
-  assert not h.u.step() and h.installs == []
+  assert not h.u.step(True) and h.installs == []
   assert cu.read_json(cu.REQUEST_NAME)["target"] == h.remote
+
+
+def test_x_closes_the_card_until_the_next_drive(h, monkeypatch):
+  h.u.boot_id = "boot-1"
+  h.u.check()
+  assert h.u.take_answer("1:later")
+  assert h.u.state["decision"] is None and h.u.state["pending"] and cu.prompt_offer(h.u.state) is None
+  assert cu.read_json(cu.REQUEST_NAME) is None                 # nothing chosen, nothing installs
+  assert cu.status_lines(h.u.state, 1000.0)[1].endswith("card closed, back next drive")
+  assert not h.u.step(True) and h.installs == []
+  h.u.check()
+  assert cu.prompt_offer(h.u.state) is None                    # stays closed for the rest of this drive
+  # next drive = next start of the comma (the car cuts its power) ...
+  h.u.save()
+  again = cud.CodeUpdater(h.params, repo="/x", boot_id="boot-2")
+  again.startup()
+  assert cu.prompt_offer(again.state) == 1
+  # ... or the car going from off to on with the comma still on
+  assert again.take_answer("1:later") and cu.prompt_offer(again.state) is None
+  assert not again.new_drive(False)
+  assert not again.new_drive(True)
+  assert again.new_drive(False) and cu.prompt_offer(again.state) == 1
+  # an answer still works after reopening
+  assert again.take_answer("1:start") and again.state["decision"] == "start"
 
 
 def test_old_or_bad_answers_are_ignored(h):
   h.u.check()
   assert not h.u.take_answer("0:now")
-  assert not h.u.take_answer("1:later")
+  assert not h.u.take_answer("1:soon")
   assert h.u.state["decision"] is None
 
 
@@ -395,7 +420,7 @@ def test_failed_install_is_not_offered_again(h):
                       "rolled_back": False}
   h.u.check()
   h.u.take_answer("1:now")
-  h.u.step()
+  h.u.step(True)
   assert h.reboots == 0 and not h.u.state["pending"] and h.u.state["failed_target"] == h.remote
   h.u.check()
   assert not h.u.state["pending"] and cu.prompt_offer(h.u.state) is None
@@ -409,7 +434,7 @@ def test_retryable_failure_downloads_and_asks_again(h):
   h.install_result = {"ok": False, "why": "not downloaded yet: opendbc_repo 1234567", "retry": True}
   h.u.check()
   h.u.take_answer("1:now")
-  h.u.step()
+  h.u.step(True)
   h.u.check()
   assert h.prepared == [h.remote, h.remote] and h.u.state["pending"] and h.u.state["offer"] == 2
 
@@ -463,7 +488,7 @@ def test_page_texts():
   base = {"current": "a" * 40, "checked": 1000.0, "target": "b" * 40}
   assert cu.status_lines({}, 0, enabled=False) == ("turned off", "toggle is below")
   assert cu.status_lines(dict(base, pending=True, decision="now"), 1050.0) == ("aaaaaaa, checked just now",
-                                                                               "bbbbbbb installing now")
+                                                                               "bbbbbbb installs once in Park")
   assert cu.status_lines(dict(base, pending=True, decision="start"), 1100.0)[1] == "bbbbbbb installs at next start"
   assert cu.status_lines(dict(base, blocked=["code.py"]), 1100.0)[1] == "bbbbbbb blocked by local edits: code.py"
 
@@ -532,6 +557,10 @@ def test_screen_card_asks_settings_first_then_the_build(monkeypatch):
   assert sp.choose(p, {sp.SETTINGS: 2, sp.CODE: None})[1] is None and not sp.choose(p, {sp.SETTINGS: 2})[4]
 
   prompt = sp.SettingsPrompt(params=p)
+  prompt._source, prompt._offer, prompt._pressed = sp.CODE, 4, cu.LATER   # the X
+  monkeypatch.setattr(prompt, "_button_at", lambda pos: cu.LATER)
+  prompt.release(None)
+  assert p.get(cud.ANSWER_PARAM) == "4:later" and not prompt.showing()
   prompt._source, prompt._offer, prompt._pressed = sp.CODE, 4, cu.NOW
   monkeypatch.setattr(prompt, "_button_at", lambda pos: cu.NOW)
   prompt.release(None)
@@ -557,7 +586,7 @@ def test_screen_says_how_the_install_ended_and_a_tap_hides_it(monkeypatch):
 
 
 def test_whole_way_with_real_git(world):
-  """The background process with the real download and install: GitHub push -> card -> install now -> restart."""
+  """The background process with the real download and install: GitHub push -> card -> install now in Park."""
   params = FakeParams()
   reboots = []
   u = cud.CodeUpdater(params, repo=str(world.device), clock=lambda: 1000.0, rebooter=lambda: reboots.append(1))
@@ -567,5 +596,17 @@ def test_whole_way_with_real_git(world):
   assert u.check() and u.state["pending"] and u.state["target"] == target
   assert cu.prompt_lines(u.state) == ["Lane nudges hold the centre"]
   assert u.take_answer(f"{u.state['offer']}:now")
-  assert u.step() and reboots == [1]
+  assert not u.step(False) and cu.head(str(world.device)) != target   # driving: waits
+  assert u.step(True) and reboots == [1]
   assert cu.head(str(world.device)) == target and u.state["last"]["ok"]
+
+
+def test_x_sits_top_right_above_the_buttons_and_clear_of_the_text():
+  card = (OPENPILOT / "selfdrive/ui/sunnypilot/mici/onroad/settings_prompt.py").read_text()
+  v = {k: int(re.search(rf"^{k} = (\d+)", card, flags=re.M).group(1))
+       for k in ("PAD", "TITLE_SIZE", "BUTTON_H", "CLOSE_SIZE", "CLOSE_MARGIN")}
+  height = 240
+  close_bottom = v["CLOSE_MARGIN"] + v["CLOSE_SIZE"]
+  assert close_bottom <= v["PAD"] + v["TITLE_SIZE"] + 10        # above the first line of text
+  assert close_bottom < height - v["PAD"] - v["BUTTON_H"]       # above the buttons
+  assert "closable = self._source == CODE and self._offer is not None" in card   # only the fork update card

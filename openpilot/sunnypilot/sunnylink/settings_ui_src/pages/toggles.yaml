@@ -331,5 +331,5 @@ sections:
     widget: toggle
     title: Fork Updates on the Driving Screen
     description: Checks your GitHub fork's camry-custom branch every 5 minutes while the comma has internet and
-      downloads a new build in the background. The driving screen lists the new commits and asks to install now (the
-      comma restarts at once, even while driving, and sunnypilot is off until it has built) or at the next start. Nothing installs before you answer; a failed install goes back to the old build.
+      downloads a new build in the background. The driving screen lists the new commits and asks to install now (once
+      the car is in Park, then the comma restarts) or at the next start. The X closes it until the next drive. Nothing installs before you answer; a failed install goes back to the old build.

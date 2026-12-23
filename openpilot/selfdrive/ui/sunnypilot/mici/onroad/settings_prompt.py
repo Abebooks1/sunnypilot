@@ -4,7 +4,8 @@ Camry fork: the driving screen's question about changes made in camry-settings.t
 back through the ForkRemoteSettingsAnswer param. Nothing is applied until the driver taps one.
 
 The same card asks about a new fork build (fork/code_updated.py): it lists the build's commits and the answer goes back
-through ForkCodeUpdateAnswer. Settings are asked first when both wait. While a build installs, the card says so (no
+through ForkCodeUpdateAnswer. Settings are asked first when both wait. The fork update card has an X at the top
+right: it closes the card without an answer, and the card comes back on the next drive. While a build installs, the card says so (no
 buttons) until the comma restarts.
 
 It fills the whole screen (the user found the first, smaller card too small; 22 Dec 2026). It still stays out of the
@@ -30,6 +31,10 @@ BUTTON_H = 72
 BUTTON_GAP = 14
 BUTTON_TEXT = 30
 MAX_LINES = 3  # with the title and buttons this fills the 240 px screen
+CLOSE_SIZE = 44  # the fork update card's X, top right (user, 23 Dec: close without choosing, back next drive)
+CLOSE_MARGIN = 8
+CLOSE_HIT = 12   # extra touch area around the X
+CLOSE_BG = rl.Color(255, 255, 255, 45)
 CARD_BG = rl.Color(0, 0, 0, 255)
 TITLE_COLOR = rl.Color(255, 255, 255, 240)
 LINE_COLOR = rl.Color(255, 255, 255, 190)
@@ -77,6 +82,11 @@ def choose(params, answered: dict) -> tuple[str, int | None, str, list[str], boo
   return SETTINGS, None, TITLE, [], False
 
 
+def close_rect(card: rl.Rectangle) -> rl.Rectangle:
+  """The X, top right of the card, above the two buttons."""
+  return rl.Rectangle(card.x + card.width - CLOSE_MARGIN - CLOSE_SIZE, card.y + CLOSE_MARGIN, CLOSE_SIZE, CLOSE_SIZE)
+
+
 class SettingsPrompt:
   def __init__(self, params=None) -> None:
     self._params = params if params is not None else Params()
@@ -92,6 +102,7 @@ class SettingsPrompt:
     self._card: rl.Rectangle | None = None
     self._now_rect: rl.Rectangle | None = None
     self._later_rect: rl.Rectangle | None = None
+    self._close_rect: rl.Rectangle | None = None
     self._pressed: str | None = None
     self._title_font = gui_app.font(FontWeight.BOLD)
     self._line_font = gui_app.font(FontWeight.MEDIUM)
@@ -120,6 +131,11 @@ class SettingsPrompt:
       return remote_settingsd.NOW
     if self._later_rect is not None and rl.check_collision_point_rec(v, self._later_rect):
       return remote_settingsd.AT_START
+    if self._close_rect is not None:
+      r = self._close_rect
+      hit = rl.Rectangle(r.x - CLOSE_HIT, r.y - CLOSE_HIT, r.width + 2 * CLOSE_HIT, r.height + 2 * CLOSE_HIT)
+      if rl.check_collision_point_rec(v, hit):
+        return code_update.LATER
     return None
 
   def press(self, pos) -> None:
@@ -151,16 +167,34 @@ class SettingsPrompt:
     rl.draw_text_ex(self._title_font, label, rl.Vector2(rect.x + (rect.width - size.x) / 2, rect.y + (rect.height - size.y) / 2),
                     BUTTON_TEXT, 0, TITLE_COLOR)
 
+  def _close(self, rect: rl.Rectangle, pressed: bool) -> None:
+    rl.draw_rectangle_rounded(rect, 1.0, 16, CLOSE_BG)
+    if pressed:
+      rl.draw_rectangle_rounded(rect, 1.0, 16, PRESSED)
+    k = rect.width * 0.3
+    cx, cy = rect.x + rect.width / 2, rect.y + rect.height / 2
+    rl.draw_line_ex(rl.Vector2(cx - k, cy - k), rl.Vector2(cx + k, cy + k), 4, TITLE_COLOR)
+    rl.draw_line_ex(rl.Vector2(cx - k, cy + k), rl.Vector2(cx + k, cy - k), 4, TITLE_COLOR)
+
   def render(self, rect: rl.Rectangle) -> None:
     """rect: the whole screen. The card covers all of it, so every tap on it lands on the card."""
     if not self.showing():
-      self._card = self._now_rect = self._later_rect = None
+      self._card = self._now_rect = self._later_rect = self._close_rect = None
       return
     card = rl.Rectangle(rect.x, rect.y, rect.width, rect.height)
     self._card = card
     rl.draw_rectangle_rec(card, CARD_BG)
     x, y = card.x + PAD, card.y + PAD
-    rl.draw_text_ex(self._title_font, self._title, rl.Vector2(x, y), TITLE_SIZE, 0, TITLE_COLOR)
+    closable = self._source == CODE and self._offer is not None
+    title_w = card.width - 2 * PAD - ((CLOSE_SIZE + CLOSE_MARGIN) if closable else 0)
+    title = self._title
+    while len(title) > 4 and measure_text_cached(self._title_font, title, TITLE_SIZE).x > title_w:
+      title = title[:-2].rstrip() + "…"
+    rl.draw_text_ex(self._title_font, title, rl.Vector2(x, y), TITLE_SIZE, 0, TITLE_COLOR)
+    self._close_rect = None
+    if closable:
+      self._close_rect = close_rect(card)
+      self._close(self._close_rect, self._pressed == code_update.LATER)
     y += TITLE_SIZE + 10
     max_w = card.width - 2 * PAD
     for line in self._lines:

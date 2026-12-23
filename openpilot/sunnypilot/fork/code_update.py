@@ -14,7 +14,7 @@ Download (car on or off, lowest priority, nothing in the running code changes):
   build's own lfs.py.
 - local edits on the comma that the new build would overwrite are found here and reported; nothing is offered then.
 
-Install (right after the driver taps "install now", driving or not, or at the next start before openpilot starts):
+Install (after "install now", once parked in Park or with the car off; or at the next start before openpilot starts):
 - git reset --keep: moves camry-custom to the new commit and keeps local edits to files the build doesn't change (the
   qrcode test files that show as modified are left alone); it refuses, and changes nothing, if an edit would be lost.
 - git submodule sync + update --init --recursive (everything is already downloaded, so no internet is needed), then
@@ -712,7 +712,7 @@ def boot(repo: str = REPO_DIR) -> int:
 
 # ---------------- what the screen and the page show (code_updated keeps this state in a param) ----------------
 
-NOW, AT_START = "now", "start"
+NOW, AT_START, LATER = "now", "start", "later"   # later: the card's X, asks again on the next drive
 
 
 def short_subject(s: str) -> str:
@@ -748,7 +748,8 @@ def notice(state: dict, now: float) -> tuple[float, str, list[str]] | None:
 
 
 def prompt_offer(state: dict) -> int | None:
-  if state.get("pending") and state.get("decision") is None and state.get("phase") != "installing":
+  if state.get("pending") and state.get("decision") is None and state.get("phase") != "installing" and \
+     state.get("dismissed_boot") is None:
     return int(state.get("offer") or 0)
   return None
 
@@ -802,12 +803,14 @@ def status_lines(state: dict, now: float, enabled: bool = True) -> tuple[str, st
     detail = "downloading a new build"
   elif state.get("blocked"):
     detail = f"{target} blocked by local edits: {state['blocked'][0]}"
+  elif state.get("pending") and decision is None and state.get("dismissed_boot") is not None:
+    detail = f"{target} ready: card closed, back next drive"
   elif state.get("pending") and decision is None:
     detail = f"{target} ready: answer on the driving screen"
   elif state.get("pending") and decision == AT_START:
     detail = f"{target} installs at next start"
   elif state.get("pending") and decision == NOW:
-    detail = f"{target} installing now"
+    detail = f"{target} installs once in Park"
   elif last and not last.get("ok"):
     back = ", back on the old build" if last.get("rolled_back") else ""
     detail = f"{str(last.get('to') or '')[:7]} didn't install: {last.get('why') or 'unknown'}{back}"
