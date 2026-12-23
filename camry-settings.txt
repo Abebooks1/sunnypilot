@@ -58,7 +58,7 @@ ForkAdaptiveFollowing = on
 
 # following gap: auto or 0.1 to 10.0 s, steps of 0.1. Default auto.
 # Time gap to the car ahead that smart cruise keeps, at every speed. auto = the distance button's gap, as before.
-ForkFollowGap = auto
+ForkFollowGap = steps of 0.1
 
 # early coasting for traffic: on or off. Default on.
 # Lets off the gas early when traffic ahead is slower.
