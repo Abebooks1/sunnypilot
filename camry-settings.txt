@@ -63,7 +63,7 @@ ForkTrafficCoast = on
 
 # coasting starts (driving): 2 to 15 s. Default 6.
 # Seconds before the normal gap that the gas comes off.
-ForkCoastLeadTime = 6
+ForkCoastLeadTime = 2
 
 # coast when the road is clear (driving): on or off. Default on.
 # With no car close ahead, rolls instead of braking gently near the set speed (up to 5 km/h over downhill).
