@@ -9,8 +9,8 @@ macros:
   offroad:
     - {type: offroad_only}
 
-  # Camry fork: car off, or on and parked in Park, stopped and not engaged (device fills capability fork_parked live
-  # and refuses the save itself when it isn't true, sunnylinkd saveParams).
+  # Camry fork: the device reports capability fork_parked as always true now (driving settings change in every gear,
+  # user 23 Dec); kept as a macro so a lock could come back in one place.
   fork_parked:
     - type: any
       conditions:

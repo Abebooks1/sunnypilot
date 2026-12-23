@@ -6,16 +6,15 @@ Whenever the comma has internet, every few minutes, this reads the file from the
 the device) and compares each line with what the file said last time. Lines that changed become a list of waiting
 changes, and the driving screen asks (onroad/settings_prompt.py): "install now" or "at next start". Nothing is applied
 before the driver answers. The answer comes back through the ForkRemoteSettingsAnswer param.
-- install now: display and other settings go in at once; driving settings (park.FORK_DRIVING_KEYS) go in at once if
-  cruise and steering are disengaged, otherwise the moment the driver disengages.
+- install now: every setting goes in at once, in any gear, engaged or not (user, 23 Dec; driving settings used to wait
+  for disengage).
 - at next start: the same, once the car is next started (a new boot, or the car going from off to on).
 New changes in the file while a list waits make a new list, and the screen asks again.
 Lines that didn't change are left alone, so changes made on the comma's screen or in sunnylink stay. Raising the
 file's 'sync' number offers every line once.
 
 It only writes param values (the same values the screen and sunnylink write); every process already re-reads these
-params while running, so nothing restarts. Missing or stale car messages with the car on count as engaged (fail
-closed). Runs at the lowest priority, outside driving: selfdrived ignores this process.
+params while running, so nothing restarts. Runs at the lowest priority, outside driving: selfdrived ignores this process.
 """
 import json
 import os
@@ -24,7 +23,7 @@ import urllib.error
 import urllib.request
 
 from openpilot.sunnypilot.fork import settings_file
-from openpilot.sunnypilot.fork.park import FORK_DRIVING_KEYS, is_offroad
+from openpilot.sunnypilot.fork.park import is_offroad
 
 REPO = "Abebooks1/sunnypilot"
 BRANCH = "camry-custom"
@@ -44,7 +43,6 @@ FIRST_FETCH_DELAY = 20.   # s after start, so the check stays out of the way whi
 API_PAUSE = 1800.         # s to use the plain file address only, after GitHub's API refused (it allows 60 an hour)
 TIMEOUT = 15.             # s per request
 LOOP_PERIOD = 0.5         # s, how often a waiting change is tried
-ENGAGE_SERVICES = ("selfdriveState", "selfdriveStateSP")
 HISTORY = 12              # applied changes kept for the page
 
 
@@ -54,17 +52,6 @@ def read_boot_id() -> str | None:
       return f.read().strip() or None
   except OSError:
     return None
-
-
-def engaged(sm) -> bool:
-  """Cruise or steering (MADS, lane nudges included) engaged. Stale or missing messages count as engaged."""
-  try:
-    if not all(sm.seen[s] and sm.alive[s] for s in ENGAGE_SERVICES):
-      return True
-    ss, sp = sm["selfdriveState"], sm["selfdriveStateSP"]
-    return bool(ss.enabled) or bool(ss.active) or bool(sp.mads.active)
-  except (KeyError, AttributeError):
-    return True
 
 
 def current_value(params, setting: settings_file.Setting):
@@ -191,7 +178,7 @@ class RemoteSettings:
     self.was_offroad = offroad
     return started
 
-  def step(self, held: bool, offroad: bool) -> bool:
+  def step(self, offroad: bool) -> bool:
     """Applies the waiting list if the driver said so. True when the state changed."""
     started = self.car_started(offroad)
     changed = False
@@ -202,23 +189,21 @@ class RemoteSettings:
         self.state["decision_boot"] = None
         changed = True
     if self.state["decision"] == NOW:
-      changed = self.apply_pending(held) or changed
+      changed = self.apply_pending() or changed
       if not self.state["pending"]:
         self.state["decision"] = None
         changed = True
     return changed
 
   # ---- waiting changes -> params ----
-  def apply_pending(self, held: bool) -> bool:
-    """Applies what may go in now. held: cruise or steering engaged (driving settings wait). True when anything changed."""
+  def apply_pending(self) -> bool:
+    """Applies the waiting list, driving settings included, in any gear. True when anything changed."""
     changed = False
     for key, value in list(self.state["pending"].items()):
       setting = settings_file.BY_KEY.get(key)
       if setting is None:
         self.state["pending"].pop(key)
         changed = True
-        continue
-      if held and key in FORK_DRIVING_KEYS:
         continue
       try:
         write_value(self.params, setting, value)
@@ -313,7 +298,7 @@ def status_lines(state: dict, now: float, enabled: bool = True) -> tuple[str, st
   elif pending and decision == AT_START:
     detail = f"{len(pending)} to install at next start"
   elif pending:
-    detail = f"{len(pending)} waiting until you disengage"
+    detail = f"{len(pending)} going in now"
   elif rejected:
     line, name, _why = rejected[0]
     more = f" (+{len(rejected) - 1})" if len(rejected) > 1 else ""
@@ -334,17 +319,13 @@ def main() -> None:
     os.nice(19)
   except OSError:
     pass
-  import openpilot.cereal.messaging as messaging
   from openpilot.common.params import Params
 
   params = Params()
   rs = RemoteSettings(params)
-  sm = messaging.SubMaster(list(ENGAGE_SERVICES))
   next_check = time.monotonic() + FIRST_FETCH_DELAY
   while True:
-    sm.update(0)
     offroad = is_offroad(params)
-    held = engaged(sm) and not offroad
     dirty = False
     try:
       answer = params.get(ANSWER_PARAM)
@@ -356,7 +337,7 @@ def main() -> None:
         params.remove(ANSWER_PARAM)
       except Exception:
         pass
-    dirty = rs.step(held, offroad) or dirty
+    dirty = rs.step(offroad) or dirty
     now = time.monotonic()
     if now >= next_check:
       ok = rs.check(now)

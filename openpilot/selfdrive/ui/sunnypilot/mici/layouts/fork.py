@@ -43,8 +43,8 @@ def _curve_offset_text(value: int) -> str:
 
 def _unlocked() -> bool:
   # driving settings on this page change in every gear, moving or engaged too (user, 23 Dec; was Park only, 2f61d07).
-  # A change reaches the car within about 3 s (ForkParams refresh). sunnylink and camry-settings.txt keep their own
-  # rules (Park / disengage, park.FORK_DRIVING_KEYS).
+  # A change reaches the car within about 3 s (ForkParams refresh). sunnylink and camry-settings.txt also apply them in
+  # every gear now.
   return True
 
 

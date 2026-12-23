@@ -3,8 +3,7 @@
 # Change a value after the '=' and commit. Whenever your comma has internet it checks this file every few minutes.
 # When lines have changed, the comma's driving screen lists them and asks: "install now" or "at next start".
 # Nothing changes until you tap one.
-#   - install now: settings marked (driving) go in at once if cruise and steering are off, otherwise the moment you
-#     disengage; the others go in at once
+#   - install now: every changed line goes in at once, in any gear, driving or not
 #   - at next start: the same, the next time you start the car
 # Only lines you change here are offered, so changes you make on the comma's screen or in sunnylink stay until you
 # change that line here. To offer every line in this file once, even unchanged ones, raise the number after 'sync'.
@@ -13,87 +12,87 @@
 
 sync = 0
 
-# staged driver monitoring (driving): on or off. Default on.
+# staged driver monitoring: on or off. Default on.
 # Alerts at about 90, 120 and 240 s of not watching the road; a steering press clears the alert.
 ForkStagedDM = on
 
-# allow engaging with seatbelt unbuckled (driving): on or off. Default on.
+# allow engaging with seatbelt unbuckled: on or off. Default on.
 # An unbuckled driver's belt doesn't stop steering or cruise. off = stock check.
 ForkSeatbeltOptional = on
 
-# top speed 180 km/h (driving): on or off. Default on.
+# top speed 180 km/h: on or off. Default on.
 # Raises the planning cap from 145 to 180 km/h.
 ForkHighCruise = on
 
-# smart and classic cruise (driving): on or off. Default on.
+# smart and classic cruise: on or off. Default on.
 # No Autospeed. Smart slows for the car ahead, classic holds a steady speed. Switch with a 1 s distance button hold.
 ForkCruiseModes = on
 
-# classic minimum speed (driving): on or off. Default off.
+# classic minimum speed: on or off. Default off.
 # on: classic changes to smart below the speed set on the next line.
 ForkClassicMinSpeedOn = off
 
-# classic changes to smart below (driving): 10 to 180 km/h, steps of 5. Default 30.
+# classic changes to smart below: 10 to 180 km/h, steps of 5. Default 30.
 # Used only with classic minimum speed on.
 ForkClassicMinSpeed = 30
 
-# red light stops (driving): on or off. Default on.
+# red light stops: on or off. Default on.
 # In smart cruise, still stop for red lights and stop signs.
 ForkRedLightStops = on
 
-# acceleration profile (driving): stock, eco, normal, sport. Default normal.
+# acceleration profile: stock, eco, normal, sport. Default normal.
 # Caps how hard the car accelerates. Braking is not changed.
 ForkAccelProfile = normal
 
-# braking profile (driving): stock, eco, eco+. Default eco.
+# braking profile: stock, eco, eco+. Default eco.
 # How hard the car slows when you lower the set speed and nothing is ahead. eco+ mostly coasts.
 ForkDecelProfile = eco
 
-# human-like following (driving): on or off. Default on.
+# human-like following: on or off. Default on.
 # Follows a little closer when the car ahead pulls away.
 ForkHumanFollowing = on
 
-# adaptive following (driving): on or off. Default on.
+# adaptive following: on or off. Default on.
 # Close gap below 60 km/h, your chosen gap above 70 km/h.
 ForkAdaptiveFollowing = on
 
-# following gap (driving): auto or 0.1 to 10.0 s, steps of 0.1. Default auto.
+# following gap: auto or 0.1 to 10.0 s, steps of 0.1. Default auto.
 # Time gap to the car ahead that smart cruise keeps, at every speed. auto = the distance button's gap, as before.
 ForkFollowGap = auto
 
-# early coasting for traffic (driving): on or off. Default on.
+# early coasting for traffic: on or off. Default on.
 # Lets off the gas early when traffic ahead is slower.
 ForkTrafficCoast = on
 
-# coasting starts (driving): 0.1 to 10.0 s, steps of 0.1. Default 6.0.
+# coasting starts: 0.1 to 10.0 s, steps of 0.1. Default 6.0.
 # Seconds before the normal gap that the gas comes off.
 ForkCoastLeadTime = 2.0
 
-# coast when the road is clear (driving): on or off. Default on.
+# coast when the road is clear: on or off. Default on.
 # With no car close ahead, rolls instead of braking gently near the set speed (up to 5 km/h over downhill).
 ForkNoLeadCoast = on
 
-# nudge-only lane keeping (driving): on or off. Default on.
+# nudge-only lane keeping: on or off. Default on.
 # Cruise button off, above 20 km/h: steer only at the lane's edge. On each drive; lane button turns it off.
 ForkNudgeLaneKeep = on
 
-# nudge starts (driving): early, line, late. Default line.
+# nudge starts: early, line, late. Default line.
 # early: tyre about 30 cm from the line. line: about 15 cm before it. late: at the line.
 ForkNudgePoint = early
 
-# nudge strength (driving): gentle, firm, strong. Default firm.
+# nudge strength: gentle, firm, strong. Default firm.
 # gentle follows the lane path only; firm and strong push harder.
 ForkNudgeStrength = firm
 
-# steering strength (driving): 70 to 150 %, steps of 10. Default 100.
+# steering strength: 70 to 150 %, steps of 10. Default 100.
 # Torque asked for per curve, 100 = stock. Higher turns in harder; the panda's 1500 torque cap stays.
 ForkSteerStrength = 150
 
-# hold lane position in curves (driving): on or off. Default on.
+# hold lane position in curves: on or off. Default on.
 # Stops the car cutting toward the inside of curves. off = the model's own line (stock).
 ForkCurveCentring = on
 
-# curve position (driving): -30 to 50 cm, steps of 10. Default 0.
+# curve position: -30 to 50 cm, steps of 10. Default 0.
 # cm toward the outside of curves, minus = inside, 0 = lane centre. Used only with the line above on.
 ForkCurveOffset = 20
 
@@ -117,7 +116,7 @@ ForkTimeGap = on
 # Radar speed of the car ahead in the left column.
 ForkLeadSpeed = on
 
-# driving view on phone (driving): on or off. Default on.
+# driving view on phone: on or off. Default on.
 # The opview app on the same Wi-Fi or hotspot shows the road camera.
 ForkPhoneView = on
 

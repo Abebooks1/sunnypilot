@@ -1610,7 +1610,7 @@
               "key": "ForkStagedDM",
               "widget": "toggle",
               "title": "Staged Driver Monitoring",
-              "description": "Alerts at about 90, 120 and 240 seconds of not watching the road, with no hands-on-wheel fallback when the face isn't seen. A steering press clears the alert. Changes in Park take effect at once.",
+              "description": "Alerts at about 90, 120 and 240 seconds of not watching the road, with no hands-on-wheel fallback when the face isn't seen. A steering press clears the alert. Changes take effect at once.",
               "enablement": [
                 {
                   "type": "any",
@@ -1631,7 +1631,7 @@
               "key": "ForkSeatbeltOptional",
               "widget": "toggle",
               "title": "Allow Engaging with Seatbelt Unbuckled",
-              "description": "Like the car's own cruise and lane tracing, an unbuckled driver's seatbelt doesn't stop steering or cruise from engaging and doesn't switch them off, and no seatbelt message is shown. Turn off for the stock check, which refuses to engage and disengages with the belt unbuckled and then shows Seatbelt Unlatched. Changes in Park.",
+              "description": "Like the car's own cruise and lane tracing, an unbuckled driver's seatbelt doesn't stop steering or cruise from engaging and doesn't switch them off, and no seatbelt message is shown. Turn off for the stock check, which refuses to engage and disengages with the belt unbuckled and then shows Seatbelt Unlatched.",
               "enablement": [
                 {
                   "type": "any",
@@ -2246,7 +2246,7 @@
               "key": "ForkRemoteSettings",
               "widget": "toggle",
               "title": "Settings from GitHub",
-              "description": "Checks camry-settings.txt at the top of your GitHub fork's camry-custom branch every few minutes while the comma has internet. When lines have changed, the driving screen lists them and asks to install now or at the next start. Driving settings wait until cruise and steering are disengaged. Lines you don't change are left alone."
+              "description": "Checks camry-settings.txt at the top of your GitHub fork's camry-custom branch every few minutes while the comma has internet. When lines have changed, the driving screen lists them and asks to install now or at the next start, in any gear. Lines you don't change are left alone."
             },
             {
               "key": "ForkCodeUpdates",

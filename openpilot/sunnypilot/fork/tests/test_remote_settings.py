@@ -4,13 +4,11 @@ import json
 import re
 import urllib.error
 from pathlib import Path
-from types import SimpleNamespace as NS
 
 import pytest
 
 from openpilot.sunnypilot.fork import remote_settingsd as rsd
 from openpilot.sunnypilot.fork import settings_file as sf
-from openpilot.sunnypilot.fork.park import FORK_DRIVING_KEYS
 
 OPENPILOT = Path(__file__).resolve().parents[3]
 REPO_ROOT = OPENPILOT.parent
@@ -158,12 +156,12 @@ def test_repo_file_has_every_setting_once_and_reads_cleanly():
   assert parsed.sync is not None
 
 
-def test_render_matches_defaults_and_marks_driving_settings():
+def test_render_matches_defaults_and_marks_nothing_as_driving():
+  """Every line goes in at once in any gear (user, 23 Dec), so no line is marked (driving) any more."""
   text = sf.render()
   parsed = sf.parse(text)
   assert parsed.values == {s.key: s.default for s in sf.SETTINGS}
-  for key in FORK_DRIVING_KEYS:
-    assert re.search(rf"\(driving\).*\n.*\n{key} =", text), key
+  assert "(driving)" not in text and "disengage" not in text
 
 
 def test_ranges_match_the_fork():
@@ -267,16 +265,16 @@ def test_bad_lines_are_reported_and_the_rest_still_counts():
 
 # ---------- asking, then applying ----------
 
-def _answer(rs, choice, held=False, offroad=False):
+def _answer(rs, choice, offroad=False):
   assert rs.take_answer(f"{rs.state['offer']}:{choice}")
-  rs.step(held, offroad)
+  rs.step(offroad)
 
 
 def test_nothing_applies_before_the_driver_answers():
   rs, params, _gh = _rs(_edit(sf.render(), ForkBrakeGlow="off"))
   assert rs.check(0.)
   for _ in range(5):
-    rs.step(held=False, offroad=False)
+    rs.step(offroad=False)
   assert params.get_bool("ForkBrakeGlow") is True and params.writes == []
   assert rsd.prompt_offer(rs.state) == rs.state["offer"]
   assert rsd.prompt_lines(rs.state) == ["brake glow: off"]
@@ -313,35 +311,32 @@ def test_unchanged_lines_never_overwrite_the_comma():
   assert params.get_bool("ForkTimeGap") is False
 
 
-def test_install_now_holds_driving_settings_until_disengaged():
+def test_install_now_applies_driving_settings_at_once_in_any_gear():
   rs, params, gh = _rs()
   rs.check(0.)
-  gh.text = _edit(gh.text, ForkAccelProfile="sport", ForkNudgeStrength="strong", ForkBrakeGlow="off")
+  gh.text = _edit(gh.text, ForkAccelProfile="sport", ForkNudgeStrength="strong", ForkBrakeGlow="off", ForkFollowGap="2.0")
   rs.check(200.)
-  _answer(rs, rsd.NOW, held=True)
+  _answer(rs, rsd.NOW)
   assert params.get_bool("ForkBrakeGlow") is False
-  assert params.get("ForkAccelProfile") == 2 and params.get("ForkNudgeStrength") == 1
-  assert set(rs.state["pending"]) == {"ForkAccelProfile", "ForkNudgeStrength"}
-  assert rsd.prompt_offer(rs.state) is None  # already answered
-  assert rsd.status_lines(rs.state, 1_000_000.)[1] == "2 waiting until you disengage"
-  rs.step(held=True, offroad=False)
-  assert params.get("ForkAccelProfile") == 2
-  rs.step(held=False, offroad=False)
-  assert params.get("ForkAccelProfile") == 3 and params.get("ForkNudgeStrength") == 2
+  assert params.get("ForkAccelProfile") == 3 and params.get("ForkNudgeStrength") == 2 and params.get("ForkFollowGap") == 2.0
   assert rs.state["pending"] == {} and rs.state["decision"] is None
-  assert rs.state["applied"][-1][1:] in (["ForkNudgeStrength", "strong"], ["ForkAccelProfile", "sport"])
+  assert rsd.prompt_offer(rs.state) is None
 
 
-def test_every_driving_key_is_held_and_every_other_is_not():
+def test_every_setting_goes_in_at_once():
   for s in sf.SETTINGS:
     rs, params, gh = _rs()
     rs.check(0.)
-    new = (not s.default) if s.is_bool else (s.low if not s.words and s.default != s.low else (0 if s.default != 0 else 1))
+    if s.is_bool:
+      new = not s.default
+    elif s.tenths:
+      new = 2.0 if s.default != 2.0 else 3.0
+    else:
+      new = s.low if not s.words and s.default != s.low else (0 if s.default != 0 else 1)
     gh.text = _edit(gh.text, **{s.key: s.show(new)})
     rs.check(200.)
-    _answer(rs, rsd.NOW, held=True)
-    assert (s.key in rs.state["pending"]) == (s.key in FORK_DRIVING_KEYS), s.key
-    rs.step(held=False, offroad=False)
+    _answer(rs, rsd.NOW)
+    assert s.key not in rs.state["pending"], s.key
     assert rsd.current_value(params, s) == new, s.key
 
 
@@ -351,12 +346,12 @@ def test_at_next_start_waits_for_a_new_boot():
   rs.check(0.)
   _answer(rs, rsd.AT_START)
   for _ in range(3):
-    rs.step(held=False, offroad=False)
+    rs.step(offroad=False)
   assert params.get_bool("ForkHighCruise") is True and params.get_bool("ForkBrakeGlow") is True
   assert rsd.status_lines(rs.state, 1_000_000.)[1] == "2 to install at next start"
   rs.save()
   after = rsd.RemoteSettings(params, opener=gh, boot_id="boot-2")
-  after.step(held=False, offroad=False)
+  after.step(offroad=False)
   assert params.get_bool("ForkHighCruise") is False and params.get_bool("ForkBrakeGlow") is False
 
 
@@ -364,24 +359,23 @@ def test_at_next_start_also_counts_the_car_going_from_off_to_on():
   rs, params, _gh = _rs(_edit(sf.render(), ForkBrakeGlow="off"))
   rs.boot_id = None  # boot id unreadable
   rs.check(0.)
-  rs.step(held=False, offroad=True)
+  rs.step(offroad=True)
   _answer(rs, rsd.AT_START, offroad=True)
-  rs.step(held=False, offroad=True)
+  rs.step(offroad=True)
   assert params.get_bool("ForkBrakeGlow") is True
-  rs.step(held=False, offroad=False)
+  rs.step(offroad=False)
   assert params.get_bool("ForkBrakeGlow") is False
 
 
-def test_at_next_start_still_holds_driving_settings_if_engaged():
+def test_at_next_start_applies_driving_settings_right_after_the_start():
   rs, params, gh = _rs(_edit(sf.render(), ForkNudgeLaneKeep="off"))
   rs.boot_id = "a"
   rs.check(0.)
   _answer(rs, rsd.AT_START)
+  assert params.get_bool("ForkNudgeLaneKeep") is True
   rs.save()
   after = rsd.RemoteSettings(params, opener=gh, boot_id="b")
-  after.step(held=True, offroad=False)
-  assert params.get_bool("ForkNudgeLaneKeep") is True
-  after.step(held=False, offroad=False)
+  after.step(offroad=False)
   assert params.get_bool("ForkNudgeLaneKeep") is False
 
 
@@ -418,14 +412,15 @@ def test_bad_answers_are_ignored():
 def test_change_back_before_it_applied_cancels_it():
   rs, params, gh = _rs()
   rs.check(0.)
+  rs.boot_id = "a"
   gh.text = _edit(sf.render(), ForkHighCruise="off")
   rs.check(200.)
-  _answer(rs, rsd.NOW, held=True)
+  _answer(rs, rsd.AT_START)
   assert "ForkHighCruise" in rs.state["pending"]
   gh.text = sf.render()
   rs.check(400.)
   assert rs.state["pending"] == {} and rsd.prompt_offer(rs.state) is None
-  rs.step(False, False)
+  rs.step(False)
   assert params.get_bool("ForkHighCruise") is True and "ForkHighCruise" not in params.writes
 
 
@@ -460,13 +455,14 @@ def test_bad_value_is_not_offered_and_is_picked_up_once_fixed():
 def test_waiting_list_and_answer_survive_a_restart():
   rs, params, gh = _rs()
   rs.check(0.)
+  rs.boot_id = "a"
   gh.text = _edit(sf.render(), ForkNoLeadCoast="off")
   rs.check(200.)
-  _answer(rs, rsd.NOW, held=True)
+  _answer(rs, rsd.AT_START)
   rs.save()
-  again = rsd.RemoteSettings(params, opener=gh)
-  assert again.state["pending"] == {"ForkNoLeadCoast": False} and again.state["decision"] == rsd.NOW
-  again.step(False, False)
+  again = rsd.RemoteSettings(params, opener=gh, boot_id="b")
+  assert again.state["pending"] == {"ForkNoLeadCoast": False} and again.state["decision"] == rsd.AT_START
+  again.step(False)
   assert params.get_bool("ForkNoLeadCoast") is False
 
 
@@ -532,23 +528,7 @@ def test_urls_point_at_the_public_fork_file():
   assert rsd.RAW_URL == "https://raw.githubusercontent.com/Abebooks1/sunnypilot/camry-custom/camry-settings.txt"
 
 
-# ---------- engaged check and wiring ----------
-
-class SM(dict):
-  def __init__(self, alive=True, **kw):
-    super().__init__({"selfdriveState": NS(enabled=kw.get("enabled", False), active=kw.get("active", False)),
-                      "selfdriveStateSP": NS(mads=NS(active=kw.get("mads", False)))})
-    self.seen = dict.fromkeys(self, True)
-    self.alive = dict.fromkeys(self, alive)
-
-
-def test_engaged_includes_steering_only_and_fails_closed():
-  assert not rsd.engaged(SM())
-  assert rsd.engaged(SM(enabled=True))
-  assert rsd.engaged(SM(mads=True))  # lane nudges / MADS steering
-  assert rsd.engaged(SM(alive=False))
-  assert rsd.engaged(NS(seen={}, alive={}))
-
+# ---------- wiring ----------
 
 def test_process_runs_with_its_switch_and_cannot_affect_driving():
   cfg = (OPENPILOT / "system/manager/process_config.py").read_text()

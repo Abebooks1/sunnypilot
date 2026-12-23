@@ -138,12 +138,12 @@ class TestSettingsLists:
     assert "fork_parked" in capabilities.CAPABILITY_LABELS
     assert "fork_parked" not in capabilities.CAR_CAPABILITY_FIELDS
 
-  def test_sunnylink_save_refuses_driving_settings_out_of_park(self):
+  def test_sunnylink_saves_driving_settings_in_every_gear(self):
+    """User (23 Dec): sunnylink changes driving settings in any gear; the capability is always true, saves aren't refused."""
     src = (OPENPILOT / "sunnypilot" / "sunnylink" / "athena" / "sunnylinkd.py").read_text()
     body = src.split("def saveParams", 1)[1].split("\ndef ", 1)[0]
-    assert "fork_park.FORK_DRIVING_KEYS" in body and "fork_park.read_settings_unlocked(params)" in body
-    assert body.index("FORK_DRIVING_KEYS") < body.index("save_param_from_base64_encoded_string")
-    assert "generate_capabilities(fork_parked=fork_park.read_settings_unlocked(params))" in src
+    assert "read_settings_unlocked" not in src and "fork_locked" not in body
+    assert "generate_capabilities(fork_parked=True)" in src
 
   def test_driving_keys_are_real_params(self):
     keys_h = (OPENPILOT / "common" / "params_keys.h").read_text()

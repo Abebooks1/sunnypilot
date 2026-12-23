@@ -73,7 +73,7 @@ CAPABILITY_LABELS: dict[str, str] = {
   "toyota_enhanced_bsm_available": "Toyota Enhanced BSM available",
   "toyota_tss2": "Toyota TSS2 platform",
   "custom_model_active": "Non-Default model selected",
-  "fork_parked": "car off, or parked in Park and not engaged",
+  "fork_parked": "camry fork driving settings may change (always, every gear)",
 }
 
 # Fields read from the car (CarParams*, CarPlatformBundle). Until a car is seen these stay at

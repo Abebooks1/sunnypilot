@@ -255,8 +255,7 @@ HEADER = """\
 # Change a value after the '=' and commit. Whenever your comma has internet it checks this file every few minutes.
 # When lines have changed, the comma's driving screen lists them and asks: "install now" or "at next start".
 # Nothing changes until you tap one.
-#   - install now: settings marked (driving) go in at once if cruise and steering are off, otherwise the moment you
-#     disengage; the others go in at once
+#   - install now: every changed line goes in at once, in any gear, driving or not
 #   - at next start: the same, the next time you start the car
 # Only lines you change here are offered, so changes you make on the comma's screen or in sunnylink stay until you
 # change that line here. To offer every line in this file once, even unchanged ones, raise the number after 'sync'.
@@ -269,11 +268,9 @@ sync = 0
 
 def render(values: dict[str, bool | int | float] | None = None) -> str:
   """The settings file with the given values (defaults for anything not given)."""
-  from openpilot.sunnypilot.fork.park import FORK_DRIVING_KEYS
   values = values or {}
   parts = [HEADER]
   for s in SETTINGS:
-    driving = " (driving)" if s.key in FORK_DRIVING_KEYS else ""
-    parts.append(f"\n# {s.label}{driving}: {s.allowed()}. Default {s.show(s.default)}.\n# {s.note}\n" +
+    parts.append(f"\n# {s.label}: {s.allowed()}. Default {s.show(s.default)}.\n# {s.note}\n" +
                  f"{s.key} = {s.show(values.get(s.key, s.default))}\n")
   return "".join(parts)
