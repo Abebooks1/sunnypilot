@@ -38,7 +38,7 @@ class LongitudinalPlannerSP:
 
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, mpc):
     self.fork_params = ForkParams(bool_keys=("ForkHighCruise",) + ForkLongitudinal.BOOL_KEYS,
-                                  int_keys=ForkLongitudinal.INT_KEYS)
+                                  int_keys=ForkLongitudinal.INT_KEYS, float_keys=ForkLongitudinal.FLOAT_KEYS)
     self.fork_long = ForkLongitudinal(self.fork_params)
     self.events_sp = EventsSP()
     self.resolver = SpeedLimitResolver()

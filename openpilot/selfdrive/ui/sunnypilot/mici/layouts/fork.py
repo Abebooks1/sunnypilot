@@ -16,13 +16,14 @@ from openpilot.sunnypilot.fork.footage import auth as footage_auth
 from openpilot.sunnypilot.fork.footage.net import page_url
 from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_MIN,
                                                     CLASSIC_MIN_SPEED_STEP)
-from openpilot.sunnypilot.fork.longitudinal import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
+from openpilot.sunnypilot.fork import time_settings
+from openpilot.sunnypilot.fork.time_settings import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
 from openpilot.sunnypilot.fork.park import settings_unlocked
 from openpilot.sunnypilot.fork.steering import (CURVE_OFFSET_DEFAULT, CURVE_OFFSET_MAX, CURVE_OFFSET_MIN, CURVE_OFFSET_STEP,
                                                 STEER_STRENGTH_DEFAULT, STEER_STRENGTH_MAX, STEER_STRENGTH_MIN, STEER_STRENGTH_STEP)
 from openpilot.sunnypilot.fork import code_update, code_updated, remote_settingsd
 from openpilot.sunnypilot.fork.thermal import heat_summary
-from openpilot.system.ui.lib.application import FontWeight
+from openpilot.system.ui.lib.application import FontWeight, TextAlignment, TextAlignmentVertical
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.label import UnifiedLabel
 from openpilot.system.ui.widgets.scroller import NavScroller
@@ -206,6 +207,66 @@ class StepParamButton(BigButton):
     self.set_value(self._fmt(value))
 
 
+class TenthsParamButton(BigButton):
+  """A time setting in tenths of a second (FLOAT param), set like a slider in steps: a tap on the right half raises it,
+  a tap on the left half lowers it; 0.1 s near the middle, 1 s on the outer quarters. It stops at the ends (no wrap).
+  With an auto word, one step below the lowest value is "auto" (param value 0)."""
+  SIDE = 44
+
+  def __init__(self, text: str, param: str, low: float, high: float, default: float, unit: str, *, description: str = "",
+               auto_word: str = "", fmt=None):
+    super().__init__(text, "", description=description)
+    self._param = param
+    self._low, self._high, self._default = low, high, default
+    self._unit = unit
+    self._auto_word = auto_word
+    self._fmt = fmt if fmt is not None else (lambda value: f"{time_settings.show_seconds(value)} {self._unit}")
+    self._sub_label.set_alignment(TextAlignment.CENTER)
+    marker_color = rl.Color(255, 255, 255, int(255 * 0.75))
+    self._minus = UnifiedLabel("-", font_size=48, font_weight=FontWeight.BOLD, text_color=marker_color,
+                               alignment=TextAlignment.LEFT, alignment_vertical=TextAlignmentVertical.BOTTOM)
+    self._plus = UnifiedLabel("+", font_size=48, font_weight=FontWeight.BOLD, text_color=marker_color,
+                              alignment=TextAlignment.RIGHT, alignment_vertical=TextAlignmentVertical.BOTTOM)
+    self._params = Params()
+    self._load_value()
+
+  def _read(self) -> float:
+    """Seconds on the 0.1 s grid; 0.0 means auto (only with an auto word)."""
+    try:
+      value = self._params.get(self._param)
+    except Exception:
+      value = None
+    if self._auto_word:
+      gap = time_settings.follow_gap(value)
+      return 0.0 if gap is None else gap
+    try:
+      return time_settings.snap(float(value), self._low, self._high)
+    except (TypeError, ValueError):
+      return self._default
+
+  def _show(self, value: float) -> str:
+    return self._auto_word if self._auto_word and value == 0.0 else self._fmt(value)
+
+  def _load_value(self):
+    self.set_value(self._show(self._read()))
+
+  def _handle_mouse_release(self, mouse_pos):
+    super()._handle_mouse_release(mouse_pos)
+    width = max(self._rect.width, 1.0)
+    value = time_settings.tap_step(self._read(), (mouse_pos.x - self._rect.x) / width, self._low, self._high,
+                                   auto=bool(self._auto_word))
+    self._params.put(self._param, float(value))
+    self.set_value(self._show(value))
+
+  def _draw_subtitle(self, rect: rl.Rectangle):
+    color = rl.Color(255, 255, 255, int(255 * (0.75 if self.enabled else 0.3)))
+    self._minus.set_text_color(color)
+    self._plus.set_text_color(color)
+    self._minus.render(rl.Rectangle(rect.x, rect.y, self.SIDE, rect.height))
+    self._plus.render(rl.Rectangle(rect.x + rect.width - self.SIDE, rect.y, self.SIDE, rect.height))
+    self._sub_label.render(rl.Rectangle(rect.x + self.SIDE, rect.y, rect.width - 2 * self.SIDE, rect.height))
+
+
 class ForkLayoutMici(NavScroller):
   def __init__(self):
     super().__init__()
@@ -291,10 +352,16 @@ class ForkLayoutMici(NavScroller):
                                               description="How hard the car slows when you lower the set speed and nothing is ahead.\n" +
                                                           "eco brakes gently, eco+ mostly coasts. Cars ahead keep normal braking.")
     self._decel_profile.set_enabled(_unlocked)
-    self._coast_lead_time = StepParamButton("coasting starts", "ForkCoastLeadTime", COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX, 1,
-                                            COAST_LEAD_TIME_DEFAULT, "s early",
-                                            description="How long before reaching the normal gap to a slower car the gas comes off.\n" +
-                                                        "Higher starts coasting further back. Tap to step up, it wraps after 15.")
+    self._follow_gap = TenthsParamButton("following gap", "ForkFollowGap", time_settings.FOLLOW_GAP_MIN,
+                                         time_settings.FOLLOW_GAP_MAX, time_settings.FOLLOW_GAP_AUTO, "s",
+                                         auto_word=time_settings.FOLLOW_GAP_AUTO_WORD,
+                                         description="Time gap to the car ahead that smart cruise keeps, the same at every speed. auto: the distance\n" +
+                                                     "button's gap, as before. Tap right to raise, left to lower: 0.1 s, or 1 s near the edges.")
+    self._follow_gap.set_enabled(_unlocked)
+    self._coast_lead_time = TenthsParamButton("coasting starts", "ForkCoastLeadTime", COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX,
+                                              COAST_LEAD_TIME_DEFAULT, "s early",
+                                              description="How long before reaching the normal gap to a slower car the gas comes off.\n" +
+                                                          "Higher starts further back. Tap right to raise, left to lower: 0.1 s, or 1 s near the edges.")
     self._coast_lead_time.set_enabled(_unlocked)
     self._classic_min_toggle = toggle("classic minimum speed", "ForkClassicMinSpeedOn",
                                       "Off: classic cruise works at every speed. On, with classic picked: smart runs below\n" +
@@ -328,7 +395,7 @@ class ForkLayoutMici(NavScroller):
     self._curve_offset.set_enabled(lambda: _unlocked() and self._curve_toggle._checked)
 
     self._scroller.add_widgets([HeatInfo(), self._toggles[0], self._seatbelt_toggle, *self._toggles[1:3], self._classic_min_toggle, self._classic_min_speed,
-                                self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:7],
+                                self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:6], self._follow_gap, self._toggles[6],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
                                 self._steer_strength, self._curve_toggle, self._curve_offset,
                                 *self._toggles[9:15], self._footage_info, self._toggles[15], self._new_pin,
@@ -348,6 +415,7 @@ class ForkLayoutMici(NavScroller):
       control.refresh()
     self._accel_profile._load_value()
     self._decel_profile._load_value()
+    self._follow_gap._load_value()
     self._coast_lead_time._load_value()
     self._classic_min_toggle.refresh()
     self._seatbelt_toggle.refresh()

@@ -19,6 +19,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import COMFORT_BRAKE, STOP_DISTANCE
 from openpilot.selfdrive.modeld.constants import ModelConstants
+from openpilot.sunnypilot.fork import time_settings
 
 # from FrogPilot
 STOP_TIME = 8.0                    # s, how far ahead the model's speeds are checked
@@ -179,7 +180,7 @@ COAST_CLOSING_DEADBAND = 0.3       # m/s
 COAST_LEAD_PULLING_AWAY = 1.0      # m/s, car ahead this much faster: stock resumes
 COAST_LEAD_ACCEL_HORIZON = 2.0     # s, how far ahead the lead's braking is projected
 COAST_ENTRY_JERK = 1.0             # m/s^3, how quickly the gas comes off (braking is never slowed)
-COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_DEFAULT = 2, 15, 6  # s, slider range
+# slider range COAST_LEAD_TIME_MIN/MAX/DEFAULT (0.1 to 10 s in 0.1 s steps, default 6) lives in time_settings.py
 
 
 class TrafficCoast:
@@ -378,7 +379,8 @@ class ClassicGuard:
 class ForkLongitudinal:
   BOOL_KEYS = ("ForkCruiseModes", "ForkRedLightStops", "ForkHumanFollowing", "ForkTrafficCoast", "ForkAdaptiveFollowing",
                "ForkNoLeadCoast")
-  INT_KEYS: tuple[str, ...] = ("ForkAccelProfile", "ForkDecelProfile", "ForkCoastLeadTime")
+  INT_KEYS: tuple[str, ...] = ("ForkAccelProfile", "ForkDecelProfile")
+  FLOAT_KEYS: tuple[str, ...] = ("ForkCoastLeadTime", "ForkFollowGap")
 
   def __init__(self, fork_params, dt: float = DT_MDL):
     self.fork_params = fork_params
@@ -399,18 +401,32 @@ class ForkLongitudinal:
     return cruise_min_accel(int(self.fork_params["ForkDecelProfile"]), get_pitch(sm), stock_min)
 
   def personality(self, chosen: int, v_ego: float, long_active: bool) -> int:
-    """Following personality the planner uses; the screen keeps showing the driver's choice."""
-    if not self.fork_params["ForkAdaptiveFollowing"] or not long_active:
+    """Following personality the planner uses; the screen keeps showing the driver's choice.
+    With a fixed following gap set (ForkFollowGap), adaptive following steps aside: the gap is the same at every speed."""
+    if not self.fork_params["ForkAdaptiveFollowing"] or not long_active or self.follow_gap() is not None:
       self.adaptive.reset()
       return chosen
     return self.adaptive.personality(chosen, v_ego)
 
   def coast_lead_time(self) -> float:
     try:
-      value = int(self.fork_params["ForkCoastLeadTime"])
-    except (KeyError, TypeError, ValueError):
-      value = COAST_LEAD_TIME_DEFAULT
-    return float(np.clip(value, COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX))
+      value = self.fork_params["ForkCoastLeadTime"]
+    except (KeyError, TypeError):
+      value = None
+    return time_settings.coast_lead_time(value)
+
+  def follow_gap(self) -> float | None:
+    """The driver's own following time gap (ForkFollowGap), or None for auto (the distance button's gap)."""
+    try:
+      return time_settings.follow_gap(self.fork_params["ForkFollowGap"])
+    except (KeyError, TypeError):
+      return None
+
+  def base_t_follow(self, personality_t_follow: float) -> float:
+    """Following time the MPC aims for before human-like following shapes the approach: the slider's gap when one is set,
+    otherwise the personality's (distance button, or adaptive following's close gap in slow traffic)."""
+    gap = self.follow_gap()
+    return personality_t_follow if gap is None else gap
 
   def apply_traffic_coast(self, sm, v_ego: float, mpc, t_follow: float, crash_cnt: float, prev_a_target: float):
     """Changes the lead-following candidate for early coasting and returns (mpc, extra candidates)."""

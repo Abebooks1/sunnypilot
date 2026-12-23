@@ -196,13 +196,17 @@ def test_params_put_gets_the_keys_type():
 
 
 def test_fork_params_types():
-  """The fork's own params read with get_bool must be BOOL, and the ones read as numbers must be INT."""
+  """The fork's own params read with get_bool must be BOOL, whole numbers INT, and the tenths-of-a-second times FLOAT."""
   keys = param_types()
   from openpilot.sunnypilot.fork.longitudinal import ForkLongitudinal
   for k in ForkLongitudinal.BOOL_KEYS:
     assert keys[k] == "BOOL", k
   for k in ForkLongitudinal.INT_KEYS:
     assert keys[k] == "INT", k
-  for k in ("ForkNudgePoint", "ForkNudgeStrength", "ForkClassicMinSpeed", "ForkCruiseModeTap", "ForkCoastLeadTime"):
+  for k in ForkLongitudinal.FLOAT_KEYS:
+    assert keys[k] == "FLOAT", k
+  for k in ("ForkNudgePoint", "ForkNudgeStrength", "ForkClassicMinSpeed", "ForkCruiseModeTap"):
     assert keys[k] == "INT", k
+  for k in ("ForkCoastLeadTime", "ForkFollowGap"):
+    assert keys[k] == "FLOAT", k
   assert keys["ForkFootagePin"] == "STRING"

@@ -7,14 +7,15 @@ writes a fresh copy of it with the default values. It never touches anything but
 footage PIN, the remembered cruise mode and the switch for this feature itself are not in the list, so a line naming
 them is ignored.
 """
+import re
 from dataclasses import dataclass, field
 
 from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_MIN,
                                                     CLASSIC_MIN_SPEED_STEP)
+from openpilot.sunnypilot.fork.time_settings import (COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN,
+                                                     FOLLOW_GAP_AUTO, FOLLOW_GAP_AUTO_WORD, FOLLOW_GAP_MAX, FOLLOW_GAP_MIN,
+                                                     TIME_STEP, show_seconds)
 
-# same numbers as longitudinal.COAST_LEAD_TIME_* (test_settings_file checks); not imported, because longitudinal pulls in
-# the MPC solver, which this small background process has no use for
-COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_DEFAULT = 2, 15, 6
 # same numbers as steering.py (test_steering checks), not imported for the same reason
 STEER_STRENGTH_MIN, STEER_STRENGTH_MAX, STEER_STRENGTH_STEP, STEER_STRENGTH_DEFAULT = 70, 150, 10, 100
 CURVE_OFFSET_MIN, CURVE_OFFSET_MAX, CURVE_OFFSET_STEP, CURVE_OFFSET_DEFAULT = -30, 50, 10, 0
@@ -36,12 +37,14 @@ class Setting:
   key: str
   label: str
   note: str
-  default: bool | int
+  default: bool | int | float
   words: tuple[str, ...] = ()  # INT settings picked by name: words[i] means value i
-  low: int = 0
-  high: int = 0
-  step: int = 1
+  low: int | float = 0
+  high: int | float = 0
+  step: int | float = 1
   unit: str = ""
+  tenths: bool = False   # FLOAT setting in tenths of a second (low/high/default in seconds, step 0.1)
+  zero_word: str = ""    # tenths only: a word for the value 0 just below the range ("auto")
 
   @property
   def is_bool(self) -> bool:
@@ -52,17 +55,51 @@ class Setting:
       return "on or off"
     if self.words:
       return ", ".join(self.words)
+    if self.tenths:
+      span = f"{show_seconds(self.low)} to {show_seconds(self.high)}{' ' + self.unit if self.unit else ''}, steps of {TIME_STEP}"
+      return f"{self.zero_word} or {span}" if self.zero_word else span
     step = f", steps of {self.step}" if self.step != 1 else ""
     return f"{self.low} to {self.high}{' ' + self.unit if self.unit else ''}{step}"
 
-  def show(self, value: bool | int) -> str:
+  def show(self, value: bool | int | float) -> str:
     if self.is_bool:
       return "on" if value else "off"
+    if self.tenths:
+      if self.zero_word and round(float(value), 1) == 0:
+        return self.zero_word
+      return show_seconds(value)
     if self.words and 0 <= int(value) < len(self.words):
       return self.words[int(value)]
     return str(int(value))
 
-  def check(self, text: str) -> tuple[bool | int | None, str]:
+  def coerce(self, value) -> bool | int | float:
+    """A value from params or the state file in this setting's own type."""
+    if self.is_bool:
+      return bool(value)
+    if self.tenths:
+      return round(float(value), 1)
+    return int(value)
+
+  def _check_tenths(self, t: str, raw: str) -> tuple[float | None, str]:
+    if self.zero_word and t == self.zero_word:
+      return float(FOLLOW_GAP_AUTO), ""
+    for suffix in (self.unit, "seconds", "sec", "s"):
+      if suffix and t.endswith(suffix):
+        t = t[:-len(suffix)].strip()
+    t = t.replace(",", ".")  # 1,5 written the European way
+    if not re.fullmatch(r"\d+(\.\d+)?|\.\d+", t):
+      return None, f"use {self.allowed()}, not '{raw}'"
+    v = float(t)
+    if abs(v * 10 - round(v * 10)) > 1e-6:
+      return None, f"{t} is not on a step of {TIME_STEP}"
+    v = round(v, 1)
+    if self.zero_word and v == 0:
+      return float(FOLLOW_GAP_AUTO), ""
+    if not self.low - 1e-9 <= v <= self.high + 1e-9:
+      return None, f"{t} is outside {self.allowed()}"
+    return v, ""
+
+  def check(self, text: str) -> tuple[bool | int | float | None, str]:
     """(value, "") when the text is allowed for this setting, else (None, why)."""
     t = " ".join(text.strip().lower().split())
     if self.is_bool:
@@ -71,6 +108,8 @@ class Setting:
       if t in FALSE_WORDS:
         return False, ""
       return None, f"use on or off, not '{text.strip()}'"
+    if self.tenths:
+      return self._check_tenths(t, text.strip())
     if self.words:
       for i, word in enumerate(self.words):
         if t == word or t in WORD_ALIASES.get(word, ()):
@@ -122,9 +161,13 @@ SETTINGS: tuple[Setting, ...] = (
           1, words=("stock", "eco", "eco+")),
   _b("ForkHumanFollowing", "human-like following", "Follows a little closer when the car ahead pulls away."),
   _b("ForkAdaptiveFollowing", "adaptive following", "Close gap below 60 km/h, your chosen gap above 70 km/h."),
+  Setting("ForkFollowGap", "following gap",
+          "Time gap to the car ahead that smart cruise keeps, at every speed. auto = the distance button's gap, as before.",
+          FOLLOW_GAP_AUTO, low=FOLLOW_GAP_MIN, high=FOLLOW_GAP_MAX, step=TIME_STEP, unit="s", tenths=True,
+          zero_word=FOLLOW_GAP_AUTO_WORD),
   _b("ForkTrafficCoast", "early coasting for traffic", "Lets off the gas early when traffic ahead is slower."),
   Setting("ForkCoastLeadTime", "coasting starts", "Seconds before the normal gap that the gas comes off.",
-          COAST_LEAD_TIME_DEFAULT, low=COAST_LEAD_TIME_MIN, high=COAST_LEAD_TIME_MAX, unit="s"),
+          COAST_LEAD_TIME_DEFAULT, low=COAST_LEAD_TIME_MIN, high=COAST_LEAD_TIME_MAX, step=TIME_STEP, unit="s", tenths=True),
   _b("ForkNoLeadCoast", "coast when the road is clear",
      "With no car close ahead, rolls instead of braking gently near the set speed (up to 5 km/h over downhill)."),
   _b("ForkNudgeLaneKeep", "nudge-only lane keeping",
@@ -157,7 +200,7 @@ BY_KEY = {s.key: s for s in SETTINGS}
 
 @dataclass
 class ParsedFile:
-  values: dict[str, bool | int] = field(default_factory=dict)
+  values: dict[str, bool | int | float] = field(default_factory=dict)
   sync: int | None = None
   rejected: list[tuple[int, str, str]] = field(default_factory=list)  # (line number, name, why)
   ignored: list[tuple[int, str]] = field(default_factory=list)  # (line number, name) not a setting in the list
@@ -224,7 +267,7 @@ sync = 0
 """
 
 
-def render(values: dict[str, bool | int] | None = None) -> str:
+def render(values: dict[str, bool | int | float] | None = None) -> str:
   """The settings file with the given values (defaults for anything not given)."""
   from openpilot.sunnypilot.fork.park import FORK_DRIVING_KEYS
   values = values or {}

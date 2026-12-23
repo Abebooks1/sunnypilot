@@ -57,13 +57,17 @@ ForkHumanFollowing = on
 # Close gap below 60 km/h, your chosen gap above 70 km/h.
 ForkAdaptiveFollowing = on
 
+# following gap (driving): auto or 0.1 to 10.0 s, steps of 0.1. Default auto.
+# Time gap to the car ahead that smart cruise keeps, at every speed. auto = the distance button's gap, as before.
+ForkFollowGap = auto
+
 # early coasting for traffic (driving): on or off. Default on.
 # Lets off the gas early when traffic ahead is slower.
 ForkTrafficCoast = on
 
-# coasting starts (driving): 2 to 15 s. Default 6.
+# coasting starts (driving): 0.1 to 10.0 s, steps of 0.1. Default 6.0.
 # Seconds before the normal gap that the gas comes off.
-ForkCoastLeadTime = 2
+ForkCoastLeadTime = 2.0
 
 # coast when the road is clear (driving): on or off. Default on.
 # With no car close ahead, rolls instead of braking gently near the set speed (up to 5 km/h over downhill).

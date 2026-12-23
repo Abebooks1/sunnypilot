@@ -97,10 +97,15 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     coast_t_follow = None
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
-      t_follow = self.fork_long.t_follow(sm['radarState'], v_ego, get_T_FOLLOW(personality), not reset_state)
+      # fork: the following gap slider (ForkFollowGap) replaces the personality's gap when set; human-like following
+      # still shapes the approach on top of whichever gap is in use
+      base_t_follow = self.fork_long.base_t_follow(get_T_FOLLOW(personality))
+      t_follow = self.fork_long.t_follow(sm['radarState'], v_ego, base_t_follow, not reset_state)
+      if t_follow is None:
+        t_follow = base_t_follow
       self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality, t_follow=t_follow)
       if not reset_state:
-        coast_t_follow = t_follow if t_follow is not None else get_T_FOLLOW(personality)
+        coast_t_follow = t_follow
     else:
       self.mpc.set_cur_state(v_ego, sm['carState'].aEgo)
       self.mpc.update(None, sm['radarState'], personality=personality)

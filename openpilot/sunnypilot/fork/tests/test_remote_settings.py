@@ -23,7 +23,7 @@ def _keys() -> dict[str, tuple[str, str | None]]:
 
 
 def _fork_settings() -> dict[str, tuple[str, str | None]]:
-  return {k: v for k, v in _keys().items() if k.startswith("Fork") and v[0] in ("BOOL", "INT")}
+  return {k: v for k, v in _keys().items() if k.startswith("Fork") and v[0] in ("BOOL", "INT", "FLOAT")}
 
 
 class DeviceParams:
@@ -50,14 +50,14 @@ class DeviceParams:
     raw = self.store.get(key)
     if raw is None:
       return None
-    return {"STRING": lambda v: v.decode(), "BOOL": lambda v: v == b"1", "INT": int}[t](raw)
+    return {"STRING": lambda v: v.decode(), "BOOL": lambda v: v == b"1", "INT": int, "FLOAT": float}[t](raw)
 
   def get_bool(self, key, block=False):
     return self.store.get(self.check_key(key)) == b"1"
 
   def put(self, key, dat, block=False):
     t = self.types[self.check_key(key)]
-    ok = {"STRING": str, "INT": int, "BOOL": bool}[t]
+    ok = {"STRING": str, "INT": int, "BOOL": bool, "FLOAT": float}[t]
     if type(dat) is not ok:
       raise TypeError(f"Type mismatch while writing param {key}: {type(dat)} for {t}")
     self.store[key] = (("1" if dat else "0") if t == "BOOL" else str(dat)).encode()
@@ -137,7 +137,9 @@ def test_file_lists_every_fork_setting():
   for s in sf.SETTINGS:
     kind, default = fork[s.key]
     assert s.is_bool == (kind == "BOOL"), s.key
-    assert sf.Setting.show(s, s.default) == sf.Setting.show(s, (default == "1") if s.is_bool else int(default)), s.key
+    assert s.tenths == (kind == "FLOAT"), s.key
+    parsed = (default == "1") if s.is_bool else float(default) if s.tenths else int(default)
+    assert sf.Setting.show(s, s.default) == sf.Setting.show(s, parsed), s.key
 
 
 def test_secret_and_state_params_never_in_the_file():
@@ -166,10 +168,13 @@ def test_render_matches_defaults_and_marks_driving_settings():
 
 def test_ranges_match_the_fork():
   from openpilot.sunnypilot.fork import cruise_modes
-  src = (OPENPILOT / "sunnypilot/fork/longitudinal.py").read_text()
-  m = re.search(r"COAST_LEAD_TIME_MIN, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_DEFAULT = (\d+), (\d+), (\d+)", src)
+  from openpilot.sunnypilot.fork import time_settings as ts
   coast = sf.BY_KEY["ForkCoastLeadTime"]
-  assert (coast.low, coast.high, coast.default) == tuple(int(x) for x in m.groups())
+  assert (coast.low, coast.high, coast.default, coast.tenths) == (ts.COAST_LEAD_TIME_MIN, ts.COAST_LEAD_TIME_MAX,
+                                                                  ts.COAST_LEAD_TIME_DEFAULT, True)
+  assert (coast.low, coast.high, coast.default) == (0.1, 10.0, 6.0)
+  gap = sf.BY_KEY["ForkFollowGap"]
+  assert (gap.low, gap.high, gap.default, gap.zero_word) == (0.1, 10.0, 0.0, "auto")
   classic = sf.BY_KEY["ForkClassicMinSpeed"]
   assert (classic.low, classic.high, classic.step) == (cruise_modes.CLASSIC_MIN_SPEED_MIN, cruise_modes.CLASSIC_MIN_SPEED_MAX,
                                                        cruise_modes.CLASSIC_MIN_SPEED_STEP)
@@ -193,6 +198,49 @@ def test_named_choices_and_numbers():
   assert sf.BY_KEY["ForkNudgePoint"].check("at the line")[0] == 1
   assert sf.BY_KEY["ForkCoastLeadTime"].check("8 s")[0] == 8
   assert sf.BY_KEY["ForkCoastLeadTime"].check("16")[0] is None
+
+
+@pytest.mark.parametrize("text,value", [("0.1", 0.1), ("6", 6.0), ("6.0 s", 6.0), ("2,5", 2.5), ("10", 10.0), (".5", 0.5),
+                                        ("0", None), ("0.05", None), ("10.1", None), ("auto", None), ("-1", None), ("fast", None)])
+def test_coasting_starts_in_tenths(text, value):
+  assert sf.BY_KEY["ForkCoastLeadTime"].check(text)[0] == value
+
+
+@pytest.mark.parametrize("text,value", [("auto", 0.0), ("AUTO", 0.0), ("0", 0.0), ("0.1", 0.1), ("1.5 s", 1.5), ("10", 10.0),
+                                        ("10.1", None), ("1.25", None), ("-0.5", None), ("close", None)])
+def test_following_gap_in_tenths_or_auto(text, value):
+  assert sf.BY_KEY["ForkFollowGap"].check(text)[0] == value
+
+
+def test_tenths_settings_write_one_decimal():
+  gap, coast = sf.BY_KEY["ForkFollowGap"], sf.BY_KEY["ForkCoastLeadTime"]
+  assert (gap.show(0.0), gap.show(1.5), gap.show(10.0)) == ("auto", "1.5", "10.0")
+  assert (coast.show(6.0), coast.show(2), coast.show(0.1)) == ("6.0", "2.0", "0.1")
+  assert gap.allowed() == "auto or 0.1 to 10.0 s, steps of 0.1"
+  assert coast.allowed() == "0.1 to 10.0 s, steps of 0.1"
+
+
+def test_old_whole_second_value_reads_the_same():
+  """The comma kept ForkCoastLeadTime as a whole number before (INT "2"); the file's "2" or "2.0" offers nothing."""
+  rs, params, gh = _rs(_edit(sf.render(), ForkCoastLeadTime="2"))
+  params.store["ForkCoastLeadTime"] = b"2"
+  rs.check(0.)
+  gh.text = _edit(sf.render(), ForkCoastLeadTime="2.0")
+  rs.check(200.)
+  assert rs.state["pending"] == {} and rs.state["differs"] == []
+
+
+def test_following_gap_is_written_as_a_float_and_auto_as_zero():
+  rs, params, gh = _rs()
+  rs.check(0.)
+  gh.text = _edit(sf.render(), ForkFollowGap="2.3")
+  rs.check(200.)
+  _answer(rs, rsd.NOW)
+  assert params.get("ForkFollowGap") == 2.3
+  gh.text = _edit(sf.render(), ForkFollowGap="auto")
+  rs.check(400.)
+  _answer(rs, rsd.NOW)
+  assert params.get("ForkFollowGap") == 0.0
   assert sf.BY_KEY["ForkClassicMinSpeed"].check("45 km/h")[0] == 45
   assert sf.BY_KEY["ForkClassicMinSpeed"].check("47")[0] is None  # off the 5 km/h steps
   assert sf.BY_KEY["ForkClassicMinSpeed"].check("fast")[0] is None
@@ -385,7 +433,7 @@ def test_sync_number_offers_every_line_once():
   rs, params, gh = _rs()
   rs.check(0.)
   params.put_bool("ForkLeadSpeed", False)
-  params.put("ForkCoastLeadTime", 9)
+  params.put("ForkCoastLeadTime", 9.0)
   gh.text = gh.text.replace("sync = 0", "sync = 1")
   rs.check(200.)
   assert set(rs.state["pending"]) == {"ForkLeadSpeed", "ForkCoastLeadTime"}  # lines equal to the comma aren't listed
@@ -403,10 +451,10 @@ def test_bad_value_is_not_offered_and_is_picked_up_once_fixed():
   rs.check(200.)
   assert rs.state["pending"] == {}
   assert rsd.status_lines(rs.state, 1_000_000.)[1].startswith("line ")
-  gh.text = _edit(sf.render(), ForkCoastLeadTime="10")
+  gh.text = _edit(sf.render(), ForkCoastLeadTime="2.5")
   rs.check(400.)
   _answer(rs, rsd.NOW)
-  assert params.get("ForkCoastLeadTime") == 10 and rs.state["rejected"] == []
+  assert params.get("ForkCoastLeadTime") == 2.5 and rs.state["rejected"] == []
 
 
 def test_waiting_list_and_answer_survive_a_restart():

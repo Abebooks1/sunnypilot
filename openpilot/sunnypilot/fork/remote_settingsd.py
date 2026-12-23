@@ -72,7 +72,7 @@ def current_value(params, setting: settings_file.Setting):
     if setting.is_bool:
       return params.get_bool(setting.key)
     value = params.get(setting.key)
-    return setting.default if value is None else int(value)
+    return setting.default if value is None else setting.coerce(value)
   except (TypeError, ValueError):
     return setting.default
 
@@ -80,6 +80,8 @@ def current_value(params, setting: settings_file.Setting):
 def write_value(params, setting: settings_file.Setting, value) -> None:
   if setting.is_bool:
     params.put_bool(setting.key, bool(value))
+  elif setting.tenths:
+    params.put(setting.key, round(float(value), 1))
   else:
     params.put(setting.key, int(value))
 
