@@ -4,6 +4,8 @@ import re
 from pathlib import Path
 from types import SimpleNamespace as NS
 
+import itertools
+
 import pytest
 
 from openpilot.sunnypilot.fork import comfort
@@ -70,21 +72,46 @@ class TestBand:
   def test_slider_moves_both_edges_relaxed_to_tight(self):
     edges = [comfort.band_edges(level, None) for level in range(1, 10)]
     assert edges[0][1] < edges[4][1] < edges[8][1]
-    assert edges[8] == pytest.approx((2.3 + 0.6, 2.6 + 0.6))
+    assert edges[8] == pytest.approx((2.3 + 0.75, 2.6 + 0.75))
     assert edges[0] == pytest.approx((2.3 - 0.6, 2.6 - 0.6))
     for relaxed, safe in edges:
       assert comfort.SAFE_EDGE_MIN <= safe <= comfort.SAFE_EDGE_MAX and relaxed < safe
 
   def test_band_in_seconds_at_60(self):
     # level 5 default: about 1.1 to 1.5 s at 60 km/h following a car at the same speed
-    assert comfort.show_band(comfort.band_edges(5, None)) == "1.1 to 1.5 s at 60 km/h"
-    # tightest slider at 100 km/h: about 0.3 s
-    assert comfort.gap_seconds_for_level(comfort.band_edges(9, None)[1], 100 * KPH) == pytest.approx(0.3, abs=0.1)
+    assert comfort.show_band(comfort.band_edges(5, None), 60 / 3.6) == "1.09 to 1.51 s at 60 km/h"
+    assert comfort.show_band(comfort.band_edges(5, None)) == "1.35 to 2.05 s at 100 km/h"
+
+  def test_level_9_close_edge_is_015_s_at_100_kph_and_never_less(self):
+    """User, 23 Dec: the tightest option is a 0.15 s gap (was about 0.35 s at 100 km/h)."""
+    edges = comfort.band_edges(9, None)
+    assert comfort.show_band(edges).startswith("0.15 to ")
+    for kph in (100, 115, 130, 145, 180):
+      v = kph / 3.6
+      near = comfort.gap_seconds_for_level(comfort.edges_at(edges, v)[1], v)
+      assert near >= comfort.MIN_GAP_S - 0.005, kph
+    # level 1 to 5 are unchanged; 6 to 8 step evenly up to 9
+    assert comfort.band_edges(1, None) == pytest.approx((1.7, 2.0))
+    safes = [comfort.band_edges(lv, None)[1] for lv in range(5, 10)]
+    steps = [b - a for a, b in itertools.pairwise(safes)]
+    assert max(steps) - min(steps) < 1e-9 and safes[-1] == pytest.approx(comfort.LEVEL9_SAFE)
+
+  def test_level_9_mpc_gap_reaches_015_s(self):
+    from openpilot.sunnypilot.fork.longitudinal import t_follow_for_level
+    from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import STOP_DISTANCE
+    for kph in (100, 130):
+      v = kph / 3.6
+      safe = comfort.edges_at(comfort.band_edges(9, None), v)[1]
+      t = t_follow_for_level(safe, v, v, 0.)
+      assert (t * v + STOP_DISTANCE) / v == pytest.approx(0.15, abs=0.01), kph
+    # tightest slider at 100 km/h: 0.15 s
+    assert comfort.gap_seconds_for_level(comfort.band_edges(9, None)[1], 100 * KPH) == pytest.approx(0.15, abs=0.01)
 
   def test_slider_nudges_the_learned_band(self):
     learned = comfort.Learned(relaxed=2.6, safe=2.9, samples=comfort.LEARN_FULL_SAMPLES)
     assert comfort.band_edges(5, learned) == pytest.approx((2.6, 2.9))
-    assert comfort.band_edges(6, learned) == pytest.approx((2.75, 3.05))
+    assert comfort.band_edges(6, learned) == pytest.approx((2.6 + comfort.TIGHT_STEP, 2.9 + comfort.TIGHT_STEP))
+    assert comfort.band_edges(4, learned) == pytest.approx((2.45, 2.75))
 
   def test_learned_band_comes_in_with_driving(self):
     learned = comfort.Learned(relaxed=2.6, safe=2.9, samples=comfort.LEARN_FULL_SAMPLES // 2)

@@ -390,7 +390,8 @@ class ClassicGuard:
 COMFORT_BLEND = (12 * 0.27778, 18 * 0.27778)  # m/s: normal following below, the band above
 COMFORT_LEAD_BRAKE = -1.0                     # m/s^2
 COMFORT_CUT_IN = 0.5                          # m/s^2 past the safe edge counts as a cut-in
-COMFORT_T_MIN, COMFORT_T_MAX = 0.1, 6.0       # s, range of the following time given to the MPC
+COMFORT_T_MIN, COMFORT_T_MAX = -0.2, 6.0      # s, range of the following time given to the MPC (below 0 cancels
+                                              # part of its 6 m stop distance, for level 9's 0.15 s gap)
 COMFORT_RELAX_RATE = 0.3                      # s per s, how quickly the following time may shorten (it lengthens at once)
 COMFORT_ACCEL_PAST = [0., 0.15, 0.5]          # share past the relaxed edge (1 - level / relaxed) ...
 COMFORT_ACCEL_CAP = [0., 0.4, 2.0]            # ... lead-following accel allowed (m/s^2)
@@ -405,6 +406,7 @@ def t_follow_for_level(safe: float, v_ego: float, v_lead: float, a_lead: float) 
   lead_brake = max(comfort.LEAD_FIRM_BRAKE, -a_lead)
   # comfort: v^2 / (2 room) = safe, room = d + vl^2 / (2 b) - v r - m
   d_safe = v_ego ** 2 / (2 * safe) - v_lead ** 2 / (2 * lead_brake) + v_ego * comfort.REACTION + comfort.MARGIN
+  d_safe = max(d_safe, comfort.MIN_GAP_S * v_ego)
   # MPC: desired distance = v^2 / (2 c) + t v + STOP_DISTANCE - vl^2 / (2 c)
   t = (d_safe - STOP_DISTANCE - (v_ego ** 2 - v_lead ** 2) / (2 * MPC_COMFORT_BRAKE)) / v_ego
   return float(np.clip(t, COMFORT_T_MIN, COMFORT_T_MAX))
@@ -430,6 +432,7 @@ class ComfortBand:
 
   def t_follow(self, radar_state, v_ego: float, personality_t: float, edges: tuple[float, float],
                ttc_limit: float = comfort.TTC_DEFAULT) -> float:
+    edges = comfort.edges_at(edges, v_ego)
     self.edges = edges
     self.weight = self.blend_weight(v_ego)
     self.active = self.weight > 0.

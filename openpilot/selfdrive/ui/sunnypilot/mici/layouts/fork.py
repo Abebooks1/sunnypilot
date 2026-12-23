@@ -313,7 +313,7 @@ class LevelParamButton(BigButton):
 
 
 class ComfortInfo(RemoteSettingsInfo):
-  """The comfort band in seconds at 60 km/h, and what learning has found and from how much driving."""
+  """The comfort band in seconds at 100 km/h, and what learning has found and from how much driving."""
   def __init__(self):
     super().__init__()
     self._header.set_text("comfort band")

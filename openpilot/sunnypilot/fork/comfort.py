@@ -10,7 +10,8 @@ inside a band:
   * more relaxed than the band's relaxed edge: it closes in again, gently at first.
 
 The band comes from a slider, ForkComfortLevel: 0 = auto (stock following: the distance button's gap), 1 relaxed to
-9 tight, 5 = the band set here (or the learned band). Each step moves both edges by LEVEL_STEP.
+9 tight, 5 = the band set here (or the learned band). Each step moves both edges by LEVEL_STEP on the relaxed
+side and TIGHT_STEP on the tight side, so level 9's close edge is a 0.15 s gap at 100 km/h (user, 23 Dec).
 
 Learning (ForkComfortLearn on): while the driver follows traffic by hand (cruise off, 15 to 80 km/h, a car ahead) the
 levels they keep teach the band (25th and 85th percentile), and pressing the gas or the brake while the band drives
@@ -71,12 +72,15 @@ def gap_seconds_for_level(level: float, v_ego: float) -> float | None:
 
 # ---- the band ----
 LEVEL_AUTO, LEVEL_MIN, LEVEL_MAX, LEVEL_DEFAULT = 0, 1, 9, 5
-LEVEL_STEP = 0.15                    # m/s^2 per slider step
+LEVEL_STEP = 0.15                    # m/s^2 per slider step, levels 1-4
+LEVEL9_SAFE = 3.35                   # m/s^2, level 9's safe edge: a steady 0.15 s gap at 100 km/h
 DEFAULT_RELAXED, DEFAULT_SAFE = 2.3, 2.6   # m/s^2, the band at level 5 before anything is learned (about 1.1-1.5 s at 60 km/h)
-SAFE_EDGE_MIN, SAFE_EDGE_MAX = 1.6, 3.3    # m/s^2, the safe edge stays inside this, slider included
+TIGHT_STEP = (LEVEL9_SAFE - DEFAULT_SAFE) / (LEVEL_MAX - LEVEL_DEFAULT)   # m/s^2 per slider step, levels 6-9
+SAFE_EDGE_MIN, SAFE_EDGE_MAX = 1.6, LEVEL9_SAFE   # m/s^2, the safe edge stays inside this, slider included
 LEARNED_SAFE_MAX = 3.2               # m/s^2, the most learning alone may move the safe edge to
 MIN_WIDTH = 0.1                      # m/s^2 between the edges
-SHOW_SPEED = 60 / 3.6                # m/s, the speed the page shows the band in seconds for
+MIN_GAP_S = 0.15                     # s, the band's close edge never asks for a steady gap shorter than this, at any speed
+SHOW_SPEED = 100 / 3.6               # m/s, the speed the page shows the band in seconds for
 
 
 # Time to collision that brings in the firmer following (ForkComfortTtc), 0.1 s steps. Learning never moves it.
@@ -150,6 +154,12 @@ class Learned:
     return min(taught / LEARN_FULL_SAMPLES, 1.)
 
 
+def level_shift(level: int) -> float:
+  """How far the slider moves both edges from the band at level 5, m/s^2."""
+  steps = level - LEVEL_DEFAULT
+  return steps * (TIGHT_STEP if steps > 0 else LEVEL_STEP)
+
+
 def band_edges(level: int, learned: Learned | None) -> tuple[float, float] | None:
   """(relaxed edge, safe edge) in m/s^2 for the slider level, or None for auto."""
   if level == LEVEL_AUTO:
@@ -157,21 +167,36 @@ def band_edges(level: int, learned: Learned | None) -> tuple[float, float] | Non
   w = learned.weight if learned is not None else 0.
   relaxed = DEFAULT_RELAXED + w * ((learned.relaxed if learned else DEFAULT_RELAXED) - DEFAULT_RELAXED)
   safe = DEFAULT_SAFE + w * ((learned.safe if learned else DEFAULT_SAFE) - DEFAULT_SAFE)
-  shift = (level - LEVEL_DEFAULT) * LEVEL_STEP
+  shift = level_shift(level)
   safe = min(max(safe + shift, SAFE_EDGE_MIN), SAFE_EDGE_MAX)
   relaxed = min(relaxed + shift, safe - MIN_WIDTH)
   return relaxed, safe
 
 
+def steady_level(gap_s: float, v_ego: float) -> float:
+  """Comfort level of a steady gap of gap_s seconds behind a lead at the same speed, m/s^2."""
+  v = max(v_ego, 0.1)
+  room = gap_s * v + v ** 2 / (2 * LEAD_FIRM_BRAKE) - v * REACTION - MARGIN
+  return LEVEL_CAP if room <= 0. else min(v ** 2 / (2 * room), LEVEL_CAP)
+
+
+def edges_at(edges: tuple[float, float], v_ego: float) -> tuple[float, float]:
+  """The band at this speed: the safe edge never past a steady MIN_GAP_S gap (matters above about 100 km/h)."""
+  relaxed, safe = edges
+  cap = steady_level(MIN_GAP_S, v_ego)
+  safe = min(safe, cap)
+  return min(relaxed, safe - MIN_WIDTH), safe
+
+
 def show_band(edges: tuple[float, float] | None, v_ego: float = SHOW_SPEED) -> str:
-  """The band as a steady following gap, e.g. "1.3 to 1.7 s at 60 km/h"."""
+  """The band as a steady following gap, e.g. "1.35 to 2.05 s at 100 km/h"."""
   if edges is None:
     return "auto"
-  relaxed, safe = edges
+  relaxed, safe = edges_at(edges, v_ego)
   near, far = gap_seconds_for_level(safe, v_ego), gap_seconds_for_level(relaxed, v_ego)
   if near is None or far is None:
     return "--"
-  return f"{near:.1f} to {far:.1f} s at {round(v_ego * 3.6)} km/h"
+  return f"{near:.2f} to {far:.2f} s at {round(v_ego * 3.6)} km/h"
 
 
 def learned_lines(learned: Learned, learning_on: bool) -> tuple[str, str]:
@@ -279,7 +304,7 @@ def band_state(level: float | None, edges: tuple[float, float] | None, v_ego: fl
   """"inside" / "outside" the comfort band for the readout's colour, or None (plain colour): auto, no car ahead or slow."""
   if edges is None or level is None or v_ego < READOUT_MIN_SPEED:
     return None
-  relaxed, safe = edges
+  relaxed, safe = edges_at(edges, v_ego)
   return BAND_INSIDE if relaxed <= level <= safe else BAND_OUTSIDE
 
 
