@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; manifest-src 'self'">
 <title>Camry fork settings</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -811,8 +811,32 @@ async function load(keepEdits = true) {
     setStatus("bad", "Couldn't reach GitHub", e.message, { label: "Retry", onClick: load });
   } finally { st.loading = false; $("refreshBtn").classList.remove("spin"); }
 }
-$("refreshBtn").onclick = () => load(true);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && st.text && !st.edits.size) load(true); });
+$("refreshBtn").onclick = () => { checkAppVersion(); load(true); };
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  checkAppVersion();
+  if (st.text && !st.edits.size) load(true);
+});
+
+// ---------- keep the app itself up to date ----------
+// The Home Screen app can keep an old copy of this page open for days. version.txt (next to this page on gh-pages)
+// holds the newest APP_VERSION; when it differs, the page reloads itself. Unsaved changes are kept (saveDraft) and come
+// back after the reload. Never while a sheet (review, saving, token) is open, and at most once per new version.
+const APP_VERSION = "2026-12-23.2";
+async function checkAppVersion() {
+  try {
+    const res = await fetch(`version.txt?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const latest = (await res.text()).trim();
+    if (!latest || latest === APP_VERSION || document.querySelector(".sheet.show")) return;
+    if (sessionStorage.getItem("camry.reloadedFor") === latest) return;   // the server still sends the old page: try later
+    sessionStorage.setItem("camry.reloadedFor", latest);
+    saveDraft();
+    location.reload();
+  } catch {}
+}
+setInterval(checkAppVersion, 5 * 60 * 1000);
+checkAppVersion();
 window.addEventListener("scroll", () => $("hdr").classList.toggle("scrolled", window.scrollY > 4), { passive: true });
 setInterval(() => { if (st.lastCommit) refreshStatus(); }, 30000);
 load();
