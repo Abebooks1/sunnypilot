@@ -125,6 +125,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
 input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
 input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 13px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.pill { padding: 9px 16px; border-radius: 18px; background: var(--card2); border: .5px solid var(--line); color: var(--accent); font-size: 15px; font-weight: 600; }
+.pill:disabled { color: var(--text2); }
 .scale { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text3); margin: 2px 46px 0; font-variant-numeric: tabular-nums; }
 .txt { width: 100%; padding: 9px 11px; border-radius: 10px; border: .5px solid var(--line); background: var(--card2); outline: none; }
 
@@ -322,6 +324,7 @@ function check(s, text) {
     return [n, ""];
   }
   if (s.kind === "int") {
+    if (s.zero && (t === s.zero || t === "0")) return [0, ""];
     for (const suf of [s.unit, "s", "kmh", "km/h"]) {
       if (suf && t.endsWith(suf)) t = t.slice(0, t.length - suf.length).trim();
     }
@@ -340,6 +343,7 @@ function show(s, v) {
   if (s.kind === "bool") return v ? "on" : "off";
   if (s.kind === "words") return s.words[v] ?? String(v);
   if (s.kind === "int" && s.dec) return s.zero && v === 0 ? s.zero : Number(v).toFixed(1);
+  if (s.kind === "int" && s.zero && v === 0) return s.zero;
   return String(v);
 }
 function pretty(s, v) {
@@ -348,6 +352,8 @@ function pretty(s, v) {
     if (s.zero && v === 0) return cap(s.zero);
     return `${Number(v).toFixed(1)}${s.unit ? " " + s.unit : ""}`;
   }
+  if (s.kind === "int" && s.zero && v === 0) return cap(s.zero);
+  if (LEVEL_NAMES[s.key] && LEVEL_NAMES[s.key][v]) return LEVEL_NAMES[s.key][v];
   if (s.kind === "int") {
     const sign = s.low < 0 && v > 0 ? "+" : "";
     return `${sign}${v}${s.unit ? (s.unit === "%" ? " %" : " " + s.unit) : ""}`;
@@ -362,7 +368,7 @@ const GROUPS = [
   { id: "cruise", title: "Cruise", icon: '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M8 5.5L6.5 4M16 5.5L17.5 4"/>',
     keys: ["ForkHighCruise", "ForkCruiseModes", "ForkClassicMinSpeedOn", "ForkClassicMinSpeed", "ForkRedLightStops", "ForkAccelProfile", "ForkDecelProfile"] },
   { id: "follow", title: "Following and coasting", icon: '<rect x="3" y="11" width="7" height="6" rx="2"/><rect x="14" y="11" width="7" height="6" rx="2"/><path d="M10 14h4"/>',
-    keys: ["ForkHumanFollowing", "ForkAdaptiveFollowing", "ForkFollowGap", "ForkTrafficCoast", "ForkCoastLeadTime", "ForkNoLeadCoast"] },
+    keys: ["ForkHumanFollowing", "ForkAdaptiveFollowing", "ForkComfortLevel", "ForkComfortTtc", "ForkComfortLearn", "ForkComfortReset", "ForkTrafficCoast", "ForkCoastLeadTime", "ForkNoLeadCoast"] },
   { id: "steer", title: "Lane keeping and steering", icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3.5 10.5h6.6M13.9 10.5h6.6M12 14v7"/>',
     keys: ["ForkNudgeLaneKeep", "ForkNudgePoint", "ForkNudgeStrength", "ForkSteerStrength", "ForkCurveCentring", "ForkCurveOffset"] },
   { id: "screen", title: "Driving screen", icon: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
@@ -374,6 +380,11 @@ const GROUPS = [
 ];
 const OTHER_ICON = '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>';
 // a setting that only matters while another is on
+// slider names for some numbers
+const LEVEL_NAMES = { ForkComfortLevel: { 1: "1 relaxed", 5: "5 your band", 9: "9 tight" } };
+// settings used only while the comfort band is on auto (0), and ones used only while it is not
+const DEPENDS_AUTO = { ForkCoastLeadTime: "ForkComfortLevel" };
+const DEPENDS_ON = { ForkComfortTtc: "ForkComfortLevel" };
 const DEPENDS = {
   ForkClassicMinSpeed: "ForkClassicMinSpeedOn", ForkCoastLeadTime: "ForkTrafficCoast",
   ForkNudgePoint: "ForkNudgeLaneKeep", ForkNudgeStrength: "ForkNudgeLaneKeep", ForkCurveOffset: "ForkCurveCentring",
@@ -558,6 +569,8 @@ function refreshStatus() {
 // ---------- render ----------
 // the slider's left end: one step below the range when 0 has a word ("auto"), else the lowest value
 function sliderLow(s) { return s.zero ? Math.round((s.low - s.step) * 10) / 10 : s.low; }
+// a button in place of a slider: raising the number by one asks the comma to forget what it learned
+const COUNTERS = { ForkComfortReset: { label: "Reset learned", done: "Reset will go to the comma" } };
 // a slider or +/- value on the setting's grid
 function onGrid(s, v) {
   if (s.dec) {
@@ -565,10 +578,15 @@ function onGrid(s, v) {
     if (s.zero && v < s.low - 1e-9) return 0;
     return Math.max(s.low, Math.min(s.high, v));
   }
+  if (s.zero && v < s.low - s.step / 2) return 0;
   return Math.max(s.low, Math.min(s.high, s.low + Math.round((v - s.low) / s.step) * s.step));
 }
 function controlHtml(s) {
   const v = current(s);
+  if (COUNTERS[s.key]) {
+    const asked = st.edits.has(s.key);
+    return `<div class="ctl"><button class="pill" data-k="${esc(s.key)}" data-count="1" ${asked ? "disabled" : ""}>${esc(asked ? COUNTERS[s.key].done : COUNTERS[s.key].label)}</button></div>`;
+  }
   if (s.kind === "bool") return "";
   if (s.kind === "words") {
     return `<div class="ctl"><div class="seg" role="radiogroup">${s.words.map((w, i) =>
@@ -590,7 +608,12 @@ function controlHtml(s) {
 function rowHtml(s) {
   const v = current(s), changed = st.edits.has(s.key);
   const parent = DEPENDS[s.key] && st.byKey[DEPENDS[s.key]];
-  const dim = parent && current(parent) === false;
+  const autoParent = DEPENDS_AUTO[s.key] && st.byKey[DEPENDS_AUTO[s.key]];
+  const onParent = DEPENDS_ON[s.key] && st.byKey[DEPENDS_ON[s.key]];
+  const dimBool = parent && current(parent) === false;
+  const dimAuto = autoParent && current(autoParent) !== 0;
+  const dimOn = onParent && current(onParent) === 0;
+  const dim = dimBool || dimAuto || dimOn;
   const tags = [];
   if (s.driving) tags.push(`<span class="tag drive">applies after disengage</span>`);
   if (changed) tags.push(`<span class="tag was">was ${esc(s.value === null ? s.raw : pretty(s, s.value))}</span><span class="tag btn" data-undo="${esc(s.key)}">Undo</span>`);
@@ -601,7 +624,9 @@ function rowHtml(s) {
   return `<div class="row${changed ? " changed" : ""}${dim ? " dim" : ""}" id="row-${esc(s.key)}">
     <div class="rtop"><div class="rlabel"><div class="name">${esc(cap(s.label))}</div>${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</div>${sw}</div>
     ${controlHtml(s)}
-    ${dim ? `<div class="dep">Used only while "${esc(parent.label)}" is on.</div>` : ""}
+    ${dimBool ? `<div class="dep">Used only while "${esc(parent.label)}" is on.</div>` : ""}
+    ${dimAuto && !dimBool ? `<div class="dep">Used only while "${esc(autoParent.label)}" is auto; with the band on, it decides.</div>` : ""}
+    ${dimOn ? `<div class="dep">Used only while "${esc(onParent.label)}" isn't auto.</div>` : ""}
     ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
   </div>`;
 }
@@ -633,6 +658,7 @@ function render() {
   refreshStatus();
 }
 function rerenderRow(key) {
+  for (const deps of [DEPENDS_AUTO, DEPENDS_ON]) for (const [k, parent] of Object.entries(deps)) if (parent === key && $("row-" + k)) $("row-" + k).outerHTML = rowHtml(st.byKey[k]);
   const s = st.byKey[key]; const el = $("row-" + key); if (!s || !el) return render();
   el.outerHTML = rowHtml(s);
   for (const [k, parent] of Object.entries(DEPENDS)) if (parent === key && $("row-" + k)) $("row-" + k).outerHTML = rowHtml(st.byKey[k]);
@@ -663,6 +689,7 @@ $("list").addEventListener("input", e => {
 $("list").addEventListener("click", e => {
   const b = e.target.closest("button, .tag.btn"); if (!b) return;
   if (b.dataset.word !== undefined) return setValue(b.dataset.k, parseInt(b.dataset.word, 10));
+  if (b.dataset.count) { const s = st.byKey[b.dataset.k]; return setValue(s.key, (s.value ?? 0) + 1); }
   if (b.dataset.d) {
     const s = st.byKey[b.dataset.k]; const cur = current(s) ?? s.def; const d = parseInt(b.dataset.d, 10);
     if (s.zero && cur === 0) return setValue(s.key, d > 0 ? s.low : 0);       // auto -> lowest gap
@@ -822,7 +849,7 @@ document.addEventListener("visibilitychange", () => {
 // The Home Screen app can keep an old copy of this page open for days. version.txt (next to this page on gh-pages)
 // holds the newest APP_VERSION; when it differs, the page reloads itself. Unsaved changes are kept (saveDraft) and come
 // back after the reload. Never while a sheet (review, saving, token) is open, and at most once per new version.
-const APP_VERSION = "2026-12-23.2";
+const APP_VERSION = "2026-12-23.3";
 async function checkAppVersion() {
   try {
     const res = await fetch(`version.txt?t=${Date.now()}`, { cache: "no-store" });
