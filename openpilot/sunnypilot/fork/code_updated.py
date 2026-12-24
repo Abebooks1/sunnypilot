@@ -62,7 +62,8 @@ class CodeUpdater:
       state = {}
     for key, default in (("current", ""), ("target", ""), ("subjects", []), ("count", 0), ("needs_network", False),
                          ("pending", False), ("offer", 0), ("decision", None), ("blocked", []), ("error", None),
-                         ("checked", 0.), ("failed_target", ""), ("phase", "idle"), ("last", {}), ("notice", {}), ("dismissed_boot", None)):
+                         ("checked", 0.), ("failed_target", ""), ("phase", "idle"), ("last", {}), ("notice", {}), ("dismissed_boot", None),
+                         ("code_head", ""), ("failed_code", ""), ("settings_only_remote", "")):
       state.setdefault(key, default)
     if state["phase"] != "idle":
       state["phase"] = "idle"  # a restart mid-way: the next check sorts it out
@@ -115,13 +116,15 @@ class CodeUpdater:
       self.state["decision"] = None
       self.state["error"] = None
       self.state["failed_target"] = ""
+      self.state["failed_code"] = ""
     else:
       to = str(result.get("to") or "")
       if result.get("retry"):
         self.state["pending"] = False   # downloaded again at the next check, then asked again
         self.state["decision"] = None
       else:
-        self.state["failed_target"] = to  # not offered again; a newer commit is
+        self.state["failed_target"] = to  # not offered again; a newer commit is (not just newer settings saves)
+        self.state["failed_code"] = self.state.get("code_head") or to
         self.state["pending"] = False
         self.state["decision"] = None
 
@@ -139,6 +142,8 @@ class CodeUpdater:
         return True
       if remote == self.state["target"] and (self.state["pending"] or remote == self.state["failed_target"]):
         return True  # already downloaded and offered (or it failed and isn't offered again)
+      if remote == self.state["settings_only_remote"]:
+        return True  # only phone settings saves since the installed build: nothing to install
       self.state["phase"] = "downloading"
       self.save()
       p = self.preparer(self.repo, remote)
@@ -147,12 +152,17 @@ class CodeUpdater:
       if p.status in ("up_to_date", "ahead"):
         self._clear_offer()
         self.state["blocked"] = []
+      elif p.status == "settings_only":  # phone saves only: remote_settingsd applies them live, no card, no restart
+        self._clear_offer()
+        self.state["blocked"] = []
+        self.state["settings_only_remote"] = p.target
       elif p.status == "blocked":
         self._clear_offer()
         self.state["target"] = p.target
         self.state["blocked"] = p.blocked[:5]
       else:
         self.state["blocked"] = []
+        self.state["settings_only_remote"] = ""
         self._new_offer(p)
       return True
     except cu.UpdateError as e:
@@ -170,11 +180,20 @@ class CodeUpdater:
     self.state["decision"] = None
 
   def _new_offer(self, p) -> None:
-    same = p.target == self.state["target"] and self.state["pending"]
-    self.state.update(target=p.target, subjects=p.subjects[:cu.MAX_SUBJECTS], count=p.count, needs_network=p.needs_network)
-    if p.target == self.state["failed_target"]:
+    code = getattr(p, "code_head", "") or p.target
+    # the same code as the card already shows, with only phone settings saves on top: keep the card and the answer,
+    # just install the newer commit (its settings file is harmless; remote_settingsd reads GitHub's copy anyway)
+    same = self.state["pending"] and (p.target == self.state["target"] or code == self.state["code_head"])
+    self.state.update(target=p.target, subjects=p.subjects[:cu.MAX_SUBJECTS], count=p.count, needs_network=p.needs_network,
+                      code_head=code)
+    if p.target == self.state["failed_target"] or code == self.state["failed_code"]:
       self.state["pending"] = False
       return
+    if same and self.state["decision"] in (NOW, AT_START):
+      try:  # the start-up install goes to the newer commit too
+        cu.write_request(self.state["target"], self.state["current"], bool(self.state["needs_network"]))
+      except OSError:
+        pass
     if not same:
       cu.remove_file(cu.REQUEST_NAME)
       self.state["pending"] = True

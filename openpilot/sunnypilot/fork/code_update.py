@@ -47,7 +47,11 @@ LOG_NAME = "install.log"
 BUILT_NAME = "built_head"                # commit of the last build that finished cleanly (launch_chffrplus.sh)
 LOG_MAX = 256 * 1024
 
-KEEP_REF = "refs/fork-update/next"       # holds fetched submodule commits until they're checked out
+KEEP_REF = "refs/fork-update/next"
+# files whose changes alone never make a new build: the phone app saves settings as commits to camry-settings.txt, and
+# remote_settingsd reads that file from GitHub (never the installed copy) and applies it live (user, 24 Dec 2026)
+SETTINGS_ONLY_FILES = ("camry-settings.txt",)
+CODE_PATHSPEC = (".", *(f":(exclude){f}" for f in SETTINGS_ONLY_FILES))       # holds fetched submodule commits until they're checked out
 MAX_SUBJECTS = 30
 POINTER_MAX = 1024
 POINTER_RE = re.compile(rb"\Aversion https://git-lfs\.github\.com/spec/v1\noid sha256:([0-9a-f]{64})\nsize ([0-9]+)\n\Z")
@@ -174,10 +178,21 @@ def fetch_branch(repo: str, branch: str = BRANCH) -> None:
 
 
 def subjects(repo: str, old: str, new: str, limit: int = MAX_SUBJECTS) -> tuple[list[str], int]:
-  """Commit subjects in new that old doesn't have, newest first, and how many there are."""
-  out = git(repo, "log", "--no-merges", f"-n{limit}", "--format=%s", new, "--not", old)
-  count = int(git(repo, "rev-list", "--no-merges", "--count", new, "--not", old).strip() or 0)
+  """Subjects of the commits in new that old doesn't have and that change more than the settings file (phone saves
+  are left out), newest first, and how many there are."""
+  out = git(repo, "log", "--no-merges", f"-n{limit}", "--format=%s", new, "--not", old, "--", *CODE_PATHSPEC)
+  count = int(git(repo, "rev-list", "--no-merges", "--count", new, "--not", old, "--", *CODE_PATHSPEC).strip() or 0)
   return [s.strip() for s in out.splitlines() if s.strip()], count
+
+
+def code_head(repo: str, old: str, new: str) -> str:
+  """Newest commit in new (not in old) that changes more than the settings file; "" when there's none."""
+  return git(repo, "log", "-1", "--format=%H", new, "--not", old, "--", *CODE_PATHSPEC).strip()
+
+
+def settings_only(repo: str, old: str, new: str) -> bool:
+  """old -> new changes nothing but the settings file (or nothing at all)."""
+  return all(p in SETTINGS_ONLY_FILES for p in changed_paths(repo, old, new))
 
 
 def git_common_dir(repo: str) -> Path:
@@ -455,7 +470,7 @@ def local_conflicts(repo: str, old: str, new: str) -> list[str]:
 
 @dataclass
 class Prepared:
-  status: str                 # up_to_date | ahead | ready | blocked
+  status: str                 # up_to_date | ahead | settings_only | ready | blocked
   current: str
   target: str = ""
   subjects: list[str] = field(default_factory=list)
@@ -463,6 +478,7 @@ class Prepared:
   needs_network: bool = False
   blocked: list[str] = field(default_factory=list)
   lfs: int = 0
+  code_head: str = ""         # newest commit that changes more than the settings file
 
 
 def check_branch(repo: str) -> None:
@@ -484,6 +500,8 @@ def prepare(repo: str, remote_sha: str | None = None) -> Prepared:
       raise UpdateError(f"commit {target[:7]} didn't download")
   if is_ancestor(repo, target, cur):
     return Prepared("ahead", cur)
+  if settings_only(repo, cur, target):  # phone saves only: applied live by remote_settingsd, nothing to install
+    return Prepared("settings_only", cur, target)
   subs, count = subjects(repo, cur, target)
   needs_network = prefetch_submodules(repo, target)
   files = lfs_changes(repo, cur, target)
@@ -494,7 +512,8 @@ def prepare(repo: str, remote_sha: str | None = None) -> Prepared:
   keep_worktree_lfs(repo, old_files)
   lfs_prefetch(repo, cur, old_files)
   blocked = local_conflicts(repo, cur, target)
-  return Prepared("blocked" if blocked else "ready", cur, target, subs, count, needs_network, blocked, len(files))
+  return Prepared("blocked" if blocked else "ready", cur, target, subs, count, needs_network, blocked, len(files),
+                  code_head(repo, cur, target))
 
 
 # ---------------- install ----------------

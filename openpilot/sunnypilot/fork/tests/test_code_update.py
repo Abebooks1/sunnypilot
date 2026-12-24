@@ -816,3 +816,85 @@ def test_ui_process_opts_in_before_anything_reads_params():
   hits = [str(f.relative_to(OPENPILOT)) for f in OPENPILOT.rglob("*.py")
           if "SOFT_UNKNOWN_PREFIXES = (" in f.read_text(errors="replace") and "/tests/" not in str(f)]
   assert hits == ["selfdrive/ui/ui.py"]
+
+
+# ---------------- phone settings saves are not builds (24 Dec 2026) ----------------
+
+def push_settings(w, text: str, subject: str = "Settings from phone: brake glow off") -> str:
+  (w.dev / "camry-settings.txt").write_text(text)
+  sh(w.dev, "add", "camry-settings.txt")
+  sh(w.dev, "commit", "-m", subject)
+  sh(w.dev, "push", "origin", "camry-custom")
+  return sh(w.dev, "rev-parse", "HEAD")
+
+
+def test_settings_saves_alone_are_no_update(world):
+  params = FakeParams()
+  u = cud.CodeUpdater(params, repo=str(world.device), clock=lambda: 1000.0, rebooter=lambda: None)
+  calls = []
+  real = cu.prepare
+
+  def counting(repo, remote=None):
+    calls.append(remote)
+    return real(repo, remote)
+  u.preparer = counting
+  old = cu.head(str(world.device))
+  remote = push_settings(world, "ForkBrakeGlow = off\n")
+  assert cu.prepare(str(world.device)).status == "settings_only"
+  assert u.check() and not u.state["pending"] and cu.prompt_offer(u.state) is None
+  assert cu.read_json(cu.REQUEST_NAME) is None and cu.head(str(world.device)) == old
+  assert u.check() and calls == [remote]                      # not looked at again until something new lands
+  remote2 = push_settings(world, "ForkBrakeGlow = on\n", "Settings from phone: brake glow on")
+  assert u.check() and not u.state["pending"] and calls == [remote, remote2]
+
+
+def test_build_with_settings_saves_lists_only_the_code_commits(world):
+  push_settings(world, "ForkBrakeGlow = off\n")
+  code = push_update(world)
+  remote = push_settings(world, "ForkBrakeGlow = on\n", "Settings from phone: brake glow on")
+  p = cu.prepare(str(world.device))
+  assert p.status == "ready" and p.target == remote and p.code_head == code
+  assert p.subjects == ["fork: lane nudges hold the centre"] and p.count == 1
+
+
+@pytest.mark.parametrize("answer", ["start", "now", None])
+def test_waiting_offer_keeps_its_answer_when_only_settings_follow(world, answer):
+  params = FakeParams()
+  u = cud.CodeUpdater(params, repo=str(world.device), clock=lambda: 1000.0, rebooter=lambda: None)
+  code = push_update(world)
+  assert u.check() and u.state["pending"] and u.state["target"] == code
+  offer = u.state["offer"]
+  if answer:
+    assert u.take_answer(f"{offer}:{answer}")
+  remote = push_settings(world, "ForkBrakeGlow = off\n")
+  assert u.check()
+  assert u.state["pending"] and u.state["offer"] == offer and u.state["decision"] == answer   # no new card
+  assert u.state["target"] == remote and u.state["subjects"] == ["fork: lane nudges hold the centre"]
+  if answer:
+    assert cu.read_json(cu.REQUEST_NAME)["target"] == remote   # the start-up install takes the newer commit
+    assert cu.boot(str(world.device)) == 0 and cu.head(str(world.device)) == remote
+    assert (world.device / "camry-settings.txt").read_text() == "ForkBrakeGlow = off\n"
+  else:
+    assert cu.read_json(cu.REQUEST_NAME) is None
+
+
+def test_failed_build_is_not_offered_again_after_settings_saves(h):
+  h.install_result = {"ok": False, "why": "local edits on the comma would be lost: code.py", "retry": False}
+
+  def preparer(repo, remote):
+    return cu.Prepared("ready", h.head, remote, ["fork: x"], 1, code_head="c0de" * 10)
+  h.u.preparer = preparer
+  h.u.check()
+  h.u.take_answer("1:now")
+  h.u.step(True)
+  assert h.u.state["failed_code"] == "c0de" * 10
+  h.remote = "d" * 40   # a settings save on top of the failed build
+  h.u.check()
+  assert not h.u.state["pending"] and cu.prompt_offer(h.u.state) is None
+
+
+def test_settings_process_reads_github_not_the_installed_file():
+  src = (OPENPILOT / "sunnypilot/fork/remote_settingsd.py").read_text()
+  assert "api.github.com/repos/" in src and "raw.githubusercontent.com/" in src
+  assert "REPO_ROOT" not in src and "BASEDIR" not in src and "open(settings_file" not in src
+  assert "camry-settings.txt" in cu.SETTINGS_ONLY_FILES
