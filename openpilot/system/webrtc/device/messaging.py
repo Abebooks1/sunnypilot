@@ -19,6 +19,7 @@ class CerealOutgoingMessageProxy:
       self.sm = messaging.SubMaster(self.services)
     self.channels = []
     self._enabled = enabled
+    self.translate = None  # camry fork: (service, data) -> (type, data) for the phone driving view (fork/phone_view.py)
 
   def add_channel(self, channel):
     self.channels.append(channel)
@@ -57,7 +58,10 @@ class CerealOutgoingMessageProxy:
         continue
       msg_dict = self.to_json(self.sm[service])
       mono_time, valid = self.sm.logMonoTime[service], self.sm.valid[service]
-      outgoing_msg = {"type": service, "logMonoTime": mono_time, "valid": valid, "data": msg_dict}
+      msg_type = service
+      if self.translate is not None:
+        msg_type, msg_dict = self.translate(service, msg_dict)
+      outgoing_msg = {"type": msg_type, "logMonoTime": mono_time, "valid": valid, "data": msg_dict}
       encoded_msg = json.dumps(outgoing_msg).encode()
       for channel in self.channels:
         if not channel.is_open():

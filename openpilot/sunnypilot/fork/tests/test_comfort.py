@@ -313,6 +313,45 @@ class TestPlanner:
     fl.comfort_learn(sm, 11.)
     assert json.loads(store["ForkComfortLearned"])["samples"] <= 1
 
+  @staticmethod
+  def _presses(pedal: str, lag_ms: float, classic: bool = False, n: int = 60):
+    """n presses behind a car, seen as on the comma: a planner frame every 50 ms, the pedal down at any moment in between,
+    and long control reporting off (which pauses the band) lag_ms after the pedal. Returns what was learned."""
+    import random
+    r = random.Random(1)
+    fl = _fl(ForkCruiseModes=True)
+    v = 100 * KPH
+    radar = _radar(_lead(2.2 * v, v))
+    for _ in range(n):
+      down_at = 100 + r.uniform(0, 50)
+      for t in range(0, 900, 50):
+        down = down_at <= t < down_at + 400
+        off = down_at + lag_ms <= t < down_at + 400 + lag_ms
+        sm = {"radarState": radar, "carState": NS(aEgo=0., gasPressed=down and pedal == "gas", brakePressed=down and pedal == "brake"),
+              "selfdriveState": NS(enabled=not (off and pedal == "brake")), "selfdriveStateSP": NS(forkClassicCruise=classic)}
+        fl.mpc_t_follow(radar, v, 1.45, not off)
+        fl.comfort_learn(sm, v)
+    return fl.learner.learned
+
+  @pytest.mark.parametrize("lag_ms", [3, 10, 30, 60])
+  @pytest.mark.parametrize("pedal", ["gas", "brake"])
+  def test_every_press_counts_once_whenever_the_band_pauses(self, pedal, lag_ms):
+    learned = self._presses(pedal, lag_ms)
+    assert (learned.gas, learned.brake) == ((60, 0) if pedal == "gas" else (0, 60))
+
+  @pytest.mark.parametrize("pedal", ["gas", "brake"])
+  def test_presses_in_classic_cruise_teach_nothing(self, pedal):
+    learned = self._presses(pedal, 10, classic=True)
+    assert (learned.gas, learned.brake) == (0, 0)
+    assert (learned.relaxed, learned.safe) == (comfort.DEFAULT_RELAXED, comfort.DEFAULT_SAFE)
+
+  def test_gas_with_cruise_off_is_not_a_press_on_the_band(self):
+    learner = comfort.ComfortLearner()
+    kw = {"level": 2.5, "v_ego": 20., "a_ego": 0., "gap_s": 1.6, "brake": False}
+    learner.update(0.05, engaged=True, band_driving=True, gas=False, **kw)
+    learner.update(0.05, engaged=False, band_driving=False, gas=True, **kw)   # cancelled and gas in the same frame
+    assert learner.learned.gas == 0
+
   def test_learning_off_keeps_what_it_learned(self):
     fl = _fl(ForkComfortLearn=False)
     fl.learner.learned = comfort.Learned(relaxed=2.9, safe=3.3, samples=500, reset_seen=0)

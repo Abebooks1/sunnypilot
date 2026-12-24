@@ -10,6 +10,7 @@ import uuid
 import logging
 import signal
 import threading
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from typing import Any
@@ -255,6 +256,9 @@ async def handle_get_stream(state: ServerState, raw_body: bytes, content_type: s
     if rejection is not None:
       cloudlog.warning("webrtcd: refused network stream request: %s", rejection)
       return _json_response({"error": "forbidden", "message": rejection}, status=403)
+    # the app asks for some services by their pre-1.0 names; it gets them back under those names
+    lan_names = phone_view.service_names(body.bridge_services_out)
+    body.bridge_services_out = list(lan_names)
 
   async with state.stream_lock:
     # don't remove existing connection on prewarm request
@@ -273,6 +277,8 @@ async def handle_get_stream(state: ServerState, raw_body: bytes, content_type: s
       stream_dict.pop(sid, None)
 
     session = StreamSession(body)
+    if from_lan and session.outgoing_bridge is not None:
+      session.outgoing_bridge.translate = partial(phone_view.app_message, lan_names)  # fork
     stream_dict[session.identifier] = session
     try:
       answer = await asyncio.wait_for(session.get_answer(), timeout=30)

@@ -15,6 +15,8 @@ The stream encoder starts only while a phone is connected and stops a few second
 """
 import ipaddress
 
+from openpilot.cereal.services import SERVICE_LIST
+
 LAN_HOST = "0.0.0.0"
 LOCAL_HOST = "127.0.0.1"
 
@@ -22,7 +24,10 @@ LAN_CAMERAS = frozenset({"road", "wideRoad"})
 LAN_SERVICES_OUT = frozenset({
   "carState", "selfdriveState", "controlsState", "modelV2", "liveCalibration", "radarState",
   "longitudinalPlan", "deviceState", "roadCameraState", "carControl", "driverMonitoringState",
+  "extrinsicsCalibration", "narrowRoadCameraState",
 })
+# services the app asks for by the name they had before openpilot 1.0 -> their name here
+RENAMED_SERVICES = {"liveCalibration": "extrinsicsCalibration", "roadCameraState": "narrowRoadCameraState"}
 LAN_PATHS = frozenset({"/stream", "/schema"})
 
 
@@ -50,6 +55,27 @@ def with_lan_defaults(payload):
   if isinstance(payload, dict) and "enabled" not in payload:
     payload = {**payload, "enabled": True}
   return payload
+
+
+def service_names(requested) -> dict[str, str]:
+  """{service in this build: the name the app asked for and expects back}. A name this build doesn't have in any form is
+  left out: one unknown service would otherwise fail the whole stream request."""
+  names = {}
+  for name in requested:
+    service = name if name in SERVICE_LIST else RENAMED_SERVICES.get(name)
+    if service in SERVICE_LIST:
+      names[service] = name
+  return names
+
+
+def app_message(names: dict[str, str], service: str, data):
+  """(type, data) as the app expects them: its own service name, and the lead's `present` also as the older `status`."""
+  if service == "radarState" and isinstance(data, dict):
+    data = dict(data)
+    for lead in ("leadOne", "leadTwo"):
+      if isinstance(data.get(lead), dict) and "present" in data[lead]:
+        data[lead] = {"status": data[lead]["present"], **data[lead]}
+  return names.get(service, service), data
 
 
 def lan_stream_rejection(body) -> str | None:

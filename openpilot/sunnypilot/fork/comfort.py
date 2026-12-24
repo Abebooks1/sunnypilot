@@ -261,7 +261,8 @@ class ComfortLearner:
     L = self.learned
     if level is not None and gap_s is not None and gap_s <= LEARN_MAX_GAP:
       # gas press while the band drives: it was too relaxed for the driver
-      if engaged and band_driving and gas and not self._prev_gas:
+      # (the press itself pauses the band, mostly before this frame sees the pedal, so the frame before counts too)
+      if engaged and (band_driving or self._prev_band) and gas and not self._prev_gas:
         target = level + OVERRIDE_MARGIN
         if target > L.relaxed:
           L.relaxed += OVERRIDE_RATE * (target - L.relaxed)

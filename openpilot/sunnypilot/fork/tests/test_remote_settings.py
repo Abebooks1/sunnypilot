@@ -465,6 +465,47 @@ def test_bad_value_is_not_offered_and_is_picked_up_once_fixed():
   assert params.get("ForkCoastLeadTime") == 2.5 and rs.state["rejected"] == []
 
 
+def _older_build(monkeypatch, **replace):
+  """This process as an older build: without the settings given as None, or with the older form given."""
+  older = [replace.get(s.key, s) for s in sf.SETTINGS if replace.get(s.key, s) is not None]
+  monkeypatch.setattr(sf, "SETTINGS", older)
+  monkeypatch.setattr(sf, "BY_KEY", {s.key: s for s in older})
+  import hashlib
+  monkeypatch.setattr(rsd, "SETTINGS_VERSION", hashlib.sha256(sf.render().encode()).hexdigest()[:12])
+
+
+@pytest.mark.parametrize("older", ["unknown", "narrower range"])
+def test_line_an_older_build_skipped_is_offered_after_the_update(monkeypatch, older):
+  import dataclasses
+  gh = FakeGitHub(_edit(sf.render(), ForkCoastLeadTime="9.0"))
+  params = DeviceParams()
+  form = None if older == "unknown" else dataclasses.replace(sf.BY_KEY["ForkCoastLeadTime"], high=8.0)
+  with monkeypatch.context() as m:
+    _older_build(m, ForkCoastLeadTime=form)
+    old = rsd.RemoteSettings(params, opener=gh, clock=lambda: 1_000_000., boot_id="a")
+    assert old.check(0.) and old.state["pending"] == {} and old.state["etag"]
+    old.save()
+    again = rsd.RemoteSettings(params, opener=gh, clock=lambda: 1_000_000., boot_id="b")
+    assert again.state["etag"] == old.state["etag"]   # same build: still asks only for changes
+  new = rsd.RemoteSettings(params, opener=gh, clock=lambda: 1_000_000., boot_id="c")
+  assert new.check(0.)                                # the file on GitHub hasn't changed since
+  assert new.state["pending"] == {"ForkCoastLeadTime": 9.0} and new.state["rejected"] == [] and new.state["ignored"] == []
+
+
+def test_first_start_on_this_build_reads_again_and_offers_nothing_already_seen():
+  rs, params, gh = _rs(_edit(sf.render(), ForkBrakeGlow="off"))
+  rs.check(0.)
+  _answer(rs, rsd.NOW)
+  params.put_bool("ForkBrakeGlow", True)   # changed back on the comma's screen
+  del rs.state["reader"]                   # as saved by builds before this one
+  rs.save()
+  after = rsd.RemoteSettings(params, opener=gh, boot_id="b")
+  n = len(gh.requests)
+  after.check(0.)
+  assert "if-none-match" not in gh.requests[n][1]
+  assert after.state["pending"] == {} and params.get_bool("ForkBrakeGlow") is True
+
+
 def test_waiting_list_and_answer_survive_a_restart():
   rs, params, gh = _rs()
   rs.check(0.)

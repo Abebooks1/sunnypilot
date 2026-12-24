@@ -564,7 +564,9 @@ class ForkLongitudinal:
         lead = radar.leadOne
         level = comfort.comfort_level(radar, v_ego)
         gap_s = lead.dRel / v_ego if lead.present and v_ego > 1. else None
-        band_driving = self.comfort_band.active and lead.present
+        # classic ignores the car ahead, so a press there says nothing about the band
+        classic = self._flag("ForkCruiseModes") and self.classic_active(sm)
+        band_driving = self.comfort_band.active and lead.present and not classic
         self.learner.update(self.dt, level=level, v_ego=v_ego, a_ego=float(cs.aEgo), gap_s=gap_s, engaged=engaged,
                             band_driving=band_driving, gas=bool(cs.gasPressed), brake=bool(cs.brakePressed))
       except (KeyError, AttributeError, TypeError, ValueError):

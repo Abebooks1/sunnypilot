@@ -16,6 +16,7 @@ file's 'sync' number offers every line once.
 It only writes param values (the same values the screen and sunnylink write); every process already re-reads these
 params while running, so nothing restarts. Runs at the lowest priority, outside driving: selfdrived ignores this process.
 """
+import hashlib
 import json
 import os
 import time
@@ -43,6 +44,8 @@ FIRST_FETCH_DELAY = 20.   # s after start, so the check stays out of the way whi
 API_PAUSE = 1800.         # s to use the plain file address only, after GitHub's API refused (it allows 60 an hour)
 TIMEOUT = 15.             # s per request
 LOOP_PERIOD = 0.5         # s, how often a waiting change is tried
+# changes whenever this build's settings, choices or ranges do
+SETTINGS_VERSION = hashlib.sha256(settings_file.render().encode()).hexdigest()[:12]
 HISTORY = 12              # applied changes kept for the page
 
 
@@ -102,6 +105,11 @@ class RemoteSettings:
     self.clock = clock
     self.boot_id = boot_id if boot_id is not None else read_boot_id()
     self.state = self._load()
+    # a build that knows other settings or ranges than the one that last read the file reads it again in full: lines
+    # the old build skipped would otherwise stay skipped, as GitHub answers "not modified" to the saved ETag
+    if self.state["reader"] != SETTINGS_VERSION:
+      self.state["reader"] = SETTINGS_VERSION
+      self.state["etag"] = None
     self.api_paused_until = 0.
     self.was_offroad: bool | None = None
 
@@ -123,6 +131,7 @@ class RemoteSettings:
     state.setdefault("ignored", [])
     state.setdefault("differs", [])     # keys where the file and the comma disagree (changed on the comma)
     state.setdefault("etag", None)
+    state.setdefault("reader", None)    # SETTINGS_VERSION of the build that saved the ETag
     state.setdefault("checked", 0.)     # unix time of the last good check
     state.setdefault("error", None)
     return state
