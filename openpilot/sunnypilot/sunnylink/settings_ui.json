@@ -2221,7 +2221,7 @@
               "key": "ForkBrakeGlow",
               "widget": "toggle",
               "title": "Brake Glow",
-              "description": "Red glow along the bottom of the driving screen while you or sunnypilot brake."
+              "description": "Red glow along the bottom of the driving screen while you, sunnypilot or auto hold brake."
             },
             {
               "key": "ForkCruiseModeDisplay",

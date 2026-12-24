@@ -1,9 +1,11 @@
 """
 Camry fork: red glow along the bottom of the driving screen while braking.
 
-Shows when the driver presses the brake pedal, or when the car itself reports
+Shows when the driver presses the brake pedal, when the car itself reports
 that cruise is applying the brakes (Toyota ACC_BRAKING / BRAKE_LIGHTS_ACC, read
-in card into carStateSP.forkAccBraking, see sunnypilot/fork/brake_report.py).
+in card into carStateSP.forkAccBraking, see sunnypilot/fork/brake_report.py), or
+while the car's own auto hold keeps it stopped (Toyota BRAKE_HOLD_ACTIVE; auto hold
+merely switched on is a separate bit, BRAKE_HOLD_ENABLED, and doesn't count).
 Rolling with no brakes applied shouldn't light it. Display only; it changes nothing in
 how the car is driven. Off unless the ForkBrakeGlow param is on.
 """
@@ -18,7 +20,7 @@ GLOW_ALPHA = 200     # strongest opacity at the bottom edge
 
 
 def is_braking(car_state, car_state_sp) -> bool:
-  return bool(car_state.brakePressed or car_state_sp.forkAccBraking)
+  return bool(car_state.brakePressed or car_state.brakeHoldActive or car_state_sp.forkAccBraking)
 
 
 class BrakeGlow:
