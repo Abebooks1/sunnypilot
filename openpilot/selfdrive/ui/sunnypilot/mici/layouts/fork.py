@@ -415,7 +415,7 @@ class ForkLayoutMici(NavScroller):
     self._code_info = CodeUpdateInfo()
     self._code_toggle = toggle("fork updates on the driving screen", "ForkCodeUpdates",
                                "Checks camry-custom on GitHub every 5 minutes while the comma has internet and downloads\n" +
-                               "a new build in the background. The driving screen asks: install now (once in Park) or at next start; X asks next drive.")
+                               "a new build in the background. The driving screen asks: once parked (Park, cruise off) or at next start; X: next drive.")
     self._footage_info = FootageInfo()
     self._new_pin = BigButton("new footage PIN", "", description="Makes a new PIN for the footage page.\n" +
                               "Phones and computers that used the old PIN have to enter the new one.")

@@ -206,7 +206,7 @@ SETTINGS: tuple[Setting, ...] = (
   _b("ForkFootagePage", "footage page", "Drives on a phone or computer on the same Wi-Fi or hotspot, in Park."),
   _b("ForkCabinCamLocalOnly", "keep cabin video on device", "Driver camera video is never uploaded."),
   _b("ForkCodeUpdates", "fork updates on the driving screen",
-     "New camry-custom builds download by themselves; the screen asks install now or at next start."),
+     "New camry-custom builds download by themselves; the screen asks once parked or at next start."),
 )
 BY_KEY = {s.key: s for s in SETTINGS}
 

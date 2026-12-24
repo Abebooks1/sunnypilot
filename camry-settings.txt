@@ -141,5 +141,5 @@ ForkFootagePage = on
 ForkCabinCamLocalOnly = on
 
 # fork updates on the driving screen: on or off. Default on.
-# New camry-custom builds download by themselves; the screen asks install now or at next start.
+# New camry-custom builds download by themselves; the screen asks once parked or at next start.
 ForkCodeUpdates = on

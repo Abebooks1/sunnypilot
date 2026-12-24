@@ -408,6 +408,21 @@ def test_x_closes_the_card_until_the_next_drive(h, monkeypatch):
   assert again.take_answer("1:start") and again.state["decision"] == "start"
 
 
+def test_once_parked_also_waits_for_cruise_main_off():
+  class SM:
+    def __init__(self, seen=True, alive=True, main_on=False):
+      self.seen, self.alive = {"carState": seen}, {"carState": alive}
+      self.cs = NS(cruiseState=NS(available=main_on))
+
+    def __getitem__(self, k):
+      return self.cs
+  assert cud.cruise_main_off(SM(main_on=False))
+  assert not cud.cruise_main_off(SM(main_on=True))
+  assert not cud.cruise_main_off(SM(seen=False)) and not cud.cruise_main_off(SM(alive=False))   # fail closed
+  src = (OPENPILOT / "sunnypilot/fork/code_updated.py").read_text()
+  assert "updater.step(offroad or (parked_idle_sm(sm) and cruise_main_off(sm)))" in src
+
+
 def test_old_or_bad_answers_are_ignored(h):
   h.u.check()
   assert not h.u.take_answer("0:now")
@@ -505,9 +520,11 @@ def test_card_texts():
   state = {"pending": True, "offer": 3, "decision": None, "target": "f505d6f0" + "0" * 32,
            "subjects": ["fork: lane nudges start earlier", "fork: full screen card", "fix x", "fix y"], "count": 4}
   assert cu.prompt_title(state) == "fork update f505d6f"
-  assert cu.prompt_lines(state, 3) == ["Lane nudges start earlier", "Full screen card", "+2 more"]
+  # two lines of commits, then what "once parked" waits for (24 Dec: Park and cruise main off)
+  assert cu.prompt_lines(state, 3) == ["Lane nudges start earlier", "+3 more", cu.PARKED_HINT]
   assert cu.prompt_lines(dict(state, subjects=state["subjects"][:2], count=2), 3) == ["Lane nudges start earlier",
-                                                                                     "Full screen card"]
+                                                                                     "Full screen card", cu.PARKED_HINT]
+  assert "cruise off" in cu.PARKED_HINT and "Park" in cu.PARKED_HINT
   assert cu.prompt_offer(dict(state, decision="now")) is None
 
 
@@ -515,7 +532,7 @@ def test_page_texts():
   base = {"current": "a" * 40, "checked": 1000.0, "target": "b" * 40}
   assert cu.status_lines({}, 0, enabled=False) == ("turned off", "toggle is below")
   assert cu.status_lines(dict(base, pending=True, decision="now"), 1050.0) == ("aaaaaaa, checked just now",
-                                                                               "bbbbbbb installs once in Park")
+                                                                               "bbbbbbb installs in Park, cruise off")
   assert cu.status_lines(dict(base, pending=True, decision="start"), 1100.0)[1] == "bbbbbbb installs at next start"
   assert cu.status_lines(dict(base, blocked=["code.py"]), 1100.0)[1] == "bbbbbbb blocked by local edits: code.py"
 
@@ -575,7 +592,10 @@ def test_screen_card_asks_settings_first_then_the_build(monkeypatch):
   source, offer, title, lines, installing = sp.choose(p, {sp.SETTINGS: None, sp.CODE: None})
   assert (source, offer, title, installing) == (sp.SETTINGS, 2, sp.TITLE, False)
   source, offer, title, lines, installing = sp.choose(p, {sp.SETTINGS: 2, sp.CODE: None})   # settings answered
-  assert (source, offer, title, lines) == (sp.CODE, 4, "fork update ccccccc", ["A"])
+  assert (source, offer, title, lines) == (sp.CODE, 4, "fork update ccccccc", ["A", cu.PARKED_HINT])
+  card = (OPENPILOT / "selfdrive/ui/sunnypilot/mici/onroad/settings_prompt.py").read_text()
+  assert sp.CODE_NOW_LABEL == "once parked" and sp.NOW_LABEL == "install now"   # settings card keeps its label
+  assert "CODE_NOW_LABEL if self._source == CODE else NOW_LABEL" in card
   assert sp.choose(p, {sp.SETTINGS: 2, sp.CODE: 4})[1] is None
   p.put(cud.STATE_PARAM, json.dumps(dict(build, phase="installing", phase_boot="b1")))
   source, offer, title, lines, installing = sp.choose(p, {sp.SETTINGS: 2, sp.CODE: None}, "b1")
@@ -625,7 +645,7 @@ def test_whole_way_with_real_git(world):
   assert u.check() and not u.state["pending"]
   target = push_update(world)
   assert u.check() and u.state["pending"] and u.state["target"] == target
-  assert cu.prompt_lines(u.state) == ["Lane nudges hold the centre"]
+  assert cu.prompt_lines(u.state) == ["Lane nudges hold the centre", cu.PARKED_HINT]
   assert u.take_answer(f"{u.state['offer']}:now")
   assert not u.step(False) and cu.head(str(world.device)) != target   # driving: waits
   assert u.step(True) and reboots == [1]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Camry fork: new builds of the fork (branch camry-custom on GitHub), downloaded in the background and installed only
-after the driver answers the driving screen's card ("install now" / "at next start").
+after the driver answers the driving screen's card ("once parked" / "at next start").
 
 This file is the git side, plain Python with no openpilot imports, because launch_chffrplus.sh runs it at start, before
 anything else is set up. fork/code_updated.py is the background process that uses it while the comma runs.
@@ -14,7 +14,7 @@ Download (car on or off, lowest priority, nothing in the running code changes):
   build's own lfs.py.
 - local edits on the comma that the new build would overwrite are found here and reported; nothing is offered then.
 
-Install (after "install now", once parked in Park or with the car off; or at the next start before openpilot starts):
+Install (after "once parked": in Park with cruise main off, or with the car off; or at the next start before openpilot starts):
 - git reset --keep: moves camry-custom to the new commit and keeps local edits to files the build doesn't change (the
   qrcode test files that show as modified are left alone); it refuses, and changes nothing, if an edit would be lost.
 - git submodule sync + update --init --recursive (everything is already downloaded, so no internet is needed), then
@@ -835,14 +835,21 @@ def prompt_title(state: dict) -> str:
   return f"fork update {str(state.get('target') or '')[:7]}".strip()
 
 
+PARKED_HINT = "once parked = Park, cruise off"
+
+
 def prompt_lines(state: dict, limit: int = 3) -> list[str]:
+  """The new build's commits, then one line on what "once parked" waits for."""
   subs = [short_subject(s) for s in (state.get("subjects") or [])]
   count = max(int(state.get("count") or 0), len(subs))
+  room = max(limit - 1, 1)
   if not subs:
-    return ["new build on GitHub"]
-  if count > limit:
-    return subs[:limit - 1] + [f"+{count - limit + 1} more"]
-  return subs[:limit]
+    lines = ["new build on GitHub"]
+  elif count > room:
+    lines = subs[:room - 1] + [f"+{count - room + 1} more"] if room > 1 else [f"{count} new commits"]
+  else:
+    lines = subs[:room]
+  return lines + [PARKED_HINT] if limit > 1 else lines
 
 
 def _ago(seconds: float) -> str:
@@ -887,7 +894,7 @@ def status_lines(state: dict, now: float, enabled: bool = True) -> tuple[str, st
   elif state.get("pending") and decision == AT_START:
     detail = f"{target} installs at next start"
   elif state.get("pending") and decision == NOW:
-    detail = f"{target} installs once in Park"
+    detail = f"{target} installs in Park, cruise off"
   elif last and not last.get("ok"):
     back = ", back on the old build" if last.get("rolled_back") else ""
     detail = f"{str(last.get('to') or '')[:7]} didn't install: {last.get('why') or 'unknown'}{back}"

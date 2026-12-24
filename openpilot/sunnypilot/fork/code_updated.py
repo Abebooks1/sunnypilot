@@ -4,10 +4,13 @@ Camry fork: background process for new builds of the fork (camry-custom on GitHu
 
 Whenever the comma has internet (car on or off) it asks GitHub every 5 minutes whether camry-custom has a newer commit.
 If it has, it downloads all of it in the background (code, submodules incl. the panda code, model files), and the
-driving screen shows the same full-screen card as settings from GitHub: the new commits and "install now" /
+driving screen shows the same full-screen card as settings from GitHub: the new commits and "once parked" /
 "at next start". Nothing is installed before the driver answers.
-- install now: installs once the car is in Park (stopped, nothing engaged) or off, then restarts the comma (user,
-  23 Dec 2026: never mid-drive). Tapped while driving it waits for Park; switched off first, it installs at next start.
+- once parked: installs once the car is in Park (stopped, nothing engaged) with the cruise main button off, or off, then
+  restarts the comma (user, 23 Dec 2026: never mid-drive). Main off as well (24 Dec): with main on, the restart cuts the
+  cruise messages the car is waiting for and the cluster shows a cruise fault until the car is restarted (user's
+  reading; the car's PCM_CRUISE_2 MAIN_ON / ACC_FAULTED). Tapped while driving it waits; switched off first, it
+  installs at next start.
 - at next start: launch_chffrplus.sh installs it at the next start, before openpilot starts.
 - X (top right): closes the card without choosing; it comes back on the next drive (next start of the comma, or the
   car going from off to on).
@@ -241,6 +244,17 @@ class CodeUpdater:
     return True
 
 
+def cruise_main_off(sm) -> bool:
+  """The car's cruise main button is off (carState.cruiseState.available, from PCM_CRUISE_2 MAIN_ON on the Camry).
+  Missing or stale carState counts as on (fail closed: the install waits)."""
+  try:
+    if not (sm.seen["carState"] and sm.alive["carState"]):
+      return False
+    return not bool(sm["carState"].cruiseState.available)
+  except (KeyError, AttributeError):
+    return False
+
+
 def _read_boot_id() -> str | None:
   try:
     with open("/proc/sys/kernel/random/boot_id") as f:
@@ -292,7 +306,7 @@ def main() -> None:
         pass
     offroad = is_offroad(params)
     dirty = updater.new_drive(offroad) or dirty
-    dirty = updater.step(offroad or parked_idle_sm(sm)) or dirty
+    dirty = updater.step(offroad or (parked_idle_sm(sm) and cruise_main_off(sm))) or dirty
     dirty = updater.tick(time.monotonic()) or dirty
     now = time.monotonic()
     if now >= next_check:

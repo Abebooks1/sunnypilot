@@ -3,7 +3,8 @@ Camry fork: the driving screen's question about changes made in camry-settings.t
 (fork/remote_settingsd.py). It lists the waiting changes and asks "install now" or "at next start"; the answer goes
 back through the ForkRemoteSettingsAnswer param. Nothing is applied until the driver taps one.
 
-The same card asks about a new fork build (fork/code_updated.py): it lists the build's commits and the answer goes back
+The same card asks about a new fork build (fork/code_updated.py), with "once parked" in place of "install now": it
+lists the build's commits and the answer goes back
 through ForkCodeUpdateAnswer. Settings are asked first when both wait. The fork update card has an X at the top
 right: it closes the card without an answer, and the card comes back on the next drive. While a build installs, the card says so (no
 buttons) until the comma restarts.
@@ -43,6 +44,7 @@ LATER_BG = rl.Color(255, 255, 255, 45)
 PRESSED = rl.Color(255, 255, 255, 60)
 TITLE = "settings from GitHub"
 NOW_LABEL, LATER_LABEL = "install now", "at next start"
+CODE_NOW_LABEL = "once parked"  # fork update card (user, 24 Dec): installs in Park with cruise main off
 SETTINGS, CODE, NOTICE = "settings", "code", "notice"
 INSTALLING_TITLE = "installing fork update"
 INSTALLING_LINES = ["the comma restarts in a moment", "then builds the new version"]
@@ -219,5 +221,6 @@ class SettingsPrompt:
     by = card.y + card.height - PAD - BUTTON_H
     self._now_rect = rl.Rectangle(x, by, bw, BUTTON_H)
     self._later_rect = rl.Rectangle(x + bw + BUTTON_GAP, by, bw, BUTTON_H)
-    self._button(self._now_rect, NOW_LABEL, NOW_BG, self._pressed == remote_settingsd.NOW)
+    self._button(self._now_rect, CODE_NOW_LABEL if self._source == CODE else NOW_LABEL, NOW_BG,
+                 self._pressed == remote_settingsd.NOW)
     self._button(self._later_rect, LATER_LABEL, LATER_BG, self._pressed == remote_settingsd.AT_START)

@@ -2297,7 +2297,7 @@
               "key": "ForkCodeUpdates",
               "widget": "toggle",
               "title": "Fork Updates on the Driving Screen",
-              "description": "Checks your GitHub fork's camry-custom branch every 5 minutes while the comma has internet and downloads a new build in the background. The driving screen lists the new commits and asks to install now (once the car is in Park, then the comma restarts) or at the next start. The X closes it until the next drive. Nothing installs before you answer; a failed install goes back to the old build."
+              "description": "Checks your GitHub fork's camry-custom branch every 5 minutes while the comma has internet and downloads a new build in the background. The driving screen lists the new commits and asks to install once parked (in Park with the cruise main button off, then the comma restarts) or at the next start. The X closes it until the next drive. Nothing installs before you answer; a failed install goes back to the old build."
             }
           ]
         }
