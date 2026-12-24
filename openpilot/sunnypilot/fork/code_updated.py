@@ -30,6 +30,8 @@ CHECK_PERIOD = 300.     # s between checks after a good one (user, 22 Dec: every
 RETRY_PERIOD = 60.      # s after a failed one (no internet is the usual reason)
 FIRST_CHECK_DELAY = 20. # s after start, out of the way while the car starts up
 LOOP_PERIOD = 0.5
+INSTALLING_MAX = 120.   # s the installing card may stay up if the restart doesn't come
+NOTICE_TIME = cu.NOTICE_TIME
 STOCK_FINALIZED_FLAG = "/data/safe_staging/finalized/.overlay_consistent"
 
 
@@ -40,6 +42,8 @@ class CodeUpdater:
     self.params = params
     self.boot_id = boot_id if boot_id is not None else _read_boot_id()
     self.was_offroad: bool | None = None
+    self.notice_until: float | None = None      # monotonic; a failed install's card goes away after NOTICE_TIME
+    self.installing_until: float | None = None  # monotonic; only matters if a restart never came
     self.repo = repo
     self.clock = clock
     self.installer = installer or cu.install
@@ -70,8 +74,8 @@ class CodeUpdater:
   # ---- after a start ----
   def startup(self) -> None:
     """Takes in what the start-up install did, and where the checkout is now."""
-    if self.state["notice"].pop("after_restart", False):
-      self.state["notice"]["at"] = self.clock()
+    if self.state["notice"]:  # from an earlier start: never shown again (24 Dec: no summary on every start)
+      self.state["notice"] = {}
     result = cu.read_json(cu.RESULT_NAME)
     if result:
       self.take_result(result)
@@ -95,9 +99,14 @@ class CodeUpdater:
   def take_result(self, result: dict) -> None:
     self.state["last"] = {k: result.get(k) for k in ("ok", "from", "to", "why", "rolled_back", "at")}
     started = bool(result.get("from")) and result.get("ok") is not None
-    kept_old = not result.get("ok") and (result.get("rolled_back") or not result.get("recovered"))
-    self.state["notice"] = {"ok": bool(result.get("ok")), "to": result.get("to"), "why": result.get("why"),
-                            "kept_old": bool(kept_old), "at": self.clock()} if started else {}
+    if started and not result.get("ok"):  # only a failure gets a card, once, for NOTICE_TIME
+      kept_old = result.get("rolled_back") or not result.get("recovered")
+      self.state["notice_id"] = int(self.state.get("notice_id") or 0) + 1
+      self.state["notice"] = {"ok": False, "to": result.get("to"), "why": result.get("why"), "kept_old": bool(kept_old),
+                              "id": self.state["notice_id"]}
+      self.notice_until = time.monotonic() + NOTICE_TIME
+    else:
+      self.state["notice"] = {}
     if result.get("ok"):
       self.state["pending"] = False
       self.state["decision"] = None
@@ -186,6 +195,19 @@ class CodeUpdater:
       pass
     return True
 
+  def tick(self, now: float) -> bool:
+    """Ends a failed install's card after NOTICE_TIME, and the installing card if no restart came. now: monotonic."""
+    changed = False
+    if self.state["notice"] and (self.notice_until is None or now >= self.notice_until):
+      self.state["notice"] = {}
+      self.notice_until = None
+      changed = True
+    if self.state["phase"] == "installing" and (self.installing_until is None or now >= self.installing_until):
+      self.state["phase"] = "idle"
+      self.installing_until = None
+      changed = True
+    return changed
+
   def new_drive(self, offroad: bool) -> bool:
     """The car going from off to on (with the comma staying on) is a new drive too: a card closed with X comes back."""
     started = self.was_offroad is True and not offroad
@@ -200,17 +222,17 @@ class CodeUpdater:
     if not (self.state["pending"] and self.state["decision"] == NOW and can_install_now):
       return False
     self.state["phase"] = "installing"
-    self.state["phase_at"] = self.clock()
+    self.state["phase_boot"] = self.boot_id
     self.save()
     result = self.installer(self.repo, self.state["target"], allow_network=bool(self.state["needs_network"]))
     self.state["phase"] = "idle"
     if result.get("ok"):
       cu.remove_file(cu.REQUEST_NAME)
       self.take_result(result)
-      self.state["notice"]["after_restart"] = True  # "installed" shows once the comma is back up
       self.state["current"] = self.state["target"]
       self.state["phase"] = "installing"  # the card says so until the restart
-      self.state["phase_at"] = self.clock()
+      self.state["phase_boot"] = self.boot_id
+      self.installing_until = time.monotonic() + INSTALLING_MAX
       self.save()
       self.rebooter()
       return True
@@ -271,6 +293,7 @@ def main() -> None:
     offroad = is_offroad(params)
     dirty = updater.new_drive(offroad) or dirty
     dirty = updater.step(offroad or parked_idle_sm(sm)) or dirty
+    dirty = updater.tick(time.monotonic()) or dirty
     now = time.monotonic()
     if now >= next_check:
       ok = updater.check()

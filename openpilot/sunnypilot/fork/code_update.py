@@ -723,28 +723,26 @@ def short_subject(s: str) -> str:
   return s[:1].upper() + s[1:] if s else s
 
 
-INSTALL_CARD_TIME = 300.  # s the "installing" card may show; the comma has restarted long before
+def installing(state: dict, boot_id: str | None = None) -> bool:
+  """The "installing" card: only in the start it was set in (the restart ends it). No clock involved: the comma's
+  clock can read the same time at every start until it syncs."""
+  if state.get("phase") != "installing":
+    return False
+  return boot_id is None or not state.get("phase_boot") or state.get("phase_boot") == boot_id
 
 
-def installing(state: dict, now: float) -> bool:
-  return state.get("phase") == "installing" and abs(now - float(state.get("phase_at") or 0)) < INSTALL_CARD_TIME
+NOTICE_TIME = 30.  # s (code_updated's own monotonic clock) a failed install's card shows; a tap hides it sooner
 
 
-NOTICE_TIME = 30.  # s the card shows how an install ended (a tap hides it sooner)
-
-
-def notice(state: dict, now: float) -> tuple[float, str, list[str]] | None:
-  """(time, title, lines) of how the last install ended, while it's fresh: shown once on the screen."""
+def notice(state: dict) -> tuple[int, str, list[str]] | None:
+  """(id, title, lines) of a failed install, while code_updated keeps it (30 s, once). A good install shows nothing:
+  user, 24 Dec 2026, "get rid of the update summary on every startup"."""
   n = state.get("notice") or {}
-  at = float(n.get("at") or 0)
-  if not n or abs(now - at) >= NOTICE_TIME:
+  if not n or n.get("ok"):
     return None
   to = str(n.get("to") or "")[:7]
-  if n.get("ok"):
-    first = short_subject((state.get("subjects") or [""])[0]) if to == str(state.get("target") or "")[:7] else ""
-    return at, f"fork update {to} installed", [line for line in (first, "enjoy the drive") if line]
-  return at, f"fork update {to} not installed", [str(n.get("why") or "unknown reason"),
-                                                 "the old build is still on" if n.get("kept_old", True) else "see the camry fork page"]
+  return int(n.get("id") or 0), f"fork update {to} not installed", [
+    str(n.get("why") or "unknown reason"), "the old build is still on" if n.get("kept_old", True) else "see the camry fork page"]
 
 
 def prompt_offer(state: dict) -> int | None:
@@ -797,7 +795,7 @@ def status_lines(state: dict, now: float, enabled: bool = True) -> tuple[str, st
   target = str(state.get("target") or "")[:7]
   decision = state.get("decision")
   last = state.get("last") or {}
-  if installing(state, now):
+  if installing(state):
     detail = f"installing {target}, the comma restarts"
   elif state.get("phase") == "downloading":
     detail = "downloading a new build"

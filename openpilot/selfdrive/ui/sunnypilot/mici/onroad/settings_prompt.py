@@ -61,9 +61,17 @@ def read_state(params, state_param: str, enabled_param: str) -> tuple[dict, bool
     return {}, False
 
 
-def choose(params, answered: dict) -> tuple[str, int | None, str, list[str], bool]:
+def read_boot_id() -> str | None:
+  try:
+    with open("/proc/sys/kernel/random/boot_id") as f:
+      return f.read().strip() or None
+  except OSError:
+    return None
+
+
+def choose(params, answered: dict, boot_id: str | None = None) -> tuple[str, int | None, str, list[str], bool]:
   """(source, offer, title, lines, no_buttons): settings first, then a new fork build, then an install under way, then
-  how the last install ended (shown once, a tap hides it)."""
+  a failed install (once, about 30 s, a tap hides it). A good install shows no summary (user, 24 Dec 2026)."""
   state, enabled = read_state(params, remote_settingsd.STATE_PARAM, remote_settingsd.PARAM)
   offer = remote_settingsd.prompt_offer(state) if enabled else None
   if offer is not None and offer != answered.get(SETTINGS):
@@ -71,12 +79,12 @@ def choose(params, answered: dict) -> tuple[str, int | None, str, list[str], boo
   state, enabled = read_state(params, code_updated.STATE_PARAM, code_updated.PARAM)
   if not enabled:
     return SETTINGS, None, TITLE, [], False
-  if code_update.installing(state, time.time()):  # noqa: TID251  (wall clock, saved by the background process)
+  if code_update.installing(state, boot_id):
     return CODE, None, INSTALLING_TITLE, list(INSTALLING_LINES), True
   offer = code_update.prompt_offer(state)
   if offer is not None and offer != answered.get(CODE):
     return CODE, offer, code_update.prompt_title(state), code_update.prompt_lines(state, MAX_LINES), False
-  ended = code_update.notice(state, time.time())  # noqa: TID251  (wall clock, saved by the background process)
+  ended = code_update.notice(state)
   if ended is not None and ended[0] != answered.get(NOTICE):
     return NOTICE, None, ended[1], ended[2][:MAX_LINES], True
   return SETTINGS, None, TITLE, [], False
@@ -96,9 +104,10 @@ class SettingsPrompt:
     self._title = TITLE
     self._installing = False
     self._lines: list[str] = []
-    # hides the card at once, before the process takes the answer (NOTICE: the "installed" card the driver tapped away)
-    self._answered: dict[str, float | None] = {SETTINGS: None, CODE: None, NOTICE: None}
-    self._notice_at: float | None = None
+    # hides the card at once, before the process takes the answer (NOTICE: the failed-install card the driver tapped away)
+    self._answered: dict[str, int | None] = {SETTINGS: None, CODE: None, NOTICE: None}
+    self._notice_id: int | None = None
+    self._boot_id = read_boot_id()
     self._card: rl.Rectangle | None = None
     self._now_rect: rl.Rectangle | None = None
     self._later_rect: rl.Rectangle | None = None
@@ -112,11 +121,11 @@ class SettingsPrompt:
     if now - self._read_at < READ_PERIOD:
       return
     self._read_at = now
-    self._source, self._offer, self._title, self._lines, self._installing = choose(self._params, self._answered)
-    self._notice_at = None
+    self._source, self._offer, self._title, self._lines, self._installing = choose(self._params, self._answered, self._boot_id)
+    self._notice_id = None
     if self._source == NOTICE:
-      ended = code_update.notice(read_state(self._params, code_updated.STATE_PARAM, code_updated.PARAM)[0], time.time())  # noqa: TID251
-      self._notice_at = ended[0] if ended else None
+      ended = code_update.notice(read_state(self._params, code_updated.STATE_PARAM, code_updated.PARAM)[0])
+      self._notice_id = ended[0] if ended else None
 
   def showing(self) -> bool:
     return self._offer is not None or self._installing
@@ -142,8 +151,8 @@ class SettingsPrompt:
     self._pressed = self._button_at(pos)
 
   def release(self, pos) -> None:
-    if self._source == NOTICE and self._notice_at is not None:  # a tap hides how the install ended
-      self._answered[NOTICE] = self._notice_at
+    if self._source == NOTICE and self._notice_id is not None:  # a tap hides the failed-install card
+      self._answered[NOTICE] = self._notice_id
       self._installing = False
       self._pressed = None
       return

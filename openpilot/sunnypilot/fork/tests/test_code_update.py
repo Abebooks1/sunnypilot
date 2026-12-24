@@ -355,17 +355,26 @@ def test_now_waits_for_park_then_installs_and_restarts(h):
   assert h.installs == [h.remote] and h.reboots == 1
   assert not h.u.state["pending"] and h.u.state["last"]["ok"]
   assert cu.read_json(cu.REQUEST_NAME) is None
-  assert cu.installing(h.u.state, 1000.0) and not cu.installing(h.u.state, 2000.0)
-  # after the restart: the screen says it went in, once
+  assert cu.installing(h.u.state, h.u.boot_id) and cu.notice(h.u.state) is None
+  # after the restart: no summary, no installing card, on this start or any later one (user, 24 Dec)
   h.head = h.remote
-  again = cud.CodeUpdater(h.params, repo="/x", clock=lambda: 5000.0)
-  again.save()
   h.u.save()
-  again = cud.CodeUpdater(h.params, repo="/x", clock=lambda: 5000.0)
-  again.startup()
-  title, lines = cu.notice(again.state, 5010.0)[1:]
-  assert title == f"fork update {h.remote[:7]} installed" and lines[0] == "Lane nudges hold the centre"
-  assert cu.notice(again.state, 5040.0) is None
+  for boot in ("boot-after", "boot-later", "boot-after"):
+    again = cud.CodeUpdater(h.params, repo="/x", clock=lambda: 1000.0, boot_id=boot)  # same clock reading each start
+    again.startup()
+    again.save()
+    assert cu.notice(again.state) is None and not cu.installing(again.state, boot)
+    assert cu.prompt_offer(again.state) is None
+
+
+def test_installing_card_ends_without_a_restart(h):
+  h.u.check()
+  h.u.take_answer("1:now")
+  h.u.step(True)
+  assert cu.installing(h.u.state, h.u.boot_id)
+  assert not cu.installing(h.u.state, "another start")
+  assert not h.u.tick(0.0)
+  assert h.u.tick(1e12) and not cu.installing(h.u.state, h.u.boot_id)
 
 
 def test_at_next_start_leaves_it_to_the_start(h):
@@ -425,9 +434,27 @@ def test_failed_install_is_not_offered_again(h):
   h.u.check()
   assert not h.u.state["pending"] and cu.prompt_offer(h.u.state) is None
   assert "didn't install" in cu.status_lines(h.u.state, 1000.0)[1]
-  title, lines = cu.notice(h.u.state, 1001.0)[1:]
+  title, lines = cu.notice(h.u.state)[1:]
   assert title.endswith("not installed") and lines == ["local edits on the comma would be lost: code.py",
                                                        "the old build is still on"]
+  # shown once: gone after about 30 s, and never again at a later start
+  assert not h.u.tick(__import__("time").monotonic()) and cu.notice(h.u.state) is not None
+  assert h.u.tick(__import__("time").monotonic() + cud.NOTICE_TIME + 1) and cu.notice(h.u.state) is None
+  h.u.state["notice"] = {"ok": False, "to": h.remote, "why": "x", "id": 5}
+  h.u.save()
+  later = cud.CodeUpdater(h.params, repo="/x", boot_id="next start")
+  later.startup()
+  assert cu.notice(later.state) is None
+
+
+def test_failed_start_install_shows_once_at_that_start(h):
+  cu._write_json(cu.RESULT_NAME, {"ok": False, "from": h.head, "to": h.remote, "why": "no internet", "retry": True})
+  h.u.startup()
+  assert cu.notice(h.u.state)[1] == f"fork update {h.remote[:7]} not installed"
+  h.u.save()
+  again = cud.CodeUpdater(h.params, repo="/x", boot_id="the start after")
+  again.startup()
+  assert cu.notice(again.state) is None
 
 
 def test_retryable_failure_downloads_and_asks_again(h):
@@ -550,9 +577,10 @@ def test_screen_card_asks_settings_first_then_the_build(monkeypatch):
   source, offer, title, lines, installing = sp.choose(p, {sp.SETTINGS: 2, sp.CODE: None})   # settings answered
   assert (source, offer, title, lines) == (sp.CODE, 4, "fork update ccccccc", ["A"])
   assert sp.choose(p, {sp.SETTINGS: 2, sp.CODE: 4})[1] is None
-  p.put(cud.STATE_PARAM, json.dumps(dict(build, phase="installing", phase_at=__import__("time").time())))
-  source, offer, title, lines, installing = sp.choose(p, {sp.SETTINGS: 2, sp.CODE: None})
+  p.put(cud.STATE_PARAM, json.dumps(dict(build, phase="installing", phase_boot="b1")))
+  source, offer, title, lines, installing = sp.choose(p, {sp.SETTINGS: 2, sp.CODE: None}, "b1")
   assert installing and offer is None and title == sp.INSTALLING_TITLE
+  assert not sp.choose(p, {sp.SETTINGS: 2, sp.CODE: None}, "b2")[4]   # a later start never shows it
   p.put_bool(cud.PARAM, False)
   assert sp.choose(p, {sp.SETTINGS: 2, sp.CODE: None})[1] is None and not sp.choose(p, {sp.SETTINGS: 2})[4]
 
@@ -568,12 +596,11 @@ def test_screen_card_asks_settings_first_then_the_build(monkeypatch):
 
 
 def test_screen_says_how_the_install_ended_and_a_tap_hides_it(monkeypatch):
-  import time
   sp = _prompt_module(monkeypatch)
   p = FakeParams()
   p.put_bool(cud.PARAM, True)
   p.put(cud.STATE_PARAM, json.dumps({"notice": {"ok": False, "to": "d" * 40, "why": "no internet", "kept_old": True,
-                                                "at": time.time()}}))  # noqa: TID251
+                                                "id": 3}}))
   prompt = sp.SettingsPrompt(params=p)
   prompt.update()
   assert prompt.showing() and prompt._title == "fork update ddddddd not installed"
@@ -583,6 +610,10 @@ def test_screen_says_how_the_install_ended_and_a_tap_hides_it(monkeypatch):
   prompt._read_at = -1e9
   prompt.update()
   assert not prompt.showing()   # once tapped away it stays away
+  p.put(cud.STATE_PARAM, json.dumps({"notice": {"ok": True, "to": "d" * 40, "id": 4}}))
+  prompt._read_at = -1e9
+  prompt.update()
+  assert not prompt.showing()   # a good install shows no summary
 
 
 def test_whole_way_with_real_git(world):
