@@ -641,3 +641,158 @@ def test_x_sits_top_right_above_the_buttons_and_clear_of_the_text():
   assert close_bottom <= v["PAD"] + v["TITLE_SIZE"] + 10        # above the first line of text
   assert close_bottom < height - v["PAD"] - v["BUTTON_H"]       # above the buttons
   assert "closable = self._source == CODE and self._offer is not None" in card   # only the fork update card
+
+
+# ---------------- the build after an install (24 Dec 2026: UI died on a key the stale params library didn't know) ----
+
+def _sconsign(repo: Path) -> Path:
+  f = repo / ".sconsign.dblite"
+  f.write_bytes(b"recorded time stamps")
+  return f
+
+
+def test_install_makes_the_next_build_read_contents(world):
+  target = push_update(world)
+  cu.prepare(str(world.device))
+  sign = _sconsign(world.device)
+  cu._write_text(cu.BUILT_NAME, cu.head(str(world.device)))
+  assert cu.install(str(world.device), target)["ok"]
+  assert not sign.exists() and cu.read_json(cu.BUILT_NAME) is None and not (world.work / cu.BUILT_NAME).exists()
+
+
+def test_rollback_and_recovery_also_make_the_build_read_contents(world):
+  old = cu.head(str(world.device))
+  target = push_update(world, lfs_fail=True)
+  cu.prepare(str(world.device))
+  sign = _sconsign(world.device)
+  r = cu.install(str(world.device), target)
+  assert not r["ok"] and r["rolled_back"] and not sign.exists()
+  sign = _sconsign(world.device)
+  cu._write_json(cu.INPROGRESS_NAME, {"target": old, "old": old})
+  cu.boot(str(world.device))
+  assert not sign.exists()
+
+
+def test_same_clock_at_every_start_still_rebuilds(world):
+  """The comma's clock reads the same time at each start: a changed file can carry the exact time stamp scons
+  recorded for the old one. The check at start goes by the commit, never by time stamps."""
+  repo = str(world.device)
+  sign = _sconsign(world.device)
+  cu.mark_built(repo)
+  assert not cu.prebuild(repo) and sign.exists()             # same commit, clean build: scons's record stays
+  stamp = os.stat(world.device / "code.py").st_mtime_ns
+  target = push_update(world)
+  cu.prepare(repo)
+  sh(world.device, *cu.NO_LFS, "reset", "--keep", target)    # e.g. an update over ssh, or the old installer
+  os.utime(world.device / "code.py", ns=(stamp, stamp))      # new content, the old time stamp
+  sign = _sconsign(world.device)
+  assert cu.prebuild(repo) and not sign.exists()             # still made to read contents
+  sign = _sconsign(world.device)
+  assert cu.prebuild(repo) and not sign.exists()             # and again at every start until a build finishes
+  cu.mark_built(repo)
+  sign = _sconsign(world.device)
+  assert not cu.prebuild(repo) and sign.exists()
+  assert (world.work / cu.BUILT_NAME).read_text().strip() == target
+
+
+def _launch_build_part() -> str:
+  launch = (REPO_ROOT / "launch_chffrplus.sh").read_text()
+  start = launch.index('  if [ ! -f "$DIR/prebuilt" ]; then')
+  end = launch.index("  ./manager.py")
+  return launch[start:end]
+
+
+@pytest.mark.parametrize("build_ok", [True, False])
+def test_start_up_build_records_only_a_clean_build(world, build_ok):
+  """Runs launch_chffrplus.sh's own build lines with a stand-in build.py: an interrupted or failed build is not
+  recorded, so the next start makes scons read contents again (manager.py starts either way)."""
+  import shutil
+  fork = world.device / "openpilot" / "sunnypilot" / "fork"
+  fork.mkdir(parents=True)
+  shutil.copy(OPENPILOT / "sunnypilot/fork/code_update.py", fork / "code_update.py")
+  manager = world.device / "openpilot" / "system" / "manager"
+  manager.mkdir(parents=True)
+  (manager / "build.py").write_text(f"#!/bin/sh\nexit {0 if build_ok else 1}\n")
+  (manager / "build.py").chmod(0o755)
+  sign = _sconsign(world.device)
+  script = f'DIR="{world.device}"\ncd "$DIR/openpilot/system/manager"\n' + _launch_build_part()
+  env = dict(os.environ, FORK_UPDATE_DIR=str(world.work))
+  p = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env)
+  assert p.returncode == 0, p.stderr
+  assert not sign.exists()                                    # nothing built cleanly before: contents are read
+  built = world.work / cu.BUILT_NAME
+  if build_ok:
+    assert built.read_text().strip() == cu.head(str(world.device))
+  else:
+    assert not built.exists()
+  launch = (REPO_ROOT / "launch_chffrplus.sh").read_text()
+  assert launch.index("prebuild") < launch.index("./build.py") < launch.index('code_update.py" built') < \
+    launch.index("  ./manager.py")
+
+
+# ---------------- a settings key the built params library doesn't know yet ----------------
+
+def _real_params(monkeypatch, known: set[str]):
+  """The repo's own common/params.py on a stand-in for the compiled library that knows only `known`."""
+  import ctypes
+  import importlib.util
+
+  class Fn:
+    def __init__(self, f):
+      self.f = f
+      self.argtypes = self.restype = None
+
+    def __call__(self, *a):
+      return self.f(*a)
+
+  store: dict[bytes, bytes] = {}
+  empty = lambda *a: None  # noqa: E731
+  fns = {
+    "params_last_error": lambda: None,
+    "params_create": lambda *a: 1,
+    "params_check_key": lambda p, k: k.decode() in known,
+    "params_get_key_type": lambda p, k: 1,
+    "params_get_bool": lambda p, k, b: store.get(k) == b"1",
+    "params_put_bool": lambda p, k, v, b: store.__setitem__(k, b"1" if v else b"0") or 0,
+  }
+
+  class Lib:
+    def __getattr__(self, name):
+      return Fn(fns.get(name, empty))
+
+  monkeypatch.setattr(ctypes, "CDLL", lambda *a, **k: Lib())
+  spec = importlib.util.spec_from_file_location("real_params_for_test", OPENPILOT / "common/params.py")
+  mod = importlib.util.module_from_spec(spec)
+  spec.loader.exec_module(mod)
+  return mod, store
+
+
+def test_ui_survives_a_fork_key_the_library_does_not_know(monkeypatch):
+  mod, store = _real_params(monkeypatch, {"ForkBrakeGlow", "IsOffroad"})
+  p = mod.Params()
+  # stock behaviour everywhere else: an unknown key raises (driving processes are unchanged)
+  with pytest.raises(mod.UnknownKeyName):
+    p.get_bool("ForkComfortLearn")
+  # the UI opts in: unknown Fork keys read as unset, writes are skipped
+  mod.SOFT_UNKNOWN_PREFIXES = (b"Fork",)
+  assert p.get_bool("ForkComfortLearn") is False
+  assert p.get("ForkComfortLevel") is None and p.get_default_value("ForkComfortLevel") is None
+  p.put_bool("ForkComfortLearn", True)
+  p.put("ForkComfortLevel", 5)
+  p.remove("ForkComfortLevel")
+  assert store == {}
+  with pytest.raises(mod.UnknownKeyName):                    # only the listed prefix
+    p.get_bool("SomethingElse")
+  p.put_bool("ForkBrakeGlow", True)                          # known keys work as before
+  assert p.get_bool("ForkBrakeGlow") is True
+
+
+def test_ui_process_opts_in_before_anything_reads_params():
+  ui = (OPENPILOT / "selfdrive/ui/ui.py").read_text()
+  flag = ui.index('_params.SOFT_UNKNOWN_PREFIXES = (b"Fork",)')
+  assert flag < ui.index("from openpilot.selfdrive.ui.ui_state import ui_state")
+  assert flag < ui.index("from openpilot.cereal import messaging")
+  # and no other process opts in
+  hits = [str(f.relative_to(OPENPILOT)) for f in OPENPILOT.rglob("*.py")
+          if "SOFT_UNKNOWN_PREFIXES = (" in f.read_text(errors="replace") and "/tests/" not in str(f)]
+  assert hits == ["selfdrive/ui/ui.py"]

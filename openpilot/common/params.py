@@ -114,6 +114,23 @@ class UnknownKeyName(Exception):
   pass
 
 
+# camry fork: a process can list key prefixes here (the UI lists b"Fork") so that a key the compiled params library
+# doesn't know yet (an update whose build hasn't caught up) reads as unset and writes are skipped, instead of raising
+# and taking the whole screen down. Every other process keeps the stock behaviour (raises).
+SOFT_UNKNOWN_PREFIXES: tuple[bytes, ...] = ()
+_soft_warned: set[bytes] = set()
+
+
+def _soft_unknown(key) -> bool:
+  key = ensure_bytes(key)
+  if not (SOFT_UNKNOWN_PREFIXES and isinstance(key, bytes) and key.startswith(SOFT_UNKNOWN_PREFIXES)):
+    return False
+  if key not in _soft_warned:
+    _soft_warned.add(key)
+    cloudlog.warning(f"param {key!r} unknown to the built params library, treated as unset (rebuild pending?)")
+  return True
+
+
 class Params:
   def __init__(self, d=""):
     path = ensure_bytes(d)
@@ -153,7 +170,12 @@ class Params:
     return _copy_string(params_get_default(self.p, key))
 
   def get(self, key, block=False, return_default=False):
-    k = self.check_key(key)
+    try:
+      k = self.check_key(key)
+    except UnknownKeyName:
+      if _soft_unknown(key):
+        return None
+      raise
     t = self.get_type(k)
     default = self._default(k) if return_default else None
     value = _copy_string(params_get(self.p, k, block))
@@ -164,22 +186,45 @@ class Params:
     return self._cpp2python(t, value, default, key)
 
   def get_bool(self, key, block=False):
-    return bool(params_get_bool(self.p, self.check_key(key), block))
+    try:
+      k = self.check_key(key)
+    except UnknownKeyName:
+      if _soft_unknown(key):
+        return False
+      raise
+    return bool(params_get_bool(self.p, k, block))
 
   def _put_cast(self, key, dat):
     return ensure_bytes(self.python2cpp(type(dat), self.get_type(key), dat, key))
 
   def put(self, key, dat, block=False):
     """Write a parameter. block=True waits until it is persisted to disk."""
-    k = self.check_key(key)
+    try:
+      k = self.check_key(key)
+    except UnknownKeyName:
+      if _soft_unknown(key):
+        return
+      raise
     value = self._put_cast(k, dat)
     params_put(self.p, k, value, len(value), block)
 
   def put_bool(self, key, val, block=False):
-    params_put_bool(self.p, self.check_key(key), val, block)
+    try:
+      k = self.check_key(key)
+    except UnknownKeyName:
+      if _soft_unknown(key):
+        return
+      raise
+    params_put_bool(self.p, k, val, block)
 
   def remove(self, key):
-    params_remove(self.p, self.check_key(key))
+    try:
+      k = self.check_key(key)
+    except UnknownKeyName:
+      if _soft_unknown(key):
+        return
+      raise
+    params_remove(self.p, k)
 
   def get_param_path(self, key=""):
     key = ensure_bytes(key)
@@ -202,7 +247,12 @@ class Params:
     return [_copy_string(buf[i]) for i in range(min(count, max_keys))]
 
   def get_default_value(self, key):
-    k = self.check_key(key)
+    try:
+      k = self.check_key(key)
+    except UnknownKeyName:
+      if _soft_unknown(key):
+        return None
+      raise
     return self._cpp2python(self.get_type(k), self._default(k), None, key)
 
   def cpp2python(self, key, value):

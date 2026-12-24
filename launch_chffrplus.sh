@@ -70,7 +70,7 @@ function launch {
   if [ -z "$FORK_UPDATE_RAN" ] && { [ -f /data/fork_update/install_at_start.json ] || [ -f /data/fork_update/installing.json ]; }; then
     export FORK_UPDATE_RAN=1
     cd "$DIR"
-    if timeout 900 python3 "$DIR/openpilot/sunnypilot/fork/code_update.py" boot; then
+    if timeout 900 python3 -I "$DIR/openpilot/sunnypilot/fork/code_update.py" boot; then
       echo "Fork update installed, restarting launch script"
       unset AGNOS_VERSION
       exec "$DIR/launch_chffrplus.sh"
@@ -100,7 +100,13 @@ function launch {
   # start manager
   cd openpilot/system/manager
   if [ ! -f "$DIR/prebuilt" ]; then
-    ./build.py
+    # camry fork: scons decides by file time stamps and the comma's clock reads the same time at every start, so files
+    # from an update can look unchanged. When the checkout isn't the one that last built cleanly, scons reads contents
+    # (its cache gives back what didn't change). Only a clean build is recorded, so an interrupted one is checked again.
+    python3 -I "$DIR/openpilot/sunnypilot/fork/code_update.py" prebuild || true
+    if ./build.py; then
+      python3 -I "$DIR/openpilot/sunnypilot/fork/code_update.py" built || true
+    fi
   fi
   ./manager.py
 

@@ -44,6 +44,7 @@ REQUEST_NAME = "install_at_start.json"   # written by code_updated once the driv
 INPROGRESS_NAME = "installing.json"      # exists only while an install runs (power cut -> finished at next start)
 RESULT_NAME = "last_install.json"        # outcome of the last install, for the page
 LOG_NAME = "install.log"
+BUILT_NAME = "built_head"                # commit of the last build that finished cleanly (launch_chffrplus.sh)
 LOG_MAX = 256 * 1024
 
 KEEP_REF = "refs/fork-update/next"       # holds fetched submodule commits until they're checked out
@@ -562,8 +563,86 @@ def _pointers_left(repo: str, files: list[LfsFile]) -> list[str]:
   return left
 
 
+# ---------------- the build after an install ----------------
+# SConstruct decides with Decider('MD5-timestamp'): a source whose time stamp equals the recorded one counts as unchanged
+# without being read. The comma's clock reads the same time at every start until it syncs, so a file written by a
+# start-up install can get exactly the time stamp scons recorded for the old file, and the old library stays (24 Dec
+# 2026: params_keys.h changed, libparams not rebuilt, the UI died on an unknown key). So after any install, and at
+# start whenever the checkout isn't the one that last built cleanly, scons's record is dropped: it then reads every
+# source, and CacheDir (/data/scons_cache) gives back unchanged results instead of compiling them again.
+
+def sconsign_files(repo: str) -> list[Path]:
+  return sorted(Path(repo).glob(".sconsign*"))
+
+
+def invalidate_build(repo: str) -> None:
+  """After an install, rollback or recovery: the next build reads file contents, not time stamps."""
+  for f in sconsign_files(repo):
+    try:
+      f.unlink()
+    except OSError:
+      pass
+  remove_file(BUILT_NAME)
+  try:
+    os.sync()
+  except OSError:
+    pass
+
+
+def prebuild(repo: str = REPO_DIR) -> bool:
+  """At start, before the build: True (and the record dropped) when the checkout isn't the last clean build's."""
+  try:
+    cur = head(repo)
+  except UpdateError:
+    cur = ""
+  built = ""
+  try:
+    with open(os.path.join(WORK_DIR, BUILT_NAME)) as fh:
+      built = fh.read().strip()
+  except OSError:
+    pass
+  if cur and cur == built:
+    return False
+  for f in sconsign_files(repo):
+    try:
+      f.unlink()
+    except OSError:
+      pass
+  run_log(f"build check: {cur[:7] or '?'} isn't the last clean build ({built[:7] or 'none'}), scons reads contents")
+  try:
+    os.sync()
+  except OSError:
+    pass
+  return True
+
+
+def mark_built(repo: str = REPO_DIR) -> None:
+  """After a build that finished cleanly (an interrupted or failed one never gets here)."""
+  try:
+    _write_text(BUILT_NAME, head(repo))
+  except (OSError, UpdateError):
+    pass
+
+
+def _write_text(name: str, text: str) -> None:
+  os.makedirs(WORK_DIR, exist_ok=True)
+  path = os.path.join(WORK_DIR, name)
+  with open(path + ".tmp", "w") as f:
+    f.write(text + "\n")
+    f.flush()
+    os.fsync(f.fileno())
+  os.replace(path + ".tmp", path)
+
+
 def _move_to(repo: str, commit: str, files: list[LfsFile], hard: bool = False) -> None:
   """Checks out commit with its submodules and LFS files. Raises on any failure."""
+  try:
+    _checkout(repo, commit, files, hard)
+  finally:
+    invalidate_build(repo)  # whatever changed, the next build reads contents
+
+
+def _checkout(repo: str, commit: str, files: list[LfsFile], hard: bool = False) -> None:
   mode = "--hard" if hard else "--keep"
   refresh_index(repo)
   try:
@@ -826,11 +905,20 @@ def main(argv: list[str]) -> int:
     except Exception as e:  # never stop the comma from starting
       run_log(f"start-up install crashed: {e}")
       return 1
+  if len(argv) > 1 and argv[1] in ("prebuild", "built"):
+    try:
+      if argv[1] == "prebuild":
+        prebuild()
+      else:
+        mark_built()
+    except Exception as e:  # never stop the comma from starting
+      run_log(f"{argv[1]} crashed: {e}")
+    return 0
   if len(argv) > 1 and argv[1] == "check":
     p = prepare(REPO_DIR)
     print(json.dumps(p.__dict__, indent=1))
     return 0
-  print("usage: code_update.py boot|check")
+  print("usage: code_update.py boot|prebuild|built|check")
   return 2
 
 

@@ -4,6 +4,11 @@ import sys
 import threading
 import time
 
+from openpilot.common import params as _params
+# camry fork: a fork setting the built params library doesn't know yet (an update whose build hasn't caught up) reads
+# as unset here instead of crashing the whole screen; set before anything below reads params
+_params.SOFT_UNKNOWN_PREFIXES = (b"Fork",)
+
 from openpilot.cereal import messaging
 from openpilot.common.hardware import COMMA_HARDWARE
 from openpilot.common.realtime import Priority, config_realtime_process
