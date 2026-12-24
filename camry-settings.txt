@@ -122,7 +122,7 @@ ForkRadarDistance = on
 
 # time gap on driving screen: on or off. Default on.
 # Radar time gap in the left column, in place of the distance bars.
-ForkTimeGap = off
+ForkTimeGap = on
 
 # car-ahead speed on driving screen: on or off. Default on.
 # Radar speed of the car ahead in the left column.
