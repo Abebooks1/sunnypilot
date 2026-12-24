@@ -48,8 +48,9 @@ class Segment:
   @property
   def live(self) -> bool:
     """Being recorded right now (the car is on and loggerd writes this minute). The Camry cuts the comma's power at
-    switch-off, so the last minute of every drive keeps a stale lock file; that one is old and counts as finished."""
-    return self.locked and time.time() - self.end_time < LIVE_SECONDS  # noqa: TID251 (file times are wall clock)
+    switch-off, so the last minute of every drive keeps a stale lock file; that one is old and counts as finished
+    (also while the clock is still behind right after a start, when its files look like they are from the future)."""
+    return self.locked and abs(time.time() - self.end_time) < LIVE_SECONDS  # noqa: TID251 (file times are wall clock)
 
   @property
   def size(self) -> int:
@@ -203,8 +204,8 @@ class Library:
       return None
     return self._segment(name)
 
-  def delete_segments(self, segments: list[Segment]) -> tuple[int, int]:
-    """Remove minutes that are not being recorded right now. Returns (removed, skipped)."""
+  def delete_segments(self, segments: list[Segment], pause: float = 0.) -> tuple[int, int]:
+    """Remove minutes that are not being recorded right now, resting pause seconds after each. Returns (removed, skipped)."""
     removed = skipped = 0
     for s in segments:
       path = self.segment_path(s.name)
@@ -215,6 +216,8 @@ class Library:
       try:
         shutil.rmtree(path)
         removed += 1
+        if pause > 0:
+          time.sleep(pause)
       except OSError:
         skipped += 1
       with self._lock:

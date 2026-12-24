@@ -398,8 +398,8 @@ class ForkLayoutMici(NavScroller):
              "View only: no driver camera, no microphone, nothing can be sent to the car. Adds some heat while a phone watches.",
              offroad_only=True),
       toggle("footage page", "ForkFootagePage",
-             "While parked in Park (or with the car off), open the address above on a phone or computer on the same Wi-Fi\n" +
-             "or hotspot to watch drives, save clips as MP4, keep clips and delete drives. Asks for the PIN. Closes when you drive."),
+             "In every gear, open the address above on a phone or computer on the same Wi-Fi or hotspot to watch drives,\n" +
+             "save clips as MP4, keep clips and delete drives. Asks for the PIN. The minute being recorded shows once it's saved."),
       toggle("keep cabin video on device", "ForkCabinCamLocalOnly",
              "Driver camera video is never uploaded or sent as a clip, even when recorded.\n" +
              "The footage page doesn't show it either while this is on."),

@@ -158,8 +158,8 @@ class SelfdriveD:
     self.state_machine = StateMachine()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
-    # camry fork: webrtcd (runs while driving for the phone view, ForkPhoneView) and the footage page (runs with the
-    # car on, answers only in Park) take no part in driving, so neither may block or end engagement if it stops or restarts
+    # camry fork: webrtcd (runs while driving for the phone view, ForkPhoneView) and the footage page (works in
+    # every gear) take no part in driving, so neither may block or end engagement if it stops or restarts
     self.ignored_processes = {'mapd', 'webrtcd', 'fork_footage', 'fork_remote_settings', 'fork_code_updated', }
 
     # Determine startup event

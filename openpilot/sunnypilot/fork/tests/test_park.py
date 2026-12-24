@@ -1,7 +1,7 @@
-"""Parked in Park: the check behind the camry fork settings, sunnylink and the footage page, on strict messages.
+"""Parked in Park, on strict messages: the check the fork update install waits for, and the footage page, which works in
+every gear and only works more gently while driving.
 
-The comma loses power at switch-off on this Camry, so it is always onroad while it runs. Driving settings and the footage
-page open while in Park, stopped and not engaged, and lock again the moment any of that stops being true.
+The comma loses power at switch-off on this Camry, so it is always onroad while it runs.
 """
 import json
 import os
@@ -15,7 +15,7 @@ import pytest
 
 from openpilot.sunnypilot.fork import park
 from openpilot.sunnypilot.fork.footage import auth
-from openpilot.sunnypilot.fork.footage.park_gate import ParkGate
+from openpilot.sunnypilot.fork.footage.gate import CarGate
 from openpilot.sunnypilot.fork.tests.strict_capnp import StrictSubMaster
 from openpilot.sunnypilot.fork.tests import footage_fixtures as fx
 
@@ -183,55 +183,69 @@ class TestFootageProcess:
     assert m and "'fork_footage'" in m.group(1)
 
 
-class TestParkGate:
+class TestCarGate:
   def gate(self, sm, offroad=False, closed=None):
     params = FakeParams(IsOffroad=offroad)
     sm.update = lambda timeout=0: None
-    g = ParkGate(params, sm_factory=lambda services: sm, on_close=closed)
+    g = CarGate(params, sm_factory=lambda services: sm, on_close=closed)
     return g, params
 
-  def test_offroad_open(self):
+  def test_offroad(self):
     g, _ = self.gate(sm_for(gear="drive"), offroad=True)
-    assert g.step() and g.reason == "car off" and not g.onroad
+    assert g.step() and g.reason == "car off" and not g.onroad and not g.driving
 
-  def test_park_opens_drive_closes_once(self):
-    calls = []
+  @pytest.mark.parametrize("kwargs", [
+    {"gear": "drive", "v": 33., "enabled": True, "active": True, "mads_active": True}, {"gear": "drive"}, {"gear": "reverse"},
+    {"gear": "neutral"}, {"gear": "unknown"}, {"gear": "drive", "v": 20.}, {"mads_active": True},
+  ])
+  def test_open_in_every_gear_and_engaged(self, kwargs):
+    """User (24 Dec): the dashcam viewer works in all gears instead of just in Park."""
+    g, _ = self.gate(sm_for(**kwargs), closed=lambda: pytest.fail("closed"))
+    assert g.step() and g.onroad and g.driving
+
+  def test_parked_is_not_driving(self):
     sm = sm_for()
-    g, _ = self.gate(sm, closed=lambda: calls.append(1))
-    assert g.step() and g.onroad
+    g, _ = self.gate(sm, closed=lambda: pytest.fail("closed"))
+    assert g.step() and g.onroad and not g.driving
     sm["carState"] = {"gearShifter": "drive", "vEgo": 0.}
-    assert not g.step() and g.reason == "not in Park"
-    assert not g.step()
-    assert calls == [1]
+    assert g.step() and g.driving
     sm["carState"] = {"gearShifter": "park", "vEgo": 0.}
-    assert g.step()
-    sm["selfdriveStateSP"] = {"mads": {"active": True}}
-    assert not g.step() and calls == [1, 1]
+    assert g.step() and not g.driving
 
-  def test_hot_closes(self):
-    g, _ = self.gate(sm_for(thermal="overheated"))
-    assert not g.step() and g.reason == "comma too hot"
+  def test_hot_closes_once_and_opens_again(self):
+    calls = []
+    sm = sm_for(gear="drive", v=20., thermal="overheated")
+    g, _ = self.gate(sm, closed=lambda: calls.append(1))
+    assert not g.step() and not g.step() and g.reason == "comma too hot" and calls == [1]
+    sm["deviceState"] = {"thermalStatus": "ok"}
+    assert g.step() and g.driving
 
-  def test_no_messages_closed(self):
+  def test_no_messages_stays_open_and_gentle(self):
     params = FakeParams(IsOffroad=False)
-    g = ParkGate(params, sm_factory=lambda services: 1 / 0)
-    assert not g.step() and g.reason == "no car data"
+    g = CarGate(params, sm_factory=lambda services: 1 / 0)
+    assert g.allowed and g.driving  # before the first check too
+    assert g.step() and g.driving and g.reason == "no car data"
+    sm = sm_for()
+    sm.alive["carState"] = False
+    g, _ = self.gate(sm)
+    assert g.step() and g.driving
 
   def test_ignition_seen_within_a_second(self):
     sm = sm_for(gear="drive")
     g, params = self.gate(sm, offroad=True)
-    assert g.step(now=100.)
+    assert g.step(now=100.) and not g.driving
     params.values["IsOffroad"] = False
-    assert not g.step(now=101.)
+    assert g.step(now=101.) and g.onroad and g.driving
 
 
 ROUTE = "0000002a--abcdef1234"
 
 
-class OpenOnroadGate:
+class DrivingGate:
   allowed = True
   onroad = True
-  reason = "parked"
+  driving = True
+  reason = "driving"
 
 
 @pytest.fixture
@@ -240,7 +254,7 @@ def site(tmp_path):
   for n in range(3):
     fx.make_segment(str(tmp_path), f"{ROUTE}--{n}", frames=40, seed=n)
   params = FakeParams(ForkFootagePin="482913", ForkCabinCamLocalOnly=True, IsOffroad=False)
-  gate = OpenOnroadGate()
+  gate = DrivingGate()
   srv = server.serve(log_root=str(tmp_path), host="127.0.0.1", port=0, params=params, gate=gate)
   t = threading.Thread(target=srv.serve_forever, daemon=True)
   t.start()
@@ -286,7 +300,7 @@ def make_stale(root, n):
   os.utime(root / f"{ROUTE}--{n}", (old, old))
 
 
-class TestFootageInPark:
+class TestFootageWhileDriving:
   def test_recording_minute_left_out(self, site):
     srv, root = site
     make_live(root, 2)
@@ -313,28 +327,158 @@ class TestFootageInPark:
                        {"Cookie": f"{auth.COOKIE}={token()}"})
     assert json.loads(raw) == {"ok": True, "removed": 1, "skipped": 0}
 
-  def test_leaving_park_cuts_an_open_video(self, site, monkeypatch):
+  def test_every_part_of_the_page_answers_while_driving(self, site):
+    srv, _ = site
+    cookie = {"Cookie": f"{auth.COOKIE}={token()}"}
+    for path in ("/", "/api/session", "/api/drives", f"/api/drives/{ROUTE}", f"/hls/{ROUTE}.m3u8?n=3", f"/ts/{ROUTE}--0.ts",
+                 f"/video/{ROUTE}/0-2/road.mp4", f"/video/{ROUTE}/0-0/preview.mp4"):
+      assert call(srv, "GET", path, headers=cookie)[0] == 200, path
+    assert call(srv, "POST", "/api/keep", {"route": ROUTE, "from": 0, "to": 0}, cookie)[0] == 200
+    assert call(srv, "GET", "/api/drives")[0] == 401  # the PIN is still asked for
+
+  def test_page_text_has_no_park_limit(self):
+    from openpilot.sunnypilot.fork.footage import server
+    assert not re.search(r"\bPark\b", server.PAGE.read_text()) and "Park" not in server.CLOSED_MESSAGE
+
+  def test_too_hot_answers_plainly_and_cuts_an_open_video(self, site, monkeypatch):
     from openpilot.sunnypilot.fork.footage import server
     srv, _ = site
-    monkeypatch.setattr(server, "ONROAD_BYTES_PER_SECOND", 64 << 10)  # slow, so the video is still sending
+    monkeypatch.setattr(server, "DRIVING_BYTES_PER_SECOND", 64 << 10)  # slow, so the video is still sending
     s = socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=5)
     s.sendall(f"GET /video/{ROUTE}/0-2/road.mp4?k={token()} HTTP/1.1\r\nHost: 192.168.1.20:5050\r\n\r\n".encode())
     first = s.recv(65536)
     assert b"200 OK" in first
     srv.app.gate.allowed = False
     srv.app.cut_streams()
-    got, t0 = 0, time.monotonic()
+    t0 = time.monotonic()
     while time.monotonic() - t0 < 5:
       try:
-        chunk = s.recv(65536)
+        if not s.recv(65536):
+          break
       except (ConnectionResetError, TimeoutError):
         break
-      if not chunk:
-        break
-      got += len(chunk)
     assert time.monotonic() - t0 < 5  # the connection ended
     s.close()
+    status, raw = call(srv, "GET", f"/api/drives?k={token()}")
+    assert status == 409 and "too hot" in json.loads(raw)["error"]
+    assert call(srv, "GET", "/")[0] == 200
     srv.app.gate.allowed = True
+    assert call(srv, "GET", f"/api/drives?k={token()}")[0] == 200
+
+  def test_caps_follow_the_car(self, site):
+    from openpilot.sunnypilot.fork.footage import server
+    app = site[0].app
+    assert (app.max_minutes(), app.stream_rate()) == (30, 4 << 20)
+    app.gate.driving = False  # shifted to Park
+    assert (app.max_minutes(), app.stream_rate()) == (90, 8 << 20)
+    app.gate.onroad = False
+    assert (app.max_minutes(), app.stream_rate()) == (server.MAX_JOIN_MINUTES, None)
+
+  def test_long_join_waits_for_park(self, site, monkeypatch):
+    from openpilot.sunnypilot.fork.footage import server
+    srv, _ = site
+    monkeypatch.setattr(server, "DRIVING_JOIN_MINUTES", 2)
+    path = f"/video/{ROUTE}/0-2/road.mp4?k={token()}"
+    status, raw = call(srv, "GET", path)
+    assert status == 400 and "at most 2 minutes" in json.loads(raw)["error"]
+    assert json.loads(call(srv, "GET", f"/api/drives/{ROUTE}?k={token()}")[1])["max_minutes"] == 2
+    srv.app.gate.driving = False
+    assert call(srv, "GET", path)[0] == 200
+
+  def test_speed_cap_is_applied_and_follows_park(self, site, monkeypatch):
+    from openpilot.sunnypilot.fork.footage import server
+    srv, root = site
+    (root / f"{ROUTE}--0" / "qcamera.ts").write_bytes(b"\x47" * (3 << 20))
+    monkeypatch.setattr(server, "DRIVING_BYTES_PER_SECOND", 2 << 20)
+    path = f"/ts/{ROUTE}--0.ts?k={token()}"
+    t0 = time.monotonic()
+    status, raw = call(srv, "GET", path)
+    assert status == 200 and len(raw) == 3 << 20 and 1.0 < time.monotonic() - t0 < 4.
+    threading.Timer(0.3, lambda: setattr(srv.app.gate, "driving", False)).start()
+    monkeypatch.setattr(server, "ONROAD_BYTES_PER_SECOND", 1 << 30)
+    monkeypatch.setattr(server, "DRIVING_BYTES_PER_SECOND", 1 << 18)  # 12 s at this speed
+    t0 = time.monotonic()
+    assert len(call(srv, "GET", path)[1]) == 3 << 20 and time.monotonic() - t0 < 3.
+
+  def test_preparing_rests_as_long_as_it_works_only_while_driving(self, site, monkeypatch):
+    from openpilot.sunnypilot.fork.footage import server
+    app = site[0].app
+    slept = []
+    clock = iter([0., 0.25, 10., 10.25, 20., 25.])
+    monkeypatch.setattr(server.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(server.time, "sleep", slept.append)
+    with app.heavy_step():
+      assert not app.onroad_heavy.acquire(blocking=False)  # one at a time
+    app.gate.driving = False
+    with app.heavy_step():
+      pass
+    app.gate.driving = True
+    with app.heavy_step():
+      pass
+    monkeypatch.undo()
+    assert slept == [0.25, server.DRIVING_MAX_REST]
+    with pytest.raises(ValueError), app.heavy_step():
+      raise ValueError("unreadable minute")
+    assert app.onroad_heavy.acquire(blocking=False)  # given back
+    app.onroad_heavy.release()
+
+  def test_requests_stay_on_the_small_cores_while_driving(self, site, monkeypatch):
+    from openpilot.sunnypilot.fork.footage import server
+    srv, _ = site
+    seen = []
+    monkeypatch.setattr(server.os, "sched_setaffinity", lambda pid, cores: seen.append((pid, set(cores))), raising=False)
+    call(srv, "GET", "/")
+    srv.app.gate.driving = False
+    call(srv, "GET", "/")
+    assert seen[0] == (0, {0, 1, 2, 3}) and seen[1][1] >= set(range(8))
+
+  def test_phone_that_went_away_frees_its_slot(self, site, monkeypatch):
+    srv, root = site
+    assert srv.RequestHandlerClass.timeout == 60.
+    monkeypatch.setattr(srv.RequestHandlerClass, "timeout", 0.5)
+    (root / f"{ROUTE}--0" / "qcamera.ts").write_bytes(b"\x47" * (32 << 20))
+    socks = []
+    for _ in range(2):  # two phones that stop taking data without closing
+      s = socket.socket()
+      s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+      s.connect(("127.0.0.1", srv.server_address[1]))
+      s.sendall(f"GET /ts/{ROUTE}--0.ts?k={token()} HTTP/1.1\r\nHost: 192.168.1.20:5050\r\n\r\n".encode())
+      assert s.recv(100)
+      socks.append(s)
+    assert srv.app.onroad_streams.acquire(timeout=8) and srv.app.onroad_streams.acquire(timeout=8)
+    srv.app.onroad_streams.release()
+    srv.app.onroad_streams.release()
+    for s in socks:
+      s.close()
+
+  def test_minute_opens_once_it_is_saved(self, site):
+    srv, root = site
+    make_live(root, 2)
+    assert call(srv, "GET", f"/hls/{ROUTE}.m3u8?n=2&k={token()}")[1].count(b"/ts/") == 2
+    (root / f"{ROUTE}--2" / "rlog.lock").unlink()  # loggerd closed it and started the next minute
+    fx.make_segment(str(root), f"{ROUTE}--3", frames=40, seed=3)
+    make_live(root, 3)
+    srv.app.library.invalidate()
+    raw = call(srv, "GET", f"/hls/{ROUTE}.m3u8?n=3&k={token()}")[1]
+    assert raw.count(b"/ts/") == 3 and f"{ROUTE}--3".encode() not in raw
+    assert call(srv, "GET", f"/video/{ROUTE}/2-2/road.mp4?k={token()}")[0] == 200
+
+  def test_old_lock_from_the_future_is_not_recording(self, site):
+    """Right after a start the comma's clock is behind until it syncs: the last drive's files look newer than now."""
+    srv, root = site
+    make_live(root, 2)
+    later = time.time() + 7200  # noqa: TID251 (file times are wall clock)
+    for f in (root / f"{ROUTE}--2").iterdir():
+      os.utime(f, (later, later))
+    assert not srv.app.library.segment(f"{ROUTE}--2").live
+
+  def test_deleting_many_minutes_pauses_between_them(self, site, monkeypatch):
+    from openpilot.sunnypilot.fork.footage import drives
+    srv, _ = site
+    slept = []
+    monkeypatch.setattr(drives.time, "sleep", slept.append)
+    _, raw = call(srv, "POST", "/api/delete", {"route": ROUTE, "from": 0, "to": 1}, {"Cookie": f"{auth.COOKIE}={token()}"})
+    assert json.loads(raw)["removed"] == 2 and slept.count(0.1) == 2
 
   def test_onroad_stream_limit(self, site):
     srv, _ = site

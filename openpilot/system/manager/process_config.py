@@ -76,9 +76,9 @@ def fork_phone_view(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and params.get_bool("ForkPhoneView")
 
 def fork_footage_page(started: bool, params: Params, CP: car.CarParams) -> bool:
-  # camry fork: footage page on the local network, car off or on. With the car on the page itself only answers while
-  # parked in Park and not engaged (sunnypilot/fork/footage/park_gate.py); selfdrived ignores this process, so it can
-  # never affect driving
+  # camry fork: footage page on the local network, car off or on, in every gear. It runs at the lowest priority and
+  # takes less while driving (sunnypilot/fork/footage/gate.py); selfdrived ignores this process, so it stopping or
+  # restarting never affects driving
   return params.get_bool("ForkFootagePage")
 
 def fork_code_updates(started: bool, params: Params, CP: car.CarParams) -> bool:

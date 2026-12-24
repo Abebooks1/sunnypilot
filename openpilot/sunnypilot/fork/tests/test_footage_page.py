@@ -193,18 +193,18 @@ def test_cabin_video_stays_on_device(site):
 class ClosedGate:
   allowed = False
   onroad = True
-  reason = "not in Park"
+  reason = "comma too hot"
 
 
-def test_nothing_while_driving(site):
+def test_nothing_while_too_hot(site):
   srv, _, _ = site
-  srv.app.gate = ClosedGate()  # car on and out of Park (or engaged): everything but the page itself is refused
+  srv.app.gate = ClosedGate()  # the comma is too hot: everything but the page itself is refused
   assert call(srv, "GET", f"/video/{ROUTE}/0-0/road.mp4?k={token()}")[0] == 409
   assert call(srv, "GET", f"/api/drives?k={token()}")[0] == 409
   assert call(srv, "GET", f"/hls/{ROUTE}.m3u8?k={token()}")[0] == 409
   assert call(srv, "POST", "/api/delete", {"route": ROUTE}, headers={"Cookie": f"{auth.COOKIE}={token()}"})[0] == 409
   _, _, raw = call(srv, "GET", f"/api/drives?k={token()}")
-  assert "Park" in json.loads(raw)["error"]
+  assert "too hot" in json.loads(raw)["error"]
   assert call(srv, "GET", "/")[0] == 200
 
 

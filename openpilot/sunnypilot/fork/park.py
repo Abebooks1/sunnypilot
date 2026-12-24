@@ -1,10 +1,11 @@
 """
-Camry fork: "parked in Park" check, shared by the camry fork settings, sunnylink and the footage page.
+Camry fork: "parked in Park" check. The fork update install waits for it (code_updated.py); the footage page works in
+every gear and only uses it to work more gently while driving (footage/gate.py).
 
-The user's comma loses power the moment the Camry is switched off, so it is always "onroad" while it runs. Settings and
-the footage page that used to wait for the car to be off now also open while the car is on and parked:
+The user's comma loses power the moment the Camry is switched off, so it is always "onroad" while it runs. What
+used to wait for the car to be off goes by this check instead:
 gear in Park, stopped, openpilot not engaged (neither cruise nor MADS steering). Anything else, including messages that
-are missing or stale, counts as not parked (fail closed), so settings lock again the moment the car leaves Park.
+are missing or stale, counts as not parked (fail closed).
 """
 import time
 

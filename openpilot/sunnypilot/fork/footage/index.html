@@ -173,6 +173,7 @@ const CAM_HELP = {
 };
 const state = { token: null, overview: null, filter: "all", drive: null, cam: "preview", playing: -1,
                 selecting: false, selA: null, selB: null, hls: false };
+const STILL_RECORDING = "This minute is still being recorded. It opens once it's saved.";
 const $ = (id) => document.getElementById(id);
 const canHls = !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
 
@@ -323,7 +324,7 @@ function renderList() {
         el("div", { class: "badges" },
           d.bookmarks ? el("span", { class: "badge star" }, `★ ${d.bookmarks} bookmark${d.bookmarks > 1 ? "s" : ""}`) : null,
           d.kept ? el("span", { class: "badge kept" }, `Kept ${d.kept} min`) : null,
-          d.recording ? el("span", { class: "badge rec" }, "Still saving") : null))));
+          d.recording ? el("span", { class: "badge rec" }, "Recording") : null))));
   }
 }
 for (const b of $("filters").querySelectorAll(".chip")) {
@@ -374,7 +375,9 @@ function switchCam(c) {
   renderCamToggle();
   loadPlayer(idx, offset, !v.paused);
 }
-function segsWith(cam) { return state.drive.segments.map((s, i) => [s, i]).filter(([s]) => s.cams.includes(cam)); }
+// the minute being recorded right now has no video to open until it's saved
+function ready(s, cam) { return !s.recording && s.cams.includes(cam); }
+function segsWith(cam) { return state.drive.segments.map((s, i) => [s, i]).filter(([s]) => ready(s, cam)); }
 function hlsOffset(idx) {
   let t = 0;
   for (const [s, i] of segsWith("preview")) { if (i >= idx) break; t += s.pd || s.duration; }
@@ -383,9 +386,12 @@ function hlsOffset(idx) {
 function loadPlayer(idx, offset, autoplay) {
   const v = $("video");
   const d = state.drive;
+  const saved = segsWith(state.cam);
+  if (!saved.length && d.segments.some((s) => s.recording && s.cams.includes(state.cam))) { toast(STILL_RECORDING); return; }
   state.hls = state.cam === "preview" && canHls;
   if (state.hls) {
-    const src = q(`/hls/${d.route}.m3u8`);
+    // the count makes the player read the list again once more minutes of a drive under way are saved
+    const src = q(`/hls/${d.route}.m3u8?n=${saved.length}`);
     const seekTo = hlsOffset(idx) + offset;
     if (v.dataset.src !== src) {
       v.dataset.src = src;
@@ -397,8 +403,11 @@ function loadPlayer(idx, offset, autoplay) {
   }
   // one minute at a time; skip minutes that don't have this camera
   let i = idx;
-  while (i < d.segments.length && !d.segments[i].cams.includes(state.cam)) i++;
-  if (i >= d.segments.length) { toast(`No ${CAM_NAMES[state.cam].toLowerCase()} video from here on.`); return; }
+  while (i < d.segments.length && !ready(d.segments[i], state.cam)) i++;
+  if (i >= d.segments.length) {
+    toast(d.segments[d.segments.length - 1].recording ? STILL_RECORDING : `No ${CAM_NAMES[state.cam].toLowerCase()} video from here on.`);
+    return;
+  }
   const s = d.segments[i];
   const src = q(`/video/${d.route}/${s.n}-${s.n}/${state.cam}.mp4`);
   if (v.dataset.src !== src) {
@@ -437,10 +446,21 @@ $("video").addEventListener("timeupdate", () => {
   setPlaying(cur);
 });
 $("video").addEventListener("ended", () => {
-  if (state.hls || !state.drive) return;
-  const next = state.playing + 1;
-  if (next < state.drive.segments.length) loadPlayer(next, 0, true);
+  if (!state.drive || (state.hls && !state.drive.recording)) return;  // the preview plays every saved minute by itself
+  playFrom(state.playing + 1);
 });
+// play minute idx; a drive under way is asked about again when that minute wasn't saved yet the last time
+async function playFrom(idx) {
+  const d = state.drive;
+  const s = d.segments[idx];
+  if (!s ? d.recording : s.recording) {
+    try { await openDrive(d.route); } catch (e) { toast(e.message); return; }
+    if (state.drive.route !== d.route) return;
+    const now = state.drive.segments[idx];
+    if (!now || now.recording) { if (s) toast(STILL_RECORDING); return; }
+  }
+  if (idx < state.drive.segments.length) loadPlayer(idx, 0, true);
+}
 $("video").addEventListener("error", () => {
   const v = $("video");
   if (!v.getAttribute("src")) return;
@@ -452,19 +472,23 @@ function renderTimeline() {
   const d = state.drive;
   const box = $("timeline");
   box.replaceChildren(...d.segments.map((s, i) => {
-    const has = s.cams.includes(state.cam);
+    const has = ready(s, state.cam);
     const pic = el("div", { class: "pic" });
-    if (s.thumb) pic.append(el("img", { loading: "lazy", alt: "", src: q(`/thumb/${s.name}.jpg`), onerror: (e) => e.target.remove() }));
+    if (s.thumb && !s.recording) pic.append(el("img", { loading: "lazy", alt: "", src: q(`/thumb/${s.name}.jpg`), onerror: (e) => e.target.remove() }));
     return el("div", { class: `tile${has ? "" : " nofile"}${i === state.playing ? " playing" : ""}`, "data-i": i,
                        onclick: () => tileTap(i) }, pic,
       el("div", { class: "marks" }, s.bookmarked ? el("span", { class: "star" }, "★") : null, s.kept ? el("span", { class: "keptc" }, " ●") : null),
       el("div", { class: "lbl" }, el("span", {}, timeKnown(s.start) ? fmtTime(s.start) : `#${s.n}`),
-         el("span", { class: "muted" }, s.recording ? "saving" : "")));
+         el("span", { class: "muted" }, s.recording ? "recording" : "")));
   }));
   paintSelection();
 }
 function tileTap(i) {
-  if (!state.selecting) { playMinute(i, 0); return; }
+  if (!state.selecting) {
+    if (state.drive.segments[i].recording) { playFrom(i); return; }
+    playMinute(i, 0);
+    return;
+  }
   if (state.selA === null || state.selB !== null) { state.selA = i; state.selB = null; }
   else { state.selB = i; }
   renderSelection();
@@ -492,14 +516,17 @@ function renderSelection() {
   if (!r) { bar.classList.add("hidden"); $("drive").style.paddingBottom = ""; return; }
   const segs = state.drive.segments.slice(r[0], r[1] + 1);
   const mins = segs.length;
-  const dur = segs.reduce((a, s) => a + s.duration, 0);
   $("selTitle").textContent = `${mins} minute${mins > 1 ? "s" : ""} selected · ${fmtTime(segs[0].start)} – ${fmtTime(segs[segs.length - 1].end || (segs[segs.length - 1].start + segs[segs.length - 1].duration))}`;
   const cams = ["road", "wide", "preview", "cabin"].filter((c) => state.drive.cams.includes(c));
+  const done = segs.filter((s) => !s.recording);  // a video holds saved minutes only
+  const dur = done.reduce((a, s) => a + s.duration, 0);
+  const most = state.drive.max_minutes || 90;
   $("dlButtons").replaceChildren(...cams.map((c) => {
-    const size = segs.reduce((a, s) => a + ((s.sizes || {})[c] || 0), 0);
-    const avail = segs.some((s) => s.cams.includes(c));
-    return el("button", { disabled: !avail || mins > 90, onclick: () => download(c, segs) },
-      `Save ${CAM_NAMES[c].toLowerCase()} video`, el("small", {}, mins > 90 ? "90 minutes at most" : `${fmtBytes(size)} · ${fmtDur(dur)}`));
+    const size = done.reduce((a, s) => a + ((s.sizes || {})[c] || 0), 0);
+    const avail = done.some((s) => s.cams.includes(c));
+    const note = done.length > most ? tooLong(most) : done.length ? `${fmtBytes(size)} · ${fmtDur(dur)}` : "still being recorded";
+    return el("button", { disabled: !avail || done.length > most, onclick: () => download(c, done) },
+      `Save ${CAM_NAMES[c].toLowerCase()} video`, el("small", {}, note));
   }));
   const kept = segs.filter((s) => s.kept).length;
   $("keepBtn").disabled = kept === mins;
@@ -514,6 +541,7 @@ $("selectBtn").addEventListener("click", () => {
 });
 $("clearSelBtn").addEventListener("click", () => { state.selA = state.selB = null; renderSelection(); });
 
+function tooLong(most) { return most < 90 ? `${most} minutes at most while driving` : `${most} minutes at most`; }
 function download(cam, segs) {
   const d = state.drive;
   const a = segs[0].n, b = segs[segs.length - 1].n;
@@ -527,6 +555,7 @@ function download(cam, segs) {
   toast("Download started. On iPhone, open it from the Downloads arrow, then Share > Save Video.");
   // ask (after starting, so the tap still counts as the reason for the download) whether a minute was unreadable
   fetch(url.replace("dl=1&", ""), { method: "HEAD", credentials: "same-origin" }).then((r) => {
+    if (r.status === 400) { toast("That's too long to save while driving. Pick a shorter stretch."); return; }
     const n = Number(r.headers.get("X-Footage-Skipped") || 0);
     if (n > 0) toast(`${n} minute${n > 1 ? "s" : ""} couldn't be read and ${n > 1 ? "were" : "was"} left out of this video.`);
   }).catch(() => {});
@@ -547,7 +576,7 @@ $("unkeepBtn").addEventListener("click", () => changeKeep(false));
 async function deleteMinutes(fromN, toN, what) {
   try {
     const { data } = await api("/api/delete", { route: state.drive.route, from: fromN, to: toN });
-    toast(data.skipped ? `Deleted ${data.removed} minutes. ${data.skipped} still saving, left in place.` : `Deleted ${what}.`);
+    toast(data.skipped ? `Deleted ${data.removed} minutes. ${data.skipped} still being recorded, left in place.` : `Deleted ${what}.`);
     state.selA = state.selB = null;
     state.selecting = false;
     if (data.removed === state.drive.segments.length) { location.hash = "#/"; return; }
@@ -598,7 +627,7 @@ async function route() {
     }
   } catch (e) {
     if (!$("login").classList.contains("hidden")) return;
-    toast(e.message === "Failed to fetch" ? "Couldn't reach the comma. Is the car in Park and on the same Wi-Fi?" : e.message);
+    toast(e.message === "Failed to fetch" ? "Couldn't reach the comma. Is the car on, and this device on the same Wi-Fi or hotspot?" : e.message);
   }
 }
 window.addEventListener("hashchange", route);

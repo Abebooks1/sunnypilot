@@ -133,7 +133,7 @@ ForkLeadSpeed = on
 ForkPhoneView = on
 
 # footage page: on or off. Default on.
-# Drives on a phone or computer on the same Wi-Fi or hotspot, in Park.
+# Drives on a phone or computer on the same Wi-Fi or hotspot, in every gear.
 ForkFootagePage = on
 
 # keep cabin video on device: on or off. Default on.

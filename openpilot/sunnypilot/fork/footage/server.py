@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-Camry fork footage page: http://<comma's address>:5050 on the same Wi-Fi or hotspot, while parked in Park with the car
-on (or with the car off). It closes when the car leaves Park or openpilot engages (park_gate.py), and stays light while
-the car is on: lowest priority, a few streams at a time, capped speed, the minute being recorded left out.
+Camry fork footage page: http://<comma's address>:5050 on the same Wi-Fi or hotspot, in every gear, driving or not
+(gate.py). It stays light while the car is on: lowest priority, a few streams at a time, capped speed, the minute being
+recorded left out. While driving it takes even less (DRIVING_* below), so driving and recording always come first.
+It closes only while the comma is too hot.
 
 Protection: answers only devices on the local network, refuses outside web names (DNS rebinding), asks for
 the PIN shown on the comma (Settings > camry fork) and slows down guessing. Nothing is uploaded anywhere.
 With ForkCabinCamLocalOnly on, cabin (driver camera) video is not offered or served by this page at all.
 """
+import contextlib
 import ctypes
 import hmac
 import json
@@ -26,18 +28,27 @@ from urllib.parse import parse_qs, urlparse
 from openpilot.common.params import Params
 from openpilot.sunnypilot.fork.footage import auth, keep, media, net, thumbs
 from openpilot.sunnypilot.fork.footage.drives import Drive, Library, Segment
-from openpilot.sunnypilot.fork.footage.park_gate import AlwaysOpen, ParkGate
+from openpilot.sunnypilot.fork.footage.gate import AlwaysOpen, CarGate
 
 PARAM = "ForkFootagePage"
 PAGE = Path(__file__).with_name("index.html")
 CLEANER_MIN_BYTES = 5 * 1024 ** 3  # system/loggerd/deleter.py MIN_BYTES
 CLEANER_MIN_PERCENT = 10
 MAX_JOIN_MINUTES = 90
-# car on and parked: share the comma gently with the driving software that keeps running
+# car on: share the comma gently with the driving software that keeps running
 ONROAD_MAX_STREAMS = 2
 ONROAD_STREAM_WAIT = 20.  # s a third video waits for a free slot before "busy"
 ONROAD_BYTES_PER_SECOND = 8 << 20  # per video
-CLOSED_MESSAGE = "The footage page works while parked in Park. Shift to Park (not engaged) and refresh."
+# car on and not parked. openpilot itself steps back when memory runs over 90%, and joining minutes costs memory and a
+# read through every file, so a joined video is shorter, and preparing it rests as long as it works
+DRIVING_JOIN_MINUTES = 30
+DRIVING_BYTES_PER_SECOND = 4 << 20  # per video; full quality video plays at about 1.3 MB/s
+DRIVING_MAX_REST = 1.0  # s
+DRIVING_DELETE_PAUSE = 0.1  # s between minutes, the space cleaner's own pace
+DRIVING_CORES = {0, 1, 2, 3}  # the small cores, where loggerd and the uploaders run; the big ones are for driving
+ALL_CORES = set(range(max(8, os.cpu_count() or 1)))  # not the current mask: big cores can be asleep when this starts
+SOCKET_TIMEOUT = 60.  # s without the other side taking or sending anything (phone left the Wi-Fi, video paused)
+CLOSED_MESSAGE = "The comma is too hot right now. The footage page opens again once it has cooled down."
 OPEN_WHEN_CLOSED = ("/", "/index.html", "/api/session")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9 ._()-]+")
 CSP = "; ".join([
@@ -97,7 +108,7 @@ class FootageApp:
       self._conns.discard(conn)
 
   def cut_streams(self) -> None:
-    """The car left Park (or engaged, or the comma got hot): end every open connection at once."""
+    """The comma got too hot: end every open connection at once."""
     with self._conns_lock:
       conns = list(self._conns)
     for c in conns:
@@ -109,6 +120,33 @@ class FootageApp:
   def heavy(self):
     """With the car on, one video index or picture at a time; with the car off, no limit."""
     return _Limit(self.onroad_heavy if self.gate.onroad else None, 30.)
+
+  @contextlib.contextmanager
+  def heavy_step(self):
+    """One minute's file or one picture. While driving, rest as long as the step took, so preparing a long video never
+    keeps a core busy; others (pictures, another video) get their turn in between."""
+    with self.heavy():
+      t0 = time.monotonic()
+      yield
+      took = time.monotonic() - t0
+    if self.gate.driving:
+      time.sleep(min(took, DRIVING_MAX_REST))
+
+  def max_minutes(self) -> int:
+    return DRIVING_JOIN_MINUTES if self.gate.driving else MAX_JOIN_MINUTES
+
+  def stream_rate(self) -> int | None:
+    """Bytes per second for one video right now; None: no cap (car off)."""
+    if not self.gate.onroad:
+      return None
+    return DRIVING_BYTES_PER_SECOND if self.gate.driving else ONROAD_BYTES_PER_SECOND
+
+  def use_cores(self) -> None:
+    """Keep this request's thread off the big cores while driving."""
+    try:
+      os.sched_setaffinity(0, DRIVING_CORES if self.gate.driving else ALL_CORES)
+    except (OSError, AttributeError):
+      pass
 
   def pin(self) -> str | None:
     now = time.monotonic()
@@ -145,6 +183,7 @@ class FootageApp:
       "bookmarks": sum(s.bookmarked for s in d.segments), "kept": sum(s.kept for s in d.segments),
       "kept_size": sum(s.size for s in d.segments if s.kept), "recording": any(s.live for s in d.segments),
       "thumb": thumb_seg.name, "cams": sorted({c for s in d.segments for c in self.cameras_for(s)}),
+      "max_minutes": self.max_minutes(),
     }
     if with_segments:
       out["segments"] = [self.segment_json(s) for s in d.segments]
@@ -178,12 +217,11 @@ class FootageApp:
         segs = [s for s in self.segments_in(d, a, b) if cam in self.cameras_for(s)]
         if not segs:
           raise FileNotFoundError(f"no {cam} video in this stretch")
-        if len(segs) > MAX_JOIN_MINUTES:
-          raise ValueError(f"pick at most {MAX_JOIN_MINUTES} minutes at a time")
+        if len(segs) > self.max_minutes():
+          raise ValueError(f"pick at most {self.max_minutes()} minutes at a time")
         sig = tuple((s.name, s.files.get(media.CAMERA_FILES[cam], 0)) for s in segs)
         skipped: list[str] = []
-        with self.heavy():
-          vf = media.build_video([s.path for s in segs], cam, segs[0].start_time, skipped)
+        vf = media.build_video([s.path for s in segs], cam, segs[0].start_time, skipped, self.heavy_step)
         vf.skipped = len(skipped)
         return sig, vf
       sig, vf = self._video_cache.get(key, make)
@@ -222,6 +260,7 @@ class BusyError(Exception):
 def make_handler(app: FootageApp):
   class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = SOCKET_TIMEOUT  # a phone that left the Wi-Fi mustn't hold one of the few video slots
 
     def setup(self):
       super().setup()
@@ -234,7 +273,7 @@ def make_handler(app: FootageApp):
         app.drop_conn(self.connection)
 
     def _closed(self) -> bool:
-      """True (and answered 409) when the page is closed: car not in Park, engaged, or comma too hot."""
+      """True (and answered 409) when the page is closed: the comma is too hot."""
       if app.gate.allowed:
         return False
       self._error(HTTPStatus.CONFLICT, CLOSED_MESSAGE)
@@ -315,11 +354,11 @@ def make_handler(app: FootageApp):
     def _send_stream(self, size: int, chunks, ctype: str, extra: dict, rng: tuple[int, int] | None):
       if self.command != "HEAD" and app.gate.onroad:
         with _Limit(app.onroad_streams, ONROAD_STREAM_WAIT):
-          self._send_stream_body(size, chunks, ctype, extra, rng, ONROAD_BYTES_PER_SECOND)
+          self._send_stream_body(size, chunks, ctype, extra, rng)
       else:
-        self._send_stream_body(size, chunks, ctype, extra, rng, None)
+        self._send_stream_body(size, chunks, ctype, extra, rng)
 
-    def _send_stream_body(self, size: int, chunks, ctype: str, extra: dict, rng: tuple[int, int] | None, rate):
+    def _send_stream_body(self, size: int, chunks, ctype: str, extra: dict, rng: tuple[int, int] | None):
       start, end = rng if rng else (0, size)
       self._started = True
       self.send_response(HTTPStatus.PARTIAL_CONTENT if rng else HTTPStatus.OK)
@@ -334,17 +373,17 @@ def make_handler(app: FootageApp):
       self.end_headers()
       if self.command == "HEAD":
         return
-      sent, t0 = 0, time.monotonic()
+      next_at = time.monotonic()
       for piece in chunks(start, end):
         if not app.gate.allowed:
-          self.close_connection = True  # left Park, engaged or too hot: stop sending at once
+          self.close_connection = True  # too hot: stop sending at once
           return
         self.wfile.write(piece)
-        sent += len(piece)
-        if rate:
-          ahead = sent / rate - (time.monotonic() - t0)
-          if ahead > 0:
-            time.sleep(min(ahead, 0.5))
+        rate = app.stream_rate()  # looked up for every piece: a long download follows the car in and out of Park
+        now = time.monotonic()
+        next_at = max(next_at, now - 0.5) + (len(piece) / rate if rate else 0.)
+        if next_at > now:
+          time.sleep(min(next_at - now, 0.5))
 
     # ---- routes ----
     def do_HEAD(self):
@@ -389,6 +428,7 @@ def make_handler(app: FootageApp):
     def _get(self):
       if not self._gate():
         return
+      app.use_cores()
       url = urlparse(self.path)
       path, query = url.path, parse_qs(url.query)
 
@@ -423,7 +463,7 @@ def make_handler(app: FootageApp):
         seg = app.library.segment(m.group(1))
         if seg is None or seg.live:
           raise FileNotFoundError("no picture")
-        with app.heavy():
+        with app.heavy_step():
           jpg = thumbs.segment_thumbnail(seg.path)
         if jpg is None:
           raise FileNotFoundError("no picture")
@@ -549,7 +589,8 @@ def make_handler(app: FootageApp):
         self._json({"ok": True, "changed": changed})
         return
       if path == "/api/delete":
-        removed, skipped = app.library.delete_segments(segs)
+        pause = DRIVING_DELETE_PAUSE if app.gate.driving else 0.
+        removed, skipped = app.library.delete_segments(segs, pause)
         self._json({"ok": True, "removed": removed, "skipped": skipped})
         return
       self._error(HTTPStatus.NOT_FOUND, "not found")
@@ -606,7 +647,7 @@ def lowest_priority() -> None:
 def main():
   lowest_priority()
   params = Params()
-  gate = ParkGate(params)
+  gate = CarGate(params)
   server = serve(params=params, gate=gate)
   gate._on_close = server.app.cut_streams
   gate.start()

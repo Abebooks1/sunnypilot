@@ -1,4 +1,5 @@
 """Turn recorded segment files into MP4 videos (full quality HEVC or the small preview) and HLS playlists."""
+import contextlib
 import itertools
 import mmap
 import os
@@ -68,14 +69,15 @@ def index_hevc(path: str) -> HevcFileIndex:
   return _hevc_cache.get(file_key(path), make)
 
 
-def hevc_track(paths: list[str], skipped: list[str] | None = None) -> mp4.Track:
+def hevc_track(paths: list[str], skipped: list[str] | None = None, step=contextlib.nullcontext) -> mp4.Track:
   """Join full quality minutes. A minute that can't be read (cut short by a power loss, empty) is left out and
-  its path added to skipped."""
+  its path added to skipped. Each file is read inside step() (the page paces the work with it)."""
   first = None
   samples: list[mp4.Sample] = []
   for path in paths:
     try:
-      idx = index_hevc(path)
+      with step():
+        idx = index_hevc(path)
       if not idx.samples:
         raise ValueError("no frames")
     except (OSError, ValueError, IndexError):
@@ -196,11 +198,12 @@ def ts_blob(key: tuple) -> bytes:
   return _ts_blob_cache.get(key, make)
 
 
-def preview_tracks(paths: list[str], skipped: list[str] | None = None) -> list[mp4.Track]:
+def preview_tracks(paths: list[str], skipped: list[str] | None = None, step=contextlib.nullcontext) -> list[mp4.Track]:
   indexes = []
   for p in paths:
     try:
-      indexes.append(index_ts(p))
+      with step():
+        indexes.append(index_ts(p))
     except (OSError, ValueError, IndexError):
       if skipped is not None:
         skipped.append(p)
@@ -253,14 +256,14 @@ def preview_tracks(paths: list[str], skipped: list[str] | None = None) -> list[m
 
 
 def build_video(segment_dirs: list[str], camera: str, creation_unix: float = 0,
-                skipped: list[str] | None = None) -> mp4.VirtualFile:
+                skipped: list[str] | None = None, step=contextlib.nullcontext) -> mp4.VirtualFile:
   fn = CAMERA_FILES[camera]
   paths = [os.path.join(d, fn) for d in segment_dirs if os.path.isfile(os.path.join(d, fn))]
   if not paths:
     raise FileNotFoundError(f"no {camera} video in this stretch")
   if camera == "preview":
-    return mp4.build_mp4(preview_tracks(paths, skipped), creation_unix, blob_source=ts_blob)
-  return mp4.build_mp4([hevc_track(paths, skipped)], creation_unix)
+    return mp4.build_mp4(preview_tracks(paths, skipped, step), creation_unix, blob_source=ts_blob)
+  return mp4.build_mp4([hevc_track(paths, skipped, step)], creation_unix)
 
 
 # ---------- HLS playlist for Safari (plays qcamera.ts directly, no work on the comma) ----------

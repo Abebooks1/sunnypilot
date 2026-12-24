@@ -203,7 +203,7 @@ SETTINGS: tuple[Setting, ...] = (
   _b("ForkTimeGap", "time gap on driving screen", "Radar time gap in the left column, in place of the distance bars."),
   _b("ForkLeadSpeed", "car-ahead speed on driving screen", "Radar speed of the car ahead in the left column."),
   _b("ForkPhoneView", "driving view on phone", "The opview app on the same Wi-Fi or hotspot shows the road camera."),
-  _b("ForkFootagePage", "footage page", "Drives on a phone or computer on the same Wi-Fi or hotspot, in Park."),
+  _b("ForkFootagePage", "footage page", "Drives on a phone or computer on the same Wi-Fi or hotspot, in every gear."),
   _b("ForkCabinCamLocalOnly", "keep cabin video on device", "Driver camera video is never uploaded."),
   _b("ForkCodeUpdates", "fork updates on the driving screen",
      "New camry-custom builds download by themselves; the screen asks once parked or at next start."),
