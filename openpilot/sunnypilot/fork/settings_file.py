@@ -150,6 +150,8 @@ SETTINGS: tuple[Setting, ...] = (
      "Alerts at about 90, 120 and 240 s of not watching the road; a steering press clears the alert."),
   _b("ForkSeatbeltOptional", "allow engaging with seatbelt unbuckled",
      "An unbuckled driver's belt doesn't stop steering or cruise. off = stock check."),
+  _b("ForkDoorLocks", "automatic door locks",
+     "Locks the doors at 20 km/h and unlocks them in Park. Turned on, it works from the next start of the car."),
   _b("ForkHighCruise", "top speed 180 km/h", "Raises the planning cap from 145 to 180 km/h."),
   _b("ForkCruiseModes", "smart and classic cruise",
      "No Autospeed. Smart slows for the car ahead, classic holds a steady speed. Switch with a 1 s distance button hold."),

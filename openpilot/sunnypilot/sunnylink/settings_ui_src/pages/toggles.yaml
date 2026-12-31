@@ -66,6 +66,11 @@ sections:
       refuses to engage and disengages with the belt unbuckled and then shows Seatbelt Unlatched.
     enablement:
     - $ref: '#/macros/fork_parked'
+  - key: ForkDoorLocks
+    widget: toggle
+    title: Automatic Door Locks
+    description: Locks the doors once when the car reaches 20 km/h and unlocks them when you shift into Park. Your own
+      lock and unlock buttons always win. When turned on, it works from the next start of the car.
   - key: ForkHighCruise
     widget: toggle
     title: Top Cruise Speed 180 km/h

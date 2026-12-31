@@ -48,7 +48,7 @@ def test_set_car_specific_params_sets_flag():
     def remove(self, *a, **k): pass
 
   for mads, nudge, want in ((True, True, True), (True, False, False), (False, True, False)):
-    CP = NS(brand="toyota", flags=int(ToyotaFlags.TSS2))
+    CP = NS(brand="toyota", flags=int(ToyotaFlags.TSS2), openpilotLongitudinalControl=True)
     CP_SP = NS(safetyParam=4, flags=0)
     helpers.set_car_specific_params(CP, CP_SP, P({"Mads": mads, "ForkNudgeLaneKeep": nudge}))
     assert bool(CP_SP.safetyParam & 8) == want

@@ -20,6 +20,7 @@ from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.sunnypilot.fork.brake_report import acc_braking
 from openpilot.sunnypilot.fork.dash_speed import DashScale, dash_speed
+from openpilot.sunnypilot.fork.door_locks import DoorLocks
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
 from openpilot.selfdrive.car.helpers import convert_to_capnp
@@ -130,6 +131,10 @@ class Car:
     # mads
     set_alternative_experience(self.CP, self.CP_SP, self.params)
     set_car_specific_params(self.CP, self.CP_SP, self.params)
+
+    # Camry fork: lock the doors at 20 km/h, unlock them in Park
+    self.fork_door_locks = DoorLocks(self.CP.brand, self.CP_SP.safetyParam, DT_CTRL)
+    self.fork_door_locks.enabled = self.params.get_bool("ForkDoorLocks")
 
     openpilot_enabled_toggle = self.params.get_bool("OpenpilotEnabledToggle")
     controller_available = self.CI.CC is not None and openpilot_enabled_toggle and not self.CP.dashcamOnly
@@ -283,6 +288,7 @@ class Car:
       # send car controls over can
       now_nanos = self.can_log_mono_time if REPLAY else int(time.monotonic() * 1e9)
       self.last_actuators_output, can_sends = self.CI.apply(CC, CC_SP, now_nanos)
+      can_sends = [*can_sends, *self.fork_door_locks.update(CS)]
       self.pm.send('sendcan', can_list_to_can_capnp(can_sends, msgtype='sendcan', valid=CS.canValid))
 
       self.CC_prev = CC
@@ -305,6 +311,7 @@ class Car:
     while not evt.is_set():
       self.is_metric = self.params.get_bool("IsMetric")
       self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
+      self.fork_door_locks.enabled = self.params.get_bool("ForkDoorLocks")
 
       # sunnypilot
       self.v_cruise_helper.read_custom_set_speed_params()

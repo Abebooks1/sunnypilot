@@ -408,6 +408,9 @@ class ForkLayoutMici(NavScroller):
                                    "Like the car's own cruise and lane tracing: an unbuckled driver's belt doesn't stop steering or cruise\n" +
                                    "from engaging or switch them off, and no seatbelt message shows. Off: stock check, which says why it blocks.",
                                    offroad_only=True)
+    self._door_toggle = toggle("automatic door locks", "ForkDoorLocks",
+                               "Locks the doors once at 20 km/h and unlocks them when you shift into Park. Your own lock buttons\n" +
+                               "always win. Turned on, it works from the next start of the car.")
     self._remote_info = RemoteSettingsInfo()
     self._remote_toggle = toggle("settings from GitHub", "ForkRemoteSettings",
                                  "Checks camry-settings.txt in your GitHub fork every few minutes while the comma has internet.\n" +
@@ -480,7 +483,8 @@ class ForkLayoutMici(NavScroller):
                                                      "outside of the curve, in toward the inside. Tap to step 10 cm, it wraps after 50 out.")
     self._curve_offset.set_enabled(lambda: _unlocked() and self._curve_toggle._checked)
 
-    self._scroller.add_widgets([HeatInfo(), self._toggles[0], self._seatbelt_toggle, *self._toggles[1:3], self._classic_min_toggle, self._classic_min_speed,
+    self._scroller.add_widgets([HeatInfo(), self._toggles[0], self._seatbelt_toggle, self._door_toggle, *self._toggles[1:3],
+                                self._classic_min_toggle, self._classic_min_speed,
                                 self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:6], self._comfort_level,
                                 self._comfort_info, self._comfort_ttc, self._comfort_learn, self._comfort_reset, self._toggles[6],
                                 self._coast_lead_time, *self._toggles[7:9], self._nudge_point, self._nudge_strength,
@@ -521,6 +525,7 @@ class ForkLayoutMici(NavScroller):
     self._coast_lead_time._load_value()
     self._classic_min_toggle.refresh()
     self._seatbelt_toggle.refresh()
+    self._door_toggle.refresh()
     self._remote_toggle.refresh()
     self._remote_info.refresh()
     self._code_toggle.refresh()

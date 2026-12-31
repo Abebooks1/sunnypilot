@@ -179,6 +179,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkCurveCentring", {PERSISTENT | BACKUP, BOOL, "1"}},  // keep the lane position through curves (no curb hugging)
     {"ForkCurveOffset", {PERSISTENT | BACKUP, INT, "0"}},  // cm toward the outside of curves (-30 to 50, steps of 10), 0 lane centre
     {"ForkDecelProfile", {PERSISTENT | BACKUP, INT, "1"}},  // set-speed braking: 0 stock, 1 eco (default), 2 eco+ coasting
+    {"ForkDoorLocks", {PERSISTENT | BACKUP, BOOL, "1"}},  // lock the doors at 20 km/h, unlock them in Park (fork/door_locks.py)
     {"ForkFootagePage", {PERSISTENT | BACKUP, BOOL, "1"}},  // footage page on the local network, port 5050, car off only
     {"ForkFootagePin", {PERSISTENT | DONT_LOG, STRING}},  // 6-digit PIN for the footage page, shown on the camry fork page
     {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "1"}},

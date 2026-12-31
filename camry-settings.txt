@@ -20,6 +20,10 @@ ForkStagedDM = on
 # An unbuckled driver's belt doesn't stop steering or cruise. off = stock check.
 ForkSeatbeltOptional = on
 
+# automatic door locks: on or off. Default on.
+# Locks the doors at 20 km/h and unlocks them in Park. Turned on, it works from the next start of the car.
+ForkDoorLocks = on
+
 # top speed 180 km/h: on or off. Default on.
 # Raises the planning cap from 145 to 180 km/h.
 ForkHighCruise = on
