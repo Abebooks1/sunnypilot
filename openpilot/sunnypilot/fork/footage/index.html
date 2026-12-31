@@ -17,7 +17,8 @@
     font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   button, select, input { font: inherit; color: inherit; }
-  button { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+  button { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; cursor: pointer;
+    touch-action: manipulation; }
   button:disabled { opacity: .45; cursor: default; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   button.keep { border-color: var(--keep); color: var(--keep); }
@@ -77,18 +78,50 @@
     background: linear-gradient(transparent, rgba(0,0,0,.85)); display: flex; justify-content: space-between; }
   .tile .marks { position: absolute; top: 3px; right: 5px; font-size: 13px; text-shadow: 0 0 3px #000; }
   .tile.playing { border-color: var(--accent); }
-  .tile.sel { border-color: var(--text); }
-  .tile.sel::after { content: ""; position: absolute; inset: 0; background: rgba(255,255,255,.12); }
   .tile.nofile { opacity: .45; }
   .star { color: var(--star); }
   .keptc { color: var(--keep); }
-  .actionbar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(23,25,28,.97); border-top: 1px solid var(--line);
-    padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  .actionbar .inner { max-width: 1100px; margin: 0 auto; }
-  .actionbar .title { font-weight: 600; margin-bottom: 8px; }
-  .dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
-  .dl button { text-align: left; }
-  .dl small { display: block; color: var(--muted); font-size: 12px; }
+  /* clip: the drive as one strip, with a start and an end to drag */
+  .clip { margin: 14px 0; }
+  .zoom { display: flex; gap: 8px; }
+  .zoom button { width: 44px; padding: 5px 0; font-size: 20px; line-height: 1.3; }
+  .strip { position: relative; overflow-x: auto; overflow-y: hidden; margin: 12px -14px 0; padding: 8px 0 2px;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .strip::-webkit-scrollbar { display: none; }
+  .lane { position: relative; height: 78px; }
+  .film { position: absolute; top: 0; height: 54px; background: linear-gradient(135deg, #1d2430, #121418) center / cover no-repeat;
+    border-right: 1px solid rgba(0,0,0,.5); }
+  .film.wide { background-size: auto 100%; background-repeat: repeat-x; background-position: left; }
+  .film.gap { border-left: 3px solid var(--danger); }
+  .mark { position: absolute; top: 1px; font-size: 13px; color: var(--star); text-shadow: 0 0 3px #000; pointer-events: none; }
+  .keptline { position: absolute; top: 50px; height: 4px; background: var(--keep); pointer-events: none; }
+  .tick { position: absolute; top: 58px; padding-left: 4px; border-left: 1px solid var(--muted); font-size: 11px; line-height: 16px;
+    color: var(--muted); white-space: nowrap; pointer-events: none; }
+  .dim { position: absolute; top: 0; height: 54px; background: rgba(8,9,11,.62); pointer-events: none; }
+  .picked { position: absolute; top: 0; height: 54px; border: solid var(--star); border-width: 3px 0; pointer-events: none; }
+  .grip { position: absolute; top: 0; width: 20px; height: 54px; background: var(--star); color: #1b1500; display: flex; align-items: center;
+    justify-content: center; font-weight: 700; font-size: 18px; cursor: ew-resize; touch-action: none; z-index: 3; }
+  .grip.a { border-radius: 9px 0 0 9px; }
+  .grip.b { border-radius: 0 9px 9px 0; }
+  .grip::before { content: ""; position: absolute; top: -8px; bottom: -22px; left: 0; right: 0; }  /* easier to catch with a finger */
+  .grip.a::before { left: -18px; }
+  .grip.b::before { right: -18px; }
+  .playhead { position: absolute; top: -5px; width: 3px; height: 64px; margin-left: -1px; border-radius: 2px; background: #fff;
+    box-shadow: 0 0 3px #000; pointer-events: none; z-index: 2; }
+  .ends { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 14px; }
+  .end { background: var(--panel2); border-radius: 12px; padding: 8px 10px 10px; }
+  .end .at { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .end .nudge { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+  .end button { width: 100%; padding: 8px 4px; font-size: 15px; background: var(--panel); }
+  .save-as { display: flex; }
+  .save-as button { flex: 1; }
+  #downloadBtn { width: 100%; padding: 14px; font-size: 18px; margin: 12px 0 6px; }
+  #dlNote { text-align: center; }
+  #saveSteps { margin-top: 12px; padding: 10px 14px; background: var(--panel2); border-radius: 12px; font-size: 15px; }
+  #saveSteps ol { margin: 6px 0; padding-left: 22px; }
+  #saveSteps li { margin: 5px 0; }
+  .minutes-row { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .minutes-row .row { margin-top: 8px; }
   #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; background: var(--text); color: var(--bg);
     padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 50; max-width: 90vw; }
   .danger-zone { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -134,31 +167,57 @@
   </div>
   <div class="row" id="driveFacts"></div>
   <div class="help" id="modeHelp"></div>
-  <div class="row between" style="margin-top:18px">
-    <div class="muted small" id="selHint">Tap a minute to jump there. Long stretch? Tap Select, then the first and last minute.</div>
-    <button id="selectBtn">Select</button>
+  <div class="card clip" id="clip">
+    <div class="row between">
+      <strong>Pick a clip</strong>
+      <div class="zoom">
+        <button id="zoomOut" aria-label="Show more of the drive">&minus;</button>
+        <button id="zoomIn" aria-label="Show less of the drive, in more detail">+</button>
+      </div>
+    </div>
+    <div class="strip" id="strip"><div class="lane" id="lane">
+      <div id="films"></div>
+      <div class="dim" id="dimA"></div><div class="dim" id="dimB"></div>
+      <div class="picked" id="picked"></div>
+      <div class="playhead" id="playhead"></div>
+      <div class="grip a" id="gripA" role="slider" tabindex="0" aria-label="Start of the clip">&#8249;</div>
+      <div class="grip b" id="gripB" role="slider" tabindex="0" aria-label="End of the clip">&#8250;</div>
+    </div></div>
+    <div class="ends">
+      <div class="end">
+        <div class="muted small">Start</div>
+        <div class="at" id="atA"></div>
+        <div class="nudge"><button data-edge="a" data-by="-1">&minus;1 s</button><button data-edge="a" data-by="1">+1 s</button></div>
+        <button id="hereA">Start at white line</button>
+      </div>
+      <div class="end">
+        <div class="muted small">End</div>
+        <div class="at" id="atB"></div>
+        <div class="nudge"><button data-edge="b" data-by="-1">&minus;1 s</button><button data-edge="b" data-by="1">+1 s</button></div>
+        <button id="hereB">End at white line</button>
+      </div>
+    </div>
+    <div class="muted small" style="margin-bottom:6px">Video to save</div>
+    <div class="seg-toggle save-as" id="saveCams"></div>
+    <button class="primary" id="downloadBtn">Download</button>
+    <div class="muted small" id="dlNote"></div>
+    <div class="hidden" id="saveSteps"></div>
+    <div class="minutes-row">
+      <div class="muted small" id="wholeNote"></div>
+      <div class="row">
+        <button class="keep" id="keepBtn">Keep</button>
+        <button id="unkeepBtn">Stop keeping</button>
+        <button class="danger" id="deleteSelBtn">Delete</button>
+      </div>
+    </div>
   </div>
+  <div class="muted small" style="margin-top:18px">Tap a minute to jump there.</div>
   <div class="timeline" id="timeline"></div>
   <div class="danger-zone">
     <button class="danger" id="deleteDriveBtn">Delete this drive</button>
     <div class="help">Removes the whole drive from the comma. Minutes still being recorded are skipped.</div>
   </div>
 </section>
-
-<div class="actionbar hidden" id="actionbar">
-  <div class="inner">
-    <div class="row between">
-      <div class="title" id="selTitle"></div>
-      <button class="link" id="clearSelBtn">Clear</button>
-    </div>
-    <div class="dl" id="dlButtons"></div>
-    <div class="row">
-      <button class="keep" id="keepBtn">Keep</button>
-      <button id="unkeepBtn">Stop keeping</button>
-      <button class="danger" id="deleteSelBtn">Delete</button>
-    </div>
-  </div>
-</div>
 
 <div id="toast" class="hidden"></div>
 
@@ -172,7 +231,7 @@ const CAM_HELP = {
   cabin: "Full quality cabin camera, one minute after another.",
 };
 const state = { token: null, overview: null, filter: "all", drive: null, cam: "preview", playing: -1,
-                selecting: false, selA: null, selB: null, hls: false };
+                hls: false, line: [], total: 0, sel: null, touched: false, zoom: 0, saveCam: "road" };
 const STILL_RECORDING = "This minute is still being recorded. It opens once it's saved.";
 const $ = (id) => document.getElementById(id);
 const canHls = !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
@@ -191,6 +250,11 @@ function fmtDur(s) {
   if (m) return `${m} min`;
   return `${s} s`;
 }
+function fmtLen(s) {
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), left = s % 60;
+  return [h ? `${h} h` : "", m ? `${m} min` : "", left || s < 60 ? `${left} s` : ""].filter(Boolean).join(" ");
+}
 function timeKnown(t) { return t > 1577836800; }  // after 2020-01-01
 function fmtTime(t) {
   return timeKnown(t) ? new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "time unknown";
@@ -208,7 +272,7 @@ function dayLabel(t) {
 function fileStamp(t) {
   if (!timeKnown(t)) return "";
   const d = new Date(t * 1000), p = (x) => String(x).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`;
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;
 }
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -241,7 +305,6 @@ async function api(path, body) {
 }
 function show(id) {
   for (const s of ["login", "list", "drive"]) $(s).classList.toggle("hidden", s !== id);
-  if (id !== "drive") $("actionbar").classList.add("hidden");
 }
 
 // ---------- sign in ----------
@@ -340,23 +403,26 @@ $("refreshBtn").addEventListener("click", () => loadList().catch((e) => toast(e.
 async function openDrive(routeName) {
   const { data } = await api(`/api/drives/${encodeURIComponent(routeName)}`);
   const sameDrive = state.drive && state.drive.route === data.route;
+  const picked = sameDrive ? pickedMinutes() : null;
   state.drive = data;
   if (!sameDrive) {
-    state.selecting = false; state.selA = state.selB = null; state.playing = -1;
+    state.playing = -1; state.touched = false;
+    $("saveSteps").classList.add("hidden");
     if (!data.cams.includes(state.cam)) state.cam = data.cams.includes("preview") ? "preview" : (data.cams[0] || "preview");
   }
   show("drive");
   $("driveTitle").textContent = timeKnown(data.start) ? `${dayLabel(data.start)}, ${fmtTime(data.start)}` : `Drive ${data.route}`;
-  $("driveFacts").replaceChildren(
+  $("driveFacts").replaceChildren(...[
     el("span", { class: "badge" }, fmtDur(data.duration)),
     el("span", { class: "badge" }, fmtBytes(data.size)),
     data.bookmarks ? el("span", { class: "badge star" }, `★ ${data.bookmarks}`) : null,
     data.kept ? el("span", { class: "badge kept" }, `Kept ${data.kept} min`) : null,
     ...data.segments.filter((s) => s.bookmarked).map((s) =>
-      el("button", { class: "link small", onclick: () => playMinute(data.segments.indexOf(s), 0) }, `★ ${fmtTime(s.start)}`)));
+      el("button", { class: "link small", onclick: () => playMinute(data.segments.indexOf(s), 0) }, `★ ${fmtTime(s.start)}`)),
+  ].filter(Boolean));
   renderCamToggle();
   renderTimeline();
-  renderSelection();
+  buildLine(picked);
   if (!sameDrive) loadPlayer(0, 0, false);
 }
 function renderCamToggle() {
@@ -481,89 +547,357 @@ function renderTimeline() {
       el("div", { class: "lbl" }, el("span", {}, timeKnown(s.start) ? fmtTime(s.start) : `#${s.n}`),
          el("span", { class: "muted" }, s.recording ? "recording" : "")));
   }));
-  paintSelection();
 }
 function tileTap(i) {
-  if (!state.selecting) {
-    if (state.drive.segments[i].recording) { playFrom(i); return; }
-    playMinute(i, 0);
+  if (state.drive.segments[i].recording) { playFrom(i); return; }
+  playMinute(i, 0);
+  const r = state.line.find((x) => x.i === i);
+  if (!r) return;
+  if (!state.touched) state.sel = { a: r.t0, b: r.t0 + r.dur };  // nothing picked yet: this minute is a good start
+  renderClip();
+  showTime(r.t0 + r.dur / 2);
+}
+
+// ---------- clip ----------
+// The drive as one line of seconds: every saved minute after the other. state.sel is the picked part of it.
+const PAD = 40;  // room beside the line for the handles
+const FIRST_VIEW = 360;  // seconds of the drive on screen at first
+const MAX_ZOOM = 12;  // pixels per second
+const FILM_WIDTH = 70;
+const FOLLOW_EDGE = 44;  // a handle this close to the edge of the screen moves the strip along
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+function buildLine(picked) {
+  const before = state.zoom;
+  let t = 0, last = null, clock = 0, run = 0;
+  state.line = [];
+  state.drive.segments.forEach((s, i) => {
+    if (s.recording) return;
+    const gap = last !== null && s.n !== last.n + 1;
+    // clock times count on from the first minute of an unbroken stretch: the minutes' own times are only about right
+    if (last === null || gap || !timeKnown(clock)) { clock = s.start; run = t; }
+    const dur = s.pd || s.duration;
+    state.line.push({ s, i, t0: t, dur, gap, clock: timeKnown(s.start) ? clock + (t - run) : 0 });
+    t += dur;
+    last = s;
+  });
+  state.total = t;
+  $("clip").classList.toggle("hidden", !state.line.length);
+  if (!state.line.length) { state.sel = null; return; }
+  const cams = ["road", "wide", "preview", "cabin"].filter((c) => state.drive.cams.includes(c));
+  if (!cams.includes(state.saveCam)) state.saveCam = cams[0];
+  const a = picked && lineTime(picked.a), b = picked && lineTime(picked.b);
+  if (picked && a !== null && b !== null && b > a) state.sel = { a, b };
+  else {
+    const first = state.line.find((r) => r.s.bookmarked) || state.line[0];
+    state.sel = { a: first.t0, b: first.t0 + first.dur };
+    state.touched = false;
+  }
+  state.zoom = picked ? clamp(before, fitZoom(), topZoom()) : clamp(laneRoom() / Math.min(t, FIRST_VIEW), fitZoom(), topZoom());
+  layoutStrip();
+  if (!picked) showTime((state.sel.a + state.sel.b) / 2);
+}
+// a moment on the line as a minute and the seconds into it, and back
+function at(t) {
+  const L = state.line;
+  let k = 0;
+  while (k < L.length - 1 && t >= L[k + 1].t0) k++;
+  return { r: L[k], k, off: clamp(t - L[k].t0, 0, L[k].dur) };
+}
+function lineTime(m) {
+  const r = state.line.find((x) => x.s.n === m.n);
+  return r ? Math.min(r.t0 + m.off, r.t0 + r.dur) : null;
+}
+function clipEnds() {
+  const A = at(state.sel.a);
+  let B = at(state.sel.b);
+  if (B.off < 0.05 && B.k > A.k) { const r = state.line[B.k - 1]; B = { r, k: B.k - 1, off: r.dur }; }
+  return { A, B };
+}
+function pickedMinutes() {
+  if (!state.sel || !state.line.length) return null;
+  const { A, B } = clipEnds();
+  return { a: { n: A.r.s.n, off: A.off }, b: { n: B.r.s.n, off: B.off } };
+}
+function clockAt({ r, off }) { return r.clock ? r.clock + off : 0; }
+function fmtMoment(t, seconds, place) {
+  const c = clockAt(place || at(t));
+  if (c) return new Date(Math.round(c) * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: seconds ? "2-digit" : undefined });
+  const x = Math.round(t), p = (n) => String(n).padStart(2, "0");
+  return x >= 3600 ? `${Math.floor(x / 3600)}:${p(Math.floor(x / 60) % 60)}:${p(x % 60)}` : `${Math.floor(x / 60)}:${p(x % 60)}`;
+}
+
+// ---- the strip
+function laneRoom() { return Math.max(100, $("strip").clientWidth - 2 * PAD); }
+function fitZoom() { return laneRoom() / Math.max(1, state.total); }
+function topZoom() { return Math.max(MAX_ZOOM, fitZoom()); }
+function xAt(t) { return PAD + t * state.zoom; }
+function timeAt(clientX) { return clamp((clientX - $("lane").getBoundingClientRect().left - PAD) / state.zoom, 0, state.total); }
+function showTime(t) { $("strip").scrollLeft = xAt(t) - $("strip").clientWidth / 2; paintStrip(); }
+
+const films = new Map();  // what is drawn right now, by key; only what's on screen, so a long drive stays light
+function layoutStrip() {
+  $("lane").style.width = `${2 * PAD + state.total * state.zoom}px`;
+  $("films").replaceChildren();
+  films.clear();
+  $("zoomOut").disabled = state.zoom <= fitZoom() * 1.001;
+  $("zoomIn").disabled = state.zoom >= topZoom() * 0.999;
+  paintStrip();
+  renderClip();
+  paintPlayhead();
+}
+function paintStrip() {
+  if (!state.line.length) return;
+  const strip = $("strip"), L = state.line, z = state.zoom;
+  const from = (strip.scrollLeft - strip.clientWidth / 2 - PAD) / z, to = (strip.scrollLeft + strip.clientWidth * 1.5 - PAD) / z;
+  const want = new Map();
+  const group = Math.max(1, Math.ceil(FILM_WIDTH / (60 * z)));  // zoomed out, one picture stands for several minutes
+  for (let g = 0; g < L.length; g += group) {
+    const part = L.slice(g, g + group), t0 = part[0].t0, t1 = part[part.length - 1].t0 + part[part.length - 1].dur;
+    if (t1 < from || t0 > to) continue;
+    want.set(`film${g}`, () => {
+      const width = (t1 - t0) * z, pic = part.find((r) => r.s.thumb);
+      return el("div", { class: `film${width > 1.7 * FILM_WIDTH ? " wide" : ""}${part[0].gap ? " gap" : ""}`,
+        style: `left:${xAt(t0)}px;width:${width}px` + (pic ? `;background-image:url("${q(`/thumb/${pic.s.name}.jpg`)}")` : "") });
+    });
+  }
+  for (const r of L) {
+    if (r.t0 + r.dur < from || r.t0 > to) continue;
+    if (r.s.kept) want.set(`kept${r.i}`, () => el("div", { class: "keptline", style: `left:${xAt(r.t0)}px;width:${r.dur * z}px` }));
+    if (r.s.bookmarked) want.set(`mark${r.i}`, () => el("div", { class: "mark", style: `left:${xAt(r.t0) + 3}px` }, "★"));
+  }
+  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find((x) => x * z >= 72) || 7200;
+  let free = -Infinity;
+  for (const r of L) {
+    if (r.t0 + r.dur < from || r.t0 > to) continue;
+    const zero = r.clock ? r.clock - new Date(r.clock * 1000).getTimezoneOffset() * 60 : r.t0;  // whole minutes on the user's clock
+    for (let c = Math.ceil(zero / step) * step; c < zero + r.dur; c += step) {
+      const t = r.t0 + (c - zero);
+      if (xAt(t) < free) continue;  // a cut in the drive can bring two times close together
+      free = xAt(t) + 66;
+      want.set(`tick${step}:${Math.round(t)}`, () => el("div", { class: "tick", style: `left:${xAt(t)}px` }, fmtMoment(t, step < 60)));
+    }
+  }
+  for (const [k, e] of films) if (!want.has(k)) { e.remove(); films.delete(k); }
+  for (const [k, make] of want) if (!films.has(k)) { const e = make(); films.set(k, e); $("films").append(e); }
+}
+function zoomBy(f) {
+  const strip = $("strip"), view = strip.clientWidth, mid = (state.sel.a + state.sel.b) / 2;
+  const x = xAt(mid) - strip.scrollLeft;
+  const keep = x >= 0 && x <= view ? mid : clamp((strip.scrollLeft + view / 2 - PAD) / state.zoom, 0, state.total);
+  state.zoom = clamp(state.zoom * f, fitZoom(), topZoom());
+  layoutStrip();
+  showTime(keep);
+}
+$("zoomIn").addEventListener("click", () => zoomBy(2));
+$("zoomOut").addEventListener("click", () => zoomBy(0.5));
+$("strip").addEventListener("scroll", paintStrip, { passive: true });
+window.addEventListener("resize", () => {
+  if (!state.drive || !state.line.length) return;
+  state.zoom = clamp(state.zoom, fitZoom(), topZoom());
+  layoutStrip();
+});
+
+// ---- where the video is
+function videoTime() {
+  const v = $("video"), i = Math.max(0, state.playing);
+  let t = v.currentTime || 0, idx = i;
+  if (state.hls) {
+    for (const [s, k] of segsWith("preview")) { idx = k; const d = s.pd || s.duration; if (t < d) break; t -= d; }
+  }
+  const r = state.line.find((x) => x.i === idx);
+  return r ? r.t0 + clamp(t, 0, r.dur) : 0;
+}
+function seekLine(t, play) {
+  const { r, off } = at(Math.min(t, state.total - 0.1));
+  loadPlayer(r.i, off, play);
+}
+function paintPlayhead() {
+  if (!state.drive || !state.line.length) return;
+  const strip = $("strip"), head = $("playhead"), view = strip.clientWidth;
+  const old = parseFloat(head.style.left) - strip.scrollLeft;
+  const x = xAt(videoTime());
+  head.style.left = `${x}px`;
+  // playing past the edge turns the page, unless you've moved the strip somewhere else to look
+  if (!$("video").paused && !dragging && old >= 0 && old <= view && x - strip.scrollLeft > view - 12) strip.scrollLeft = x - view * 0.15;
+}
+for (const ev of ["timeupdate", "seeking", "seeked", "loadedmetadata"]) $("video").addEventListener(ev, paintPlayhead);
+$("lane").addEventListener("click", (e) => {
+  if (!e.target.closest(".grip")) seekLine(timeAt(e.clientX), !$("video").paused);
+});
+
+// ---- start and end
+function setEdge(edge, t) {
+  const S = state.sel, end = state.total;
+  const x = t >= end - 0.5 ? end : Math.round(t);  // whole seconds, and the very end of the drive
+  if (edge === "a") S.a = Math.max(0, Math.min(x, S.b - 1));
+  else S.b = Math.min(end, Math.max(x, S.a + 1));
+  state.touched = true;
+  renderClip();
+}
+// put an edge where the video is now; the other one makes room, keeping the clip's length, when it's on the wrong side
+function edgeHere(edge) {
+  const S = state.sel, len = S.b - S.a, t = Math.round(videoTime());
+  if (edge === "a" && t > S.b - 1) S.b = Math.min(state.total, t + len);
+  if (edge === "b" && t < S.a + 1) S.a = Math.max(0, t - len);
+  setEdge(edge, t);
+}
+$("hereA").addEventListener("click", () => edgeHere("a"));
+$("hereB").addEventListener("click", () => edgeHere("b"));
+function nudge(edge, by) {
+  setEdge(edge, Math.round(state.sel[edge]) + by);
+  $("video").pause();
+  seekLine(state.sel[edge], false);
+  const x = xAt(state.sel[edge]) - $("strip").scrollLeft;
+  if (x < 0 || x > $("strip").clientWidth) showTime(state.sel[edge]);
+}
+for (const b of document.querySelectorAll("[data-edge]")) b.addEventListener("click", () => nudge(b.dataset.edge, Number(b.dataset.by)));
+
+let dragging = null;  // { edge, dx: finger to edge, x: finger }
+function dragTo() {
+  setEdge(dragging.edge, timeAt(dragging.x - dragging.dx));
+  // the video follows the handle, so you see where you're cutting; a minute that has to be opened first waits for the end
+  const now = Date.now(), t = state.sel[dragging.edge];
+  if (now - dragging.seen > 180 && (state.hls || at(Math.min(t, state.total - 0.1)).r.i === state.playing)) { dragging.seen = now; seekLine(t, false); }
+}
+function dragAlong() {  // at the edge of the screen the strip moves on under the finger
+  if (!dragging) return;
+  const strip = $("strip"), box = strip.getBoundingClientRect();
+  const over = dragging.x < box.left + FOLLOW_EDGE ? dragging.x - box.left - FOLLOW_EDGE
+             : dragging.x > box.right - FOLLOW_EDGE ? dragging.x - box.right + FOLLOW_EDGE : 0;
+  if (over) {
+    const was = strip.scrollLeft;
+    strip.scrollLeft += clamp(over / 4, -14, 14);
+    if (strip.scrollLeft !== was) dragTo();
+  }
+  requestAnimationFrame(dragAlong);
+}
+for (const edge of ["a", "b"]) {
+  const grip = $(edge === "a" ? "gripA" : "gripB");
+  grip.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || dragging) return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    $("video").pause();
+    dragging = { edge, id: e.pointerId, x: e.clientX, dx: e.clientX - $("lane").getBoundingClientRect().left - xAt(state.sel[edge]), seen: 0 };
+    requestAnimationFrame(dragAlong);
+  });
+  grip.addEventListener("pointermove", (e) => {
+    if (!dragging || dragging.id !== e.pointerId) return;
+    dragging.x = e.clientX;
+    dragTo();
+  });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) grip.addEventListener(ev, (e) => {
+    if (!dragging || dragging.id !== e.pointerId) return;
+    dragging = null;
+    seekLine(state.sel[edge], false);
+  });
+  grip.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });  // no scrolling or text selection from a handle
+  grip.addEventListener("keydown", (e) => {
+    const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 }[e.key];
+    if (by) { e.preventDefault(); nudge(edge, by); }
+  });
+}
+
+// ---- the clip's own numbers
+function clipParts() {  // [minute, seconds of it that are in the clip]
+  const { a, b } = state.sel;
+  return state.line.map((r) => [r, Math.min(b, r.t0 + r.dur) - Math.max(a, r.t0)]).filter(([, len]) => len > 0.05);
+}
+function renderClip() {
+  if (!state.sel) return;
+  const { a, b } = state.sel, d = state.drive, end = state.total;
+  $("gripA").style.left = `${xAt(a) - 20}px`;
+  $("gripB").style.left = `${xAt(b)}px`;
+  const { A, B } = clipEnds();  // an end that sits on a break in the drive belongs to the minute before it
+  for (const [id, t, place] of [["gripA", a, A], ["gripB", b, B]]) {
+    const g = $(id);
+    g.setAttribute("aria-valuemin", "0"); g.setAttribute("aria-valuemax", String(Math.round(end)));
+    g.setAttribute("aria-valuenow", String(Math.round(t))); g.setAttribute("aria-valuetext", fmtMoment(t, true, place));
+  }
+  $("picked").style.left = `${xAt(a)}px`; $("picked").style.width = `${(b - a) * state.zoom}px`;
+  $("dimA").style.left = `${PAD}px`; $("dimA").style.width = `${a * state.zoom}px`;
+  $("dimB").style.left = `${xAt(b)}px`; $("dimB").style.width = `${(end - b) * state.zoom}px`;
+  $("atA").textContent = fmtMoment(a, true, A);
+  $("atB").textContent = fmtMoment(b, true, B);
+
+  const cams = ["road", "wide", "preview", "cabin"].filter((c) => d.cams.includes(c));
+  $("saveCams").replaceChildren(...cams.map((c) => el("button", { class: c === state.saveCam ? "on" : "",
+    onclick: () => { state.saveCam = c; renderClip(); } }, CAM_NAMES[c])));
+  const parts = clipParts(), have = parts.filter(([r]) => r.s.cams.includes(state.saveCam));
+  const len = have.reduce((x, [, l]) => x + l, 0);
+  const size = have.reduce((x, [r, l]) => x + ((r.s.sizes || {})[state.saveCam] || 0) * l / r.dur, 0);
+  const most = d.max_minutes || 90, tooLong = len > most * 60 + 0.5;
+  $("downloadBtn").disabled = !have.length || tooLong;
+  $("dlNote").textContent = tooLong ? (most < 90 ? `${most} minutes at most while driving. This is ${fmtLen(len)}.` : `${most} minutes at most. This is ${fmtLen(len)}.`)
+    : have.length ? clipInfo(len, size) : `No ${CAM_NAMES[state.saveCam].toLowerCase()} video in this part of the drive.`;
+
+  const n = parts.length, kept = parts.filter(([r]) => r.s.kept).length;
+  $("wholeNote").textContent = n === 1 ? "Keep and Delete work on the whole minute this clip is in."
+    : `Keep and Delete work on the ${n} whole minutes this clip is in.`;
+  $("keepBtn").disabled = kept === n;
+  $("unkeepBtn").disabled = kept === 0;
+}
+function clipInfo(len, size) { return `${CAM_NAMES[state.saveCam]} video · ${fmtLen(len)} · about ${fmtBytes(size)}`; }
+
+// ---- download
+const ON_IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const DL_PROBLEMS = { 400: "That's too long to save while driving. Pick a shorter part.", 409: "The comma is too hot right now. Try again once it has cooled down.",
+                      503: "The comma is busy with other videos. Try again in a moment." };
+function download() {
+  const d = state.drive, { A, B } = clipEnds(), cam = state.saveCam;
+  const name = `Camry ${fileStamp(clockAt(A)) || d.route} ${CAM_NAMES[cam].toLowerCase()}`;
+  const cut = {};
+  if (A.off > 0.05) cut.s = A.off.toFixed(2);
+  if (B.off < B.r.dur - 0.05) cut.e = B.off.toFixed(2);
+  if (navigator.standalone === true) {
+    // opened from the Home Screen icon: iOS can't download in here and would swap the app for a screen with no way back,
+    // so the clip goes through a page of its own, which opens on top with a Done button (save.html)
+    const page = q(`/save?${new URLSearchParams({ route: d.route, a: A.r.s.n, b: B.r.s.n, cam, ...cut, name, info: $("dlNote").textContent })}`);
+    $("video").pause();
+    window.open(page, "_blank");
+    showSteps(["A page opens on top of this one. If it asks about the download, tap Download.",
+               "On the screen that says Open in, tap More, then Save Video.", "Tap Done to come back here."], page);
     return;
   }
-  if (state.selA === null || state.selB !== null) { state.selA = i; state.selB = null; }
-  else { state.selB = i; }
-  renderSelection();
-}
-function selRange() {
-  if (state.selA === null) return null;
-  const b = state.selB === null ? state.selA : state.selB;
-  return [Math.min(state.selA, b), Math.max(state.selA, b)];
-}
-function paintSelection() {
-  const r = state.selecting ? selRange() : null;
-  for (const t of $("timeline").children) {
-    const i = Number(t.dataset.i);
-    t.classList.toggle("sel", !!r && i >= r[0] && i <= r[1]);
-  }
-}
-function renderSelection() {
-  $("selectBtn").textContent = state.selecting ? "Done" : "Select";
-  $("selHint").textContent = state.selecting
-    ? (state.selA === null ? "Tap the first minute." : state.selB === null ? "Now tap the last minute (or use just this one)." : "Selection ready.")
-    : "Tap a minute to jump there. To save or keep a stretch, tap Select, then the first and last minute.";
-  paintSelection();
-  const r = state.selecting ? selRange() : null;
-  const bar = $("actionbar");
-  if (!r) { bar.classList.add("hidden"); $("drive").style.paddingBottom = ""; return; }
-  const segs = state.drive.segments.slice(r[0], r[1] + 1);
-  const mins = segs.length;
-  $("selTitle").textContent = `${mins} minute${mins > 1 ? "s" : ""} selected · ${fmtTime(segs[0].start)} – ${fmtTime(segs[segs.length - 1].end || (segs[segs.length - 1].start + segs[segs.length - 1].duration))}`;
-  const cams = ["road", "wide", "preview", "cabin"].filter((c) => state.drive.cams.includes(c));
-  const done = segs.filter((s) => !s.recording);  // a video holds saved minutes only
-  const dur = done.reduce((a, s) => a + s.duration, 0);
-  const most = state.drive.max_minutes || 90;
-  $("dlButtons").replaceChildren(...cams.map((c) => {
-    const size = done.reduce((a, s) => a + ((s.sizes || {})[c] || 0), 0);
-    const avail = done.some((s) => s.cams.includes(c));
-    const note = done.length > most ? tooLong(most) : done.length ? `${fmtBytes(size)} · ${fmtDur(dur)}` : "still being recorded";
-    return el("button", { disabled: !avail || done.length > most, onclick: () => download(c, done) },
-      `Save ${CAM_NAMES[c].toLowerCase()} video`, el("small", {}, note));
-  }));
-  const kept = segs.filter((s) => s.kept).length;
-  $("keepBtn").disabled = kept === mins;
-  $("unkeepBtn").disabled = kept === 0;
-  bar.classList.remove("hidden");
-  $("drive").style.paddingBottom = `${bar.offsetHeight + 24}px`;  // keep the last minutes reachable above the bar
-}
-$("selectBtn").addEventListener("click", () => {
-  state.selecting = !state.selecting;
-  if (!state.selecting) { state.selA = state.selB = null; }
-  renderSelection();
-});
-$("clearSelBtn").addEventListener("click", () => { state.selA = state.selB = null; renderSelection(); });
-
-function tooLong(most) { return most < 90 ? `${most} minutes at most while driving` : `${most} minutes at most`; }
-function download(cam, segs) {
-  const d = state.drive;
-  const a = segs[0].n, b = segs[segs.length - 1].n;
-  const stamp = fileStamp(segs[0].start);
-  const name = `Camry ${stamp || d.route} ${CAM_NAMES[cam].toLowerCase()}`.trim();
-  const url = q(`/video/${d.route}/${a}-${b}/${cam}.mp4?dl=1&name=${encodeURIComponent(name)}`);
+  const url = q(`/video/${d.route}/${A.r.s.n}-${B.r.s.n}/${cam}.mp4?${new URLSearchParams({ dl: "1", name, ...cut })}`);
   const link = el("a", { href: url, download: `${name}.mp4` });
   document.body.append(link);
   link.click();
   link.remove();
-  toast("Download started. On iPhone, open it from the Downloads arrow, then Share > Save Video.");
-  // ask (after starting, so the tap still counts as the reason for the download) whether a minute was unreadable
+  if (ON_IPHONE) showSteps(["Tap Download when Safari asks.", "When it's done, open the video from Safari's downloads arrow, or in the Files app under Downloads.",
+                            "Tap Share, then Save Video. It's now in Photos."]);
+  toast("Getting your clip ready.");
+  // ask (after starting, so the tap still counts as the reason for the download) how it went
   fetch(url.replace("dl=1&", ""), { method: "HEAD", credentials: "same-origin" }).then((r) => {
-    if (r.status === 400) { toast("That's too long to save while driving. Pick a shorter stretch."); return; }
+    if (!r.ok) { $("saveSteps").classList.add("hidden"); toast(DL_PROBLEMS[r.status] || `The comma couldn't make this clip (error ${r.status}).`); return; }
     const n = Number(r.headers.get("X-Footage-Skipped") || 0);
     if (n > 0) toast(`${n} minute${n > 1 ? "s" : ""} couldn't be read and ${n > 1 ? "were" : "was"} left out of this video.`);
   }).catch(() => {});
 }
+$("downloadBtn").addEventListener("click", download);
+function showSteps(steps, page) {
+  $("saveSteps").replaceChildren(el("strong", {}, "To get it into Photos"), el("ol", {}, steps.map((x) => el("li", {}, x))),
+    page ? el("div", { class: "muted small" }, "No page opened? ", el("button", { class: "link small", onclick: () => copyText(location.origin + page) }, "Copy the link"),
+              " and paste it in Safari.") : "");
+  $("saveSteps").classList.remove("hidden");
+}
+function copyText(text) {  // the modern way to copy needs https, which this page doesn't have
+  const t = el("textarea", { readonly: true, style: "position:fixed;top:0;opacity:0" });
+  t.value = text;
+  document.body.append(t);
+  t.select();
+  t.setSelectionRange(0, text.length);
+  const ok = document.execCommand("copy");
+  t.remove();
+  toast(ok ? "Link copied. Paste it in Safari." : "Couldn't copy the link.");
+}
+
+// ---- keep and delete, by whole minutes
+function clipMinutes() { return clipParts().map(([r]) => r.s); }
 async function changeKeep(keep) {
-  const r = selRange();
-  if (!r) return;
-  const segs = state.drive.segments.slice(r[0], r[1] + 1);
+  const segs = clipMinutes();
+  if (!segs.length) return;
   try {
     await api("/api/keep", { route: state.drive.route, from: segs[0].n, to: segs[segs.length - 1].n, keep });
     toast(keep ? `Keeping ${segs.length} minute${segs.length > 1 ? "s" : ""}.` : "These minutes are no longer kept.");
@@ -577,8 +911,6 @@ async function deleteMinutes(fromN, toN, what) {
   try {
     const { data } = await api("/api/delete", { route: state.drive.route, from: fromN, to: toN });
     toast(data.skipped ? `Deleted ${data.removed} minutes. ${data.skipped} still being recorded, left in place.` : `Deleted ${what}.`);
-    state.selA = state.selB = null;
-    state.selecting = false;
     if (data.removed === state.drive.segments.length) { location.hash = "#/"; return; }
     state.drive = null;
     $("video").removeAttribute("src");
@@ -587,11 +919,12 @@ async function deleteMinutes(fromN, toN, what) {
   } catch (e) { toast(e.message); }
 }
 $("deleteSelBtn").addEventListener("click", () => {
-  const r = selRange();
-  if (!r) return;
-  const segs = state.drive.segments.slice(r[0], r[1] + 1);
+  const segs = clipMinutes();
+  if (!segs.length) return;
+  const last = segs[segs.length - 1];
   const kept = segs.filter((s) => s.kept).length;
-  const msg = `Delete ${segs.length} minute${segs.length > 1 ? "s" : ""} from the comma?` +
+  const when = timeKnown(segs[0].start) ? ` (${fmtTime(segs[0].start)} to ${fmtTime(last.end || last.start + last.duration)})` : "";
+  const msg = `Delete ${segs.length === 1 ? "this whole minute" : `these ${segs.length} whole minutes`}${when} from the comma?` +
               (kept ? ` ${kept} kept minute${kept > 1 ? "s are" : " is"} included.` : "") + " This can't be undone.";
   if (confirm(msg)) deleteMinutes(segs[0].n, segs[segs.length - 1].n, `${segs.length} minute${segs.length > 1 ? "s" : ""}`);
 });

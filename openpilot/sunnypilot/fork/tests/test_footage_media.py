@@ -1,4 +1,5 @@
 """Footage page: the MP4 re-wrapping must give back exactly the recorded frames, readable in any byte range."""
+import os
 import random
 import shutil
 import struct
@@ -209,3 +210,56 @@ def test_download_survives_the_cleaner(tmp_path):
   shutil.rmtree(dirs[2])  # the space cleaner removes the last minute while the download runs
   got.extend(pieces)
   assert b"".join(got) == expected
+
+
+def test_cut_starts_on_a_key_frame_and_ends_on_the_exact_frame():
+  times = [i / 20 for i in range(100)]
+  keys = [i % 20 == 0 for i in range(100)]
+  assert media.cut_frames(times, keys, (0., None)) == (0, 100)
+  assert media.cut_frames(times, keys, (2.5, 3.2)) == (40, 64)
+  assert media.cut_frames(times, keys, (3.0, None)) == (60, 100)
+  assert media.cut_frames(times, keys, (2.99, None)) == (60, 100)  # rounding beside a frame
+  assert media.cut_frames(times, keys, (4.99, None)) == (80, 100)
+  assert media.cut_frames(times, keys, (0., 60.)) == (0, 100)  # a minute that was cut short
+  assert media.cut_frames(times, keys, (7., None)) == (0, 0)  # past its end
+  assert media.cut_frames([], [], (0., None)) == (0, 0)
+
+
+def test_clip_cut_inside_minutes(tmp_path):
+  segs = [fx.make_segment(str(tmp_path), f"0000002a--abcdef1234--{n}", frames=100, seed=n) for n in range(3)]
+  whole = media.hevc_track([os.path.join(s, "fcamera.hevc") for s in segs])
+  vf = media.build_video(segs, "road", cuts={segs[0]: (3.4, None), segs[2]: (0., 1.5)})
+  track = media.hevc_track([os.path.join(s, "fcamera.hevc") for s in segs],
+                           cuts={os.path.join(segs[0], "fcamera.hevc"): (3.4, None), os.path.join(segs[2], "fcamera.hevc"): (0., 1.5)})
+  assert [s.parts for s in track.samples] == [s.parts for s in whole.samples[60:230]]
+  assert track.samples[0].sync
+  data = vf.read(0, vf.size)
+  assert len(data) == vf.size and data.endswith(whole_bytes(track))
+  # one minute, cut on both sides
+  one = media.hevc_track([os.path.join(segs[1], "fcamera.hevc")], cuts={os.path.join(segs[1], "fcamera.hevc"): (1.0, 2.0)})
+  assert [s.parts for s in one.samples] == [s.parts for s in whole.samples[120:140]]
+  with pytest.raises(ValueError):
+    media.build_video(segs[:1], "road", cuts={segs[0]: (9., None)})
+
+
+def whole_bytes(track):
+  out = b""
+  for s in track.samples[-3:]:
+    for _, path, off, length in s.parts:
+      with open(path, "rb") as f:
+        f.seek(off)
+        out += length.to_bytes(4, "big") + f.read(length)
+  return out
+
+
+def test_preview_cut_keeps_sound_with_the_picture(tmp_path):
+  seg = fx.make_segment(str(tmp_path), "0000002a--abcdef1234--0", frames=300, seed=4)
+  ts = os.path.join(seg, "qcamera.ts")
+  video, audio = media.preview_tracks([ts])
+  cut_video, cut_audio = media.preview_tracks([ts], cuts={ts: (6.2, 9.0)})
+  # the preview has a key frame every 15 frames: 6.0 s to 9.0 s
+  assert [s.parts for s in cut_video.samples] == [s.parts for s in video.samples[120:180]]
+  first = next(i for i, s in enumerate(audio.samples) if s.parts == cut_audio.samples[0].parts)
+  assert abs(first * 1024 / audio.timescale - 6.0) <= 0.5 * 1024 / audio.timescale + 1e-6
+  assert abs(cut_audio.duration / cut_audio.timescale - 3.0) < 0.05
+  assert cut_audio.samples[1].parts == audio.samples[first + 1].parts

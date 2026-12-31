@@ -32,6 +32,7 @@ from openpilot.sunnypilot.fork.footage.gate import AlwaysOpen, CarGate
 
 PARAM = "ForkFootagePage"
 PAGE = Path(__file__).with_name("index.html")
+SAVE_PAGE = Path(__file__).with_name("save.html")  # opened by the Home Screen icon's Download button, see there
 CLEANER_MIN_BYTES = 5 * 1024 ** 3  # system/loggerd/deleter.py MIN_BYTES
 CLEANER_MIN_PERCENT = 10
 MAX_JOIN_MINUTES = 90
@@ -49,7 +50,7 @@ DRIVING_CORES = {0, 1, 2, 3}  # the small cores, where loggerd and the uploaders
 ALL_CORES = set(range(max(8, os.cpu_count() or 1)))  # not the current mask: big cores can be asleep when this starts
 SOCKET_TIMEOUT = 60.  # s without the other side taking or sending anything (phone left the Wi-Fi, video paused)
 CLOSED_MESSAGE = "The comma is too hot right now. The footage page opens again once it has cooled down."
-OPEN_WHEN_CLOSED = ("/", "/index.html", "/api/session")
+OPEN_WHEN_CLOSED = ("/", "/index.html", "/save", "/api/session")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9 ._()-]+")
 CSP = "; ".join([
   "default-src 'self'", "img-src 'self' data:", "media-src 'self' blob:", "style-src 'self' 'unsafe-inline'",
@@ -82,6 +83,20 @@ def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
   if start >= size or end <= start:
     raise ValueError("range not satisfiable")
   return start, end
+
+
+def parse_cut(query: dict) -> media.Cut:
+  """?s=12.5&e=33: seconds into the first minute where a clip starts and into the last minute where it ends."""
+  values: list[float | None] = []
+  for key in ("s", "e"):
+    raw = query.get(key, [""])[0]
+    if raw and not re.fullmatch(r"\d{1,3}(\.\d{1,3})?", raw):
+      raise ValueError("bad start or end")
+    values.append(float(raw) if raw else None)
+  start, end = values
+  if end is not None and end <= 0:
+    raise ValueError("bad start or end")
+  return start or 0., end
 
 
 class FootageApp:
@@ -205,8 +220,12 @@ class FootageApp:
     # videos leave out the minute being recorded right now (it is still growing); it shows once the next minute starts
     return [s for s in d.segments if a <= s.num <= b and (include_live or not s.live)]
 
-  def video(self, route: str, a: int, b: int, cam: str):
-    key = (route, a, b, cam)
+  def video(self, route: str, a: int, b: int, cam: str, cut: media.Cut = (0., None)):
+    """Minutes a to b of a drive as one video, from cut[0] seconds into minute a to cut[1] seconds into minute b."""
+    start, end = cut
+    if a == b and end is not None and end <= start:
+      raise ValueError("the end must come after the start")
+    key = (route, a, b, cam, start, end)
     with self._locks_lock:
       lock = self._video_locks.setdefault(key, threading.Lock())
     with lock:
@@ -217,11 +236,20 @@ class FootageApp:
         segs = [s for s in self.segments_in(d, a, b) if cam in self.cameras_for(s)]
         if not segs:
           raise FileNotFoundError(f"no {cam} video in this stretch")
-        if len(segs) > self.max_minutes():
+        cuts: dict[str, media.Cut] = {}
+        seconds = sum(s.duration for s in segs)
+        if start > 0 and segs[0].num == a:
+          cuts[segs[0].path] = (start, None)
+          seconds -= min(start, segs[0].duration)
+        if end is not None and segs[-1].num == b:
+          cuts[segs[-1].path] = (cuts.get(segs[-1].path, (0., None))[0], end)
+          seconds -= max(0., segs[-1].duration - end)
+        if seconds > self.max_minutes() * 60 + 1:
           raise ValueError(f"pick at most {self.max_minutes()} minutes at a time")
         sig = tuple((s.name, s.files.get(media.CAMERA_FILES[cam], 0)) for s in segs)
         skipped: list[str] = []
-        vf = media.build_video([s.path for s in segs], cam, segs[0].start_time, skipped, self.heavy_step)
+        begins = segs[0].start_time + (start if segs[0].num == a else 0.)
+        vf = media.build_video([s.path for s in segs], cam, begins, skipped, self.heavy_step, cuts)
         vf.skipped = len(skipped)
         return sig, vf
       sig, vf = self._video_cache.get(key, make)
@@ -435,6 +463,9 @@ def make_handler(app: FootageApp):
       if path in ("/", "/index.html"):
         self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8", {"Content-Security-Policy": CSP})
         return
+      if path == "/save":  # the page only: the video it asks for goes through every check below
+        self._send(200, SAVE_PAGE.read_bytes(), "text/html; charset=utf-8", {"Content-Security-Policy": CSP})
+        return
       if path == "/api/session":
         ok = self._authed(query)
         self._json({"authed": ok, "token": self._token(query) if ok else None,
@@ -518,7 +549,7 @@ def make_handler(app: FootageApp):
           return
         if b < a:
           a, b = b, a
-        vf = app.video(route, a, b, cam)
+        vf = app.video(route, a, b, cam, parse_cut(query))
         try:
           rng = parse_range(self.headers.get("Range"), vf.size)
         except ValueError:

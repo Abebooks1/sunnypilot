@@ -183,6 +183,49 @@ def test_video_ranges_and_download(site):
   assert status == 200 and raw[0] == 0x47
 
 
+def test_clip_cut_to_the_second(site):
+  srv, _, _ = site
+  assert server.parse_cut({}) == (0., None) and server.parse_cut({"s": ["12.50"], "e": ["33"]}) == (12.5, 33.)
+  for bad in ({"s": ["-1"]}, {"s": ["x"]}, {"e": ["0"]}, {"e": ["1e3"]}, {"s": ["nan"]}):
+    with pytest.raises(ValueError):
+      server.parse_cut(bad)
+  size = {}
+  for cut in ("", "&s=1.00", "&e=1.00", "&s=1.00&e=1.00"):  # each minute here is 2 s long, with a key frame every second
+    status, headers, raw = call(srv, "GET", f"/video/{ROUTE}/0-2/road.mp4?k={token()}{cut}")
+    assert status == 200 and headers["X-Footage-Skipped"] == "0"
+    size[cut] = len(raw)
+  assert size["&s=1.00&e=1.00"] < size["&s=1.00"] < size[""] and size["&e=1.00"] < size[""]
+  path = f"/video/{ROUTE}/1-1/preview.mp4?k={token()}"
+  assert call(srv, "GET", path + "&s=0.80&e=1.60")[0] == 200
+  assert call(srv, "GET", path + "&s=1.60&e=0.80")[0] == 400
+  assert call(srv, "GET", path + "&s=abc")[0] == 400
+  assert call(srv, "GET", path + "&s=1.00&e=1.50", headers={"Range": "bytes=4-7"})[2] == b"ftyp"
+
+
+def test_limit_counts_the_time_picked(site):
+  srv, _, _ = site
+  srv.app.max_minutes = lambda: 1
+  drives = srv.app.library.drives()
+  for d in drives:
+    for s in d.segments:
+      s.duration = 60.
+  srv.app.library.drives = lambda: drives
+  assert call(srv, "GET", f"/video/{ROUTE}/0-1/road.mp4?k={token()}")[0] == 400
+  # one minute across two recorded minutes is still one minute
+  assert srv.app.video(ROUTE, 0, 1, "road", (1.0, 1.0)) is not None
+  assert call(srv, "GET", f"/video/{ROUTE}/0-1/road.mp4?k={token()}&s=1.00&e=30.00")[0] == 400
+
+
+def test_page_for_the_home_screen_icon(site):
+  srv, _, _ = site
+  status, headers, raw = call(srv, "GET", "/save?route=x&a=0&b=0&cam=road")
+  assert status == 200 and headers["Content-Type"].startswith("text/html") and "Content-Security-Policy" in headers
+  assert b"482913" not in raw and token().encode() not in raw
+  assert call(srv, "GET", f"/video/{ROUTE}/0-0/road.mp4?s=1.00")[0] == 401  # the page alone opens nothing
+  page = call(srv, "GET", "/")[2].decode()
+  assert "navigator.standalone" in page and "/save?" in page
+
+
 def test_cabin_video_stays_on_device(site):
   srv, params, _ = site
   assert call(srv, "GET", f"/video/{ROUTE}/0-0/cabin.mp4?k={token()}")[0] == 403

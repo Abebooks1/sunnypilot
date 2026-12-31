@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<!-- The Download button of the Home Screen icon opens this page. From the icon, iOS has no downloads of its own: it swaps
+     the whole page for an "Open in" screen with no way back. Opened from here, that screen has a Done button. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Save clip</title>
+<style>
+  :root { --bg: #0e0f11; --panel: #17191c; --line: #2b2f34; --text: #f2f3f5; --muted: #9aa1aa; --accent: #4f9dff; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 24px 18px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .muted { color: var(--muted); }
+  .hidden { display: none !important; }
+  .btn { display: block; width: 100%; text-align: center; text-decoration: none; font: inherit; font-weight: 600; color: #fff;
+    background: var(--accent); border: 1px solid var(--accent); border-radius: 12px; padding: 14px; margin: 18px 0; cursor: pointer; }
+  .btn.plain { background: var(--panel); border-color: var(--line); color: var(--text); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  ol { margin: 8px 0 0; padding-left: 22px; }
+  li { margin: 8px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Save clip</h1>
+  <div class="muted" id="info"></div>
+  <p id="status">Preparing the clip…</p>
+  <a class="btn hidden" id="get">Download</a>
+  <div class="card hidden" id="steps">
+    <strong>To get it into Photos</strong>
+    <ol>
+      <li>If you're asked about the download, tap <b>Download</b>.</li>
+      <li>On a screen that says <b>Open in</b>, tap <b>More</b>, then <b>Save Video</b>.</li>
+      <li>If a downloads arrow shows instead, tap it, open the video, tap Share, then <b>Save Video</b>.</li>
+      <li>Tap <b>Done</b> in the corner to go back to your drives.</li>
+    </ol>
+    <p class="muted">Nothing happens? Tap the compass button to open this page in Safari, then tap Download there.</p>
+  </div>
+  <div class="hidden" id="inside">
+    <div class="card">
+      <strong>Finish this in Safari</strong>
+      <ol>
+        <li>Tap <b>Copy link</b>.</li>
+        <li>Open Safari, paste it in the address bar, and go.</li>
+        <li>The clip downloads there.</li>
+      </ol>
+    </div>
+    <button class="btn" id="copy">Copy link</button>
+    <a class="btn plain" id="back" href="/">Back to my drives</a>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const p = new URLSearchParams(location.search);
+const get = (k, ok) => { const v = p.get(k) || ""; return ok.test(v) ? v : ""; };
+const clip = {
+  route: get("route", /^[0-9A-Za-z_-]{1,64}$/), a: get("a", /^\d{1,5}$/), b: get("b", /^\d{1,5}$/),
+  cam: get("cam", /^(road|wide|cabin|preview)$/), s: get("s", /^[\d.]{1,8}$/), e: get("e", /^[\d.]{1,8}$/),
+};
+const PROBLEMS = {
+  400: "That's too long to save while driving. Go back and pick a shorter stretch.",
+  401: "The PIN has changed. Go back, sign in again, and tap Download once more.",
+  403: "This video stays on the comma.",
+  404: "This part of the drive isn't on the comma anymore.",
+  409: "The comma is too hot right now. Try again once it has cooled down.",
+  503: "The comma is busy with other videos. Try again in a moment.",
+};
+
+function videoUrl() {
+  const u = new URLSearchParams({ dl: "1", name: p.get("name") || "Camry footage", k: p.get("k") || "" });
+  if (clip.s) u.set("s", clip.s);
+  if (clip.e) u.set("e", clip.e);
+  return `/video/${clip.route}/${clip.a}-${clip.b}/${clip.cam}.mp4?${u}`;
+}
+function copyLink() {  // the modern way to copy needs https, which the comma's own page doesn't have
+  const t = document.createElement("textarea");
+  t.value = location.href;
+  t.readOnly = true;
+  document.body.append(t);
+  t.select();
+  t.setSelectionRange(0, t.value.length);
+  const ok = document.execCommand("copy");
+  t.remove();
+  $("copy").textContent = ok ? "Copied" : "Couldn't copy it";
+}
+
+async function start() {
+  $("info").textContent = p.get("info") || "";
+  if (!clip.route || !clip.a || !clip.b || !clip.cam) { $("status").textContent = "This link isn't complete. Go back and tap Download again."; return; }
+  if (navigator.standalone === true) {
+    // still inside the Home Screen app: a download from here would leave you on a screen with no way back
+    $("status").textContent = "Your iPhone kept this page inside the app, where downloads don't work.";
+    $("back").href = `/#/drive/${clip.route}`;
+    $("copy").addEventListener("click", copyLink);
+    $("inside").classList.remove("hidden");
+    return;
+  }
+  const url = videoUrl();
+  let skipped = 0;
+  try {
+    const r = await fetch(url, { method: "HEAD", credentials: "same-origin" });
+    if (!r.ok) { $("status").textContent = PROBLEMS[r.status] || `The comma couldn't make this clip (error ${r.status}).`; return; }
+    skipped = Number(r.headers.get("X-Footage-Skipped") || 0);
+  } catch (e) {
+    $("status").textContent = "Couldn't reach the comma. Is the car on, and this iPhone on the same Wi-Fi or hotspot?";
+    return;
+  }
+  $("get").href = url;
+  $("get").classList.remove("hidden");
+  $("steps").classList.remove("hidden");
+  $("status").textContent = "The clip is ready." +
+    (skipped ? ` ${skipped} minute${skipped > 1 ? "s" : ""} couldn't be read and ${skipped > 1 ? "were" : "was"} left out.` : "");
+  if (history.state && history.state.started) return;  // back from the download: don't start it again by itself
+  history.replaceState({ started: true }, "");
+  location.href = url;
+}
+start();
+</script>
+</body>
+</html>

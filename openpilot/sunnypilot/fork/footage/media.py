@@ -1,4 +1,5 @@
 """Turn recorded segment files into MP4 videos (full quality HEVC or the small preview) and HLS playlists."""
+import bisect
 import contextlib
 import itertools
 import mmap
@@ -69,9 +70,31 @@ def index_hevc(path: str) -> HevcFileIndex:
   return _hevc_cache.get(file_key(path), make)
 
 
-def hevc_track(paths: list[str], skipped: list[str] | None = None, step=contextlib.nullcontext) -> mp4.Track:
+# a cut inside one minute: (start, end) in seconds from that minute's first frame; end None = to its last frame
+Cut = tuple[float, float | None]
+EMPTY_CUT = "there is no video in this stretch"
+
+
+def cut_frames(times: list[float], keyframes: list[bool], cut: Cut) -> tuple[int, int]:
+  """The frames [first, last) of a cut; times: when each frame starts, in seconds. A video can only begin on a key
+  frame, so the cut begins on the one at or just before the chosen moment (the comma records one about every second).
+  It ends on the exact frame."""
+  start, end = cut
+  half = 0.5 / FPS  # a chosen moment can land a rounding error beside a frame
+  if not times or start > times[-1] + 3 * half:
+    return 0, 0  # past the end of this minute
+  first = max(0, bisect.bisect_right(times, start + half) - 1)
+  while first > 0 and not keyframes[first]:
+    first -= 1
+  last = len(times) if end is None else bisect.bisect_left(times, end - half)
+  return first, max(first, last)
+
+
+def hevc_track(paths: list[str], skipped: list[str] | None = None, step=contextlib.nullcontext,
+               cuts: dict[str, Cut] | None = None) -> mp4.Track:
   """Join full quality minutes. A minute that can't be read (cut short by a power loss, empty) is left out and
-  its path added to skipped. Each file is read inside step() (the page paces the work with it)."""
+  its path added to skipped. Each file is read inside step() (the page paces the work with it). cuts: the part to
+  use of a file, for the first and last minute of a clip."""
   first = None
   samples: list[mp4.Sample] = []
   for path in paths:
@@ -91,7 +114,11 @@ def hevc_track(paths: list[str], skipped: list[str] | None = None, step=contextl
       if skipped is not None:
         skipped.append(path)
       continue
-    for keyframe, nals in idx.samples:
+    wanted = idx.samples
+    if cuts and path in cuts:
+      a, b = cut_frames([i / FPS for i in range(len(wanted))], [k for k, _ in wanted], cuts[path])
+      wanted = wanted[a:b]
+    for keyframe, nals in wanted:
       parts: list[mp4.Part] = []
       size = 0
       for off, length in nals:
@@ -100,6 +127,8 @@ def hevc_track(paths: list[str], skipped: list[str] | None = None, step=contextl
       samples.append(mp4.Sample(size, FRAME_TICKS, keyframe, parts))
   if first is None:
     raise ValueError("this video can't be read")
+  if not samples:
+    raise ValueError(EMPTY_CUT)
   config, info = hevc.hvcc(first.vps, first.sps, first.pps)
   entry = mp4.visual_sample_entry(b"hvc1", info.width, info.height, mp4.box(b"hvcC", config))
   return mp4.Track(b"vide", HEVC_TIMESCALE, entry, info.width, info.height, samples)
@@ -198,7 +227,8 @@ def ts_blob(key: tuple) -> bytes:
   return _ts_blob_cache.get(key, make)
 
 
-def preview_tracks(paths: list[str], skipped: list[str] | None = None, step=contextlib.nullcontext) -> list[mp4.Track]:
+def preview_tracks(paths: list[str], skipped: list[str] | None = None, step=contextlib.nullcontext,
+                   cuts: dict[str, Cut] | None = None) -> list[mp4.Track]:
   indexes = []
   for p in paths:
     try:
@@ -232,16 +262,28 @@ def preview_tracks(paths: list[str], skipped: list[str] | None = None, step=cont
   video_ticks = 0
   audio_ticks = 0
   for idx in indexes:
+    first_frame, end_frame = 0, len(idx.video)
+    first_sound = 0
+    if cuts and idx.key[0] in cuts:
+      starts = [0, *itertools.accumulate(d for _, d, _ in idx.video)]
+      first_frame, end_frame = cut_frames([t / mpegts.PTS_HZ for t in starts[:-1]], [k for _, _, k in idx.video],
+                                          cuts[idx.key[0]])
+      if audio is not None:
+        first_sound = round(starts[first_frame] / mpegts.PTS_HZ * audio.timescale / 1024)
     off = 0
-    for size, dur, key in idx.video:
-      video.samples.append(mp4.Sample(size, dur, key, [("k", idx.key, off, size)]))
+    for n, (size, dur, key) in enumerate(idx.video):
+      if first_frame <= n < end_frame:
+        video.samples.append(mp4.Sample(size, dur, key, [("k", idx.key, off, size)]))
+        video_ticks += dur
       off += size
-      video_ticks += dur
-    if audio is not None and idx.audio_sizes:
+    if audio is not None and first_frame < end_frame and first_sound < len(idx.audio_sizes):
       # each minute's sound ends where its picture ends, so small differences never add up over a long clip
       # (sound past the picture's end is dropped, a short gap is closed by stretching the last frame)
       target = round(video_ticks * audio.timescale / mpegts.PTS_HZ)
       for k, size in enumerate(idx.audio_sizes):
+        if k < first_sound:
+          off += size
+          continue
         if audio_ticks + 512 > target:
           break
         dur = 1024
@@ -252,18 +294,22 @@ def preview_tracks(paths: list[str], skipped: list[str] | None = None, step=cont
         audio_ticks += dur
         if dur != 1024:
           break
+  if not video.samples:
+    raise ValueError(EMPTY_CUT)
   return [video] + ([audio] if audio else [])
 
 
-def build_video(segment_dirs: list[str], camera: str, creation_unix: float = 0,
-                skipped: list[str] | None = None, step=contextlib.nullcontext) -> mp4.VirtualFile:
+def build_video(segment_dirs: list[str], camera: str, creation_unix: float = 0, skipped: list[str] | None = None,
+                step=contextlib.nullcontext, cuts: dict[str, Cut] | None = None) -> mp4.VirtualFile:
+  """cuts: the part to use of a minute, by its folder (as in segment_dirs)."""
   fn = CAMERA_FILES[camera]
+  file_cuts = {os.path.join(d, fn): c for d, c in (cuts or {}).items()}
   paths = [os.path.join(d, fn) for d in segment_dirs if os.path.isfile(os.path.join(d, fn))]
   if not paths:
     raise FileNotFoundError(f"no {camera} video in this stretch")
   if camera == "preview":
-    return mp4.build_mp4(preview_tracks(paths, skipped, step), creation_unix, blob_source=ts_blob)
-  return mp4.build_mp4([hevc_track(paths, skipped, step)], creation_unix)
+    return mp4.build_mp4(preview_tracks(paths, skipped, step, file_cuts), creation_unix, blob_source=ts_blob)
+  return mp4.build_mp4([hevc_track(paths, skipped, step, file_cuts)], creation_unix)
 
 
 # ---------- HLS playlist for Safari (plays qcamera.ts directly, no work on the comma) ----------
