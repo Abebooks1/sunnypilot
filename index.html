@@ -364,7 +364,7 @@ function pretty(s, v) {
 // ---------- presentation ----------
 const GROUPS = [
   { id: "safety", title: "Driver and safety", icon: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
-    keys: ["ForkStagedDM", "ForkSeatbeltOptional"] },
+    keys: ["ForkStagedDM", "ForkSeatbeltOptional", "ForkDoorLocks"] },
   { id: "cruise", title: "Cruise", icon: '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M8 5.5L6.5 4M16 5.5L17.5 4"/>',
     keys: ["ForkHighCruise", "ForkCruiseModes", "ForkClassicMinSpeedOn", "ForkClassicMinSpeed", "ForkRedLightStops", "ForkAccelProfile", "ForkDecelProfile"] },
   { id: "follow", title: "Following and coasting", icon: '<rect x="3" y="11" width="7" height="6" rx="2"/><rect x="14" y="11" width="7" height="6" rx="2"/><path d="M10 14h4"/>',
@@ -849,7 +849,7 @@ document.addEventListener("visibilitychange", () => {
 // The Home Screen app can keep an old copy of this page open for days. version.txt (next to this page on gh-pages)
 // holds the newest APP_VERSION; when it differs, the page reloads itself. Unsaved changes are kept (saveDraft) and come
 // back after the reload. Never while a sheet (review, saving, token) is open, and at most once per new version.
-const APP_VERSION = "2026-12-23.3";
+const APP_VERSION = "2026-12-31.1";
 async function checkAppVersion() {
   try {
     const res = await fetch(`version.txt?t=${Date.now()}`, { cache: "no-store" });
