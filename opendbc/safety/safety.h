@@ -192,6 +192,10 @@ static bool rx_hook_copy(const CANPacket_t *msg) {
   if (valid && whitelisted) {
     safety_setup.current_hooks->rx(msg);
   }
+  // Camry fork: messages without an RX check, for a mode that wants to read them. nothing above depends on them
+  if (!whitelisted && (safety_setup.current_hooks->rx_optional != NULL)) {
+    safety_setup.current_hooks->rx_optional(msg);
+  }
 
   // Handles gas, brake, and regen paddle
   generic_rx_checks();

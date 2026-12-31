@@ -633,7 +633,8 @@ class TestToyotaLaneAssistMainOff(TestToyotaSafetyBase):
 
 
 class TestToyotaDoorLocks(TestToyotaSafetyBase):
-  """Camry fork: DOOR_LOCKS lets exactly two body computer commands through: lock while moving, unlock at standstill."""
+  """Camry fork: DOOR_LOCKS lets exactly two body computer commands through: lock while moving or just out of Park, unlock at
+  standstill."""
 
   SAFETY_PARAM_SP = ToyotaSafetyFlagsSP.DOOR_LOCKS
   MAX_TORQUE = 1500
@@ -649,8 +650,16 @@ class TestToyotaDoorLocks(TestToyotaSafetyBase):
     self.safety.set_safety_hooks(self.SAFETY_MODEL, param)
     self.safety.init_tests()
 
+  GEARS = {"D": 0, "S": 1, "N": 8, "R": 16, "P": 32}
+
   def _door(self, dat, bus=0):
     return self._tx(libsafety_py.make_CANPacket(0x750, bus, dat))
+
+  def _gear(self, gear, bus=0):
+    self._rx(self.packer.make_can_msg_safety("GEAR_PACKET", bus, {"GEAR": self.GEARS[gear]}))
+
+  def _start(self):
+    self._hooks(self.SAFETY_PARAM, self._safety_param_sp)
 
   def test_lock_only_moving_unlock_only_stopped(self):
     # before any wheel speed neither is known
@@ -660,6 +669,73 @@ class TestToyotaDoorLocks(TestToyotaSafetyBase):
       self._rx(self._speed_msg(speed))
       self.assertEqual(speed > 0, self._door(self.LOCK), speed)
       self.assertEqual(speed == 0, self._door(self.UNLOCK), speed)
+
+  def test_lock_at_a_stop_only_just_out_of_park(self):
+    for gear in ("R", "N", "D", "S"):
+      self._start()
+      self._rx(self._speed_msg(0))
+      self.assertFalse(self._door(self.LOCK))                # gear not known yet
+      self._gear("P")
+      self.assertFalse(self._door(self.LOCK))                # in Park
+      self.assertTrue(self._door(self.UNLOCK))
+      self._gear(gear)
+      self.assertTrue(self._door(self.LOCK), gear)           # just left Park
+      self.assertTrue(self._door(self.UNLOCK))
+      for speed in (0.1, 0, 5 / 3.6, 0, -5 / 3.6, 0):        # rocking and creeping up to 5 km/h
+        self._rx(self._speed_msg(speed))
+        self.assertTrue(self._door(self.LOCK), speed)
+      self._gear("D")
+      self.assertTrue(self._door(self.LOCK))                 # another gear, still not driven
+      self._gear("P")
+      self.assertFalse(self._door(self.LOCK))                # back in Park
+
+  def test_no_lock_at_a_stop_once_driven(self):
+    for wheel in ("FR", "FL", "RR", "RL"):
+      for kph in (5.01, -5.01, 60):
+        self._start()
+        self._rx(self._speed_msg(0))
+        self._gear("P")
+        self._gear("D")
+        self.assertTrue(self._door(self.LOCK))
+        values = {f"WHEEL_SPEED_{n}": 0 for n in ("FR", "FL", "RR", "RL")} | {f"WHEEL_SPEED_{wheel}": kph}
+        self._rx(self.packer.make_can_msg_safety("WHEEL_SPEEDS", 0, values))
+        self.assertTrue(self._door(self.LOCK))               # moving
+        self._rx(self._speed_msg(0))                         # stopped again, a crash included
+        for gear in ("D", "N", "R", "D"):
+          self._gear(gear)
+          self.assertFalse(self._door(self.LOCK), (wheel, kph, gear))
+        self._gear("P")
+        self.assertFalse(self._door(self.LOCK))
+        self._gear("D")
+        self.assertTrue(self._door(self.LOCK))               # left Park again
+
+  def test_no_lock_at_a_stop_before_wheel_speeds(self):
+    self._start()
+    self._gear("P")
+    self._gear("D")
+    self.assertFalse(self._door(self.LOCK))
+
+  def test_no_lock_at_a_stop_when_started_out_of_park(self):
+    self._start()
+    self._rx(self._speed_msg(0))
+    self._gear("D")
+    self.assertFalse(self._door(self.LOCK))
+
+  def test_gear_counts_only_as_the_car_sends_it(self):
+    self._start()
+    self._rx(self._speed_msg(0))
+    for bus in (1, 2):
+      self._gear("P", bus)
+      self._gear("D", bus)
+    self.assertFalse(self._door(self.LOCK))
+
+  def test_controls_do_not_depend_on_the_gear_message(self):
+    self.assertNotIn(0x3BC, [self.safety.safety_a.setup.current_safety_config.rx_checks[i].msg[0].addr
+                             for i in range(self.safety.get_rx_checks_len())])
+    self.safety.set_controls_allowed(True)
+    for gear in ("P", "D", "R", "P"):
+      self._gear(gear)
+      self.assertTrue(self.safety.get_controls_allowed())
 
   def test_one_wheel_turning_blocks_unlock(self):
     values = {f"WHEEL_SPEED_{n}": 0 for n in ("FR", "FL", "RR", "RL")} | {"WHEEL_SPEED_RL": 1}
@@ -690,10 +766,14 @@ class TestToyotaDoorLocks(TestToyotaSafetyBase):
 
   def test_blocked_when_car_messages_are_missing(self):
     self._rx(self._speed_msg(0))
+    self._gear("P")
+    self._gear("D")
     self.assertTrue(self._door(self.UNLOCK))
+    self.assertTrue(self._door(self.LOCK))
     self.safety.set_timer(3_000_000)
     self.safety.safety_tick()
     self.assertFalse(self._door(self.UNLOCK))
+    self.assertFalse(self._door(self.LOCK))
 
   def test_blocked_without_the_flag_or_openpilot_longitudinal(self):
     try:
@@ -703,7 +783,9 @@ class TestToyotaDoorLocks(TestToyotaSafetyBase):
                                ToyotaSafetyFlagsSP.DOOR_LOCKS | ToyotaSafetyFlagsSP.ENHANCED_BSM),
                               (self.EPS_SCALE | ToyotaSafetyFlags.SECOC, ToyotaSafetyFlagsSP.DOOR_LOCKS)):
         self._hooks(param, param_sp)
-        for speed, dat in ((0, self.UNLOCK), (10, self.LOCK)):
+        self._gear("P")
+        self._gear("D")
+        for speed, dat in ((0, self.UNLOCK), (0, self.LOCK), (10, self.LOCK)):
           self._rx(self._speed_msg(speed))
           self.assertFalse(self._door(dat), (param, param_sp))
     finally:

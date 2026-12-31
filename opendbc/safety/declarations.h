@@ -234,6 +234,7 @@ typedef bool (*fwd_hook)(int bus_num, int addr);      // returns true if the mes
 typedef struct {
   safety_hook_init init;
   rx_hook rx;
+  rx_hook rx_optional;  // Camry fork: gets the messages that aren't in rx_checks. controls never depend on them
   tx_hook tx;
   fwd_hook fwd;
   get_checksum_t get_checksum;
@@ -349,6 +350,8 @@ typedef struct {
   bool tesla_autopark_prev;
 
   bool toyota_standstill_seen;  // Camry fork: the last wheel speeds read zero, false until the first ones arrive
+  bool toyota_gear_park;  // Camry fork: the last gear message said Park
+  bool toyota_left_park;  // Camry fork: shifted out of Park and not driven since (no wheel over 5 km/h)
 
   bool volkswagen_set_button_prev;
   bool volkswagen_resume_button_prev;

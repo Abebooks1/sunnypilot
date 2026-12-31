@@ -190,6 +190,7 @@ static void toyota_rx_hook(const CANPacket_t *msg) {
   if (msg_matches(msg, 0xaaU, 0U)) {
     int speed = 0;
     bool moving = false;
+    bool driven = false;
     // sum 4 wheel speeds. conversion: raw * 0.01 - 67.67
     for (int i = 0; i < 8; i += 2) {
       uint32_t wheel_speed_raw = GET_BYTES_BE(msg, i, 2) & 0x7FFFU;
@@ -197,11 +198,31 @@ static void toyota_rx_hook(const CANPacket_t *msg) {
       speed += wheel_speed;
       // moving if any wheel turns, either way, even when the speeds sum to zero
       moving = moving || (wheel_speed != 0);
+      driven = driven || (wheel_speed > 500) || (wheel_speed < -500);  // 5 km/h
     }
     safety.vehicle_moving = moving;
     safety.toyota_standstill_seen = !moving;
+    if (driven) {
+      safety.toyota_left_park = false;
+    }
 
     UPDATE_VEHICLE_SPEED((float)speed / 4.0f * 0.01f * KPH_TO_MS);
+  }
+}
+
+// Camry fork: the gear, read only to know that the car has just left Park (door locks below). It has no RX check, so
+// steering and cruise don't depend on it. Without this message the doors just don't lock at a full stop.
+static void toyota_rx_optional_hook(const CANPacket_t *msg) {
+  if (msg_matches(msg, 0x3BCU, 0U)) {
+    const bool park = (msg->data[1] & 0x3FU) == 0x20U;  // GEAR_PACKET.GEAR
+    if (park) {
+      safety.toyota_left_park = false;
+    } else if (safety.toyota_gear_park) {
+      safety.toyota_left_park = true;
+    } else {
+      // still out of Park
+    }
+    safety.toyota_gear_park = park;
   }
 }
 
@@ -397,13 +418,15 @@ static bool toyota_tx_hook(const CANPacket_t *msg) {
     }
 
     // Camry fork: two exact commands to the body computer (sub-address 0x40), nothing else it understands.
-    // Locking only while the wheels turn, so the doors can't be locked again after a crash has stopped the car.
+    // Locking while the wheels turn. At a full stop only between leaving Park and first driving over 5 km/h, so the
+    // doors can't be locked again after a crash has stopped the car.
     // Unlocking only once the wheels are known to stand still. Neither while the car's messages are missing.
     if (safety_setup.toyota_door_locks && !safety.safety_rx_checks_invalid) {
       const uint64_t door_msg = GET_BYTES_64_LE(msg, 0, 8);
       const bool lock = door_msg == 0x0000800011300540ULL;
       const bool unlock = door_msg == 0x0000400011300540ULL;
-      if ((lock && safety.vehicle_moving) || (unlock && safety.toyota_standstill_seen)) {
+      const bool leaving_park = safety.toyota_standstill_seen && safety.toyota_left_park;
+      if ((lock && (safety.vehicle_moving || leaving_park)) || (unlock && safety.toyota_standstill_seen)) {
         invalid_uds_msg = false;
       }
     }
@@ -604,6 +627,7 @@ static safety_config toyota_init(uint16_t param) {
 static const safety_hooks toyota_hooks = {
   .init = toyota_init,
   .rx = toyota_rx_hook,
+  .rx_optional = toyota_rx_optional_hook,
   .tx = toyota_tx_hook,
   .get_checksum = toyota_get_checksum,
   .compute_checksum = toyota_compute_checksum,
