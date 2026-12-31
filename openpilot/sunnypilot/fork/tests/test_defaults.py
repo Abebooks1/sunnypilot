@@ -4,7 +4,8 @@ from pathlib import Path
 
 PARAMS_KEYS = Path(__file__).resolve().parents[3] / "common" / "params_keys.h"
 STATE_KEYS = {"ForkCruiseClassic", "ForkCruiseModeTap"}  # remembered state, not a setting: starts off, not on the settings page
-OFF_BY_DEFAULT = {"ForkClassicMinSpeedOn"}  # the user asked for this one to start off
+# the user asked for the first one to start off; the others change what the door locks did when they liked it
+OFF_BY_DEFAULT = {"ForkClassicMinSpeedOn", "ForkDoorUnlockBrake", "ForkDoorUnlockBelt", "ForkDoorUnlockStop"}
 FORK_KEY = re.compile(r'\{"(Fork\w+)", \{[^,]+, (BOOL|INT|FLOAT), "([^"]*)"\}\}')
 
 

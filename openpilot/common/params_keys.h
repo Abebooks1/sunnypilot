@@ -179,7 +179,18 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ForkCurveCentring", {PERSISTENT | BACKUP, BOOL, "1"}},  // keep the lane position through curves (no curb hugging)
     {"ForkCurveOffset", {PERSISTENT | BACKUP, INT, "0"}},  // cm toward the outside of curves (-30 to 50, steps of 10), 0 lane centre
     {"ForkDecelProfile", {PERSISTENT | BACKUP, INT, "1"}},  // set-speed braking: 0 stock, 1 eco (default), 2 eco+ coasting
-    {"ForkDoorLocks", {PERSISTENT | BACKUP, BOOL, "1"}},  // lock the doors at 20 km/h, unlock them in Park (fork/door_locks.py)
+    {"ForkDoorLocks", {PERSISTENT | BACKUP, BOOL, "1"}},  // automatic door locks, main switch (fork/door_locks.py)
+    {"ForkDoorLockBy", {PERSISTENT | BACKUP, INT, "1"}},  // doors lock by: 0 off, 1 speed (default), 2 gear, 3 either
+    {"ForkDoorLockGears", {PERSISTENT | BACKUP, INT, "0"}},  // 0 any gear out of Park, 1 not in reverse or neutral
+    {"ForkDoorLockSpeed", {PERSISTENT | BACKUP, INT, "20"}},  // km/h (5 to 120, steps of 5)
+    {"ForkDoorLockWait", {PERSISTENT | BACKUP, INT, "0"}},  // s after the shift out of Park (0 to 30)
+    {"ForkDoorRelock", {PERSISTENT | BACKUP, INT, "1"}},  // lock again in the same trip: 0 never, 1 after a door opened (default), 2 after every stop
+    {"ForkDoorUnlockBelt", {PERSISTENT | BACKUP, BOOL, "0"}},  // unlock when the driver's seat belt comes off at a stop
+    {"ForkDoorUnlockBrake", {PERSISTENT | BACKUP, BOOL, "0"}},  // unlock when the parking brake goes on
+    {"ForkDoorUnlockDoor", {PERSISTENT | BACKUP, INT, "0"}},  // unlock when a door opens at a stop: 0 off, 1 driver's, 2 any
+    {"ForkDoorUnlockPark", {PERSISTENT | BACKUP, BOOL, "1"}},  // unlock in Park
+    {"ForkDoorUnlockStop", {PERSISTENT | BACKUP, BOOL, "0"}},  // unlock at every full stop
+    {"ForkDoorUnlockWait", {PERSISTENT | BACKUP, INT, "0"}},  // s at a stop before unlocking (0 to 30), not for an opened door
     {"ForkFootagePage", {PERSISTENT | BACKUP, BOOL, "1"}},  // footage page on the local network, port 5050, car off only
     {"ForkFootagePin", {PERSISTENT | DONT_LOG, STRING}},  // 6-digit PIN for the footage page, shown on the camry fork page
     {"ForkHighCruise", {PERSISTENT | BACKUP, BOOL, "1"}},

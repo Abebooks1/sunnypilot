@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_MIN,
                                                     CLASSIC_MIN_SPEED_STEP)
-from openpilot.sunnypilot.fork import comfort
+from openpilot.sunnypilot.fork import comfort, door_settings as doors
 from openpilot.sunnypilot.fork.time_settings import (AUTO_WORD, COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN,
                                                      TIME_STEP, show_seconds)
 
@@ -151,7 +151,31 @@ SETTINGS: tuple[Setting, ...] = (
   _b("ForkSeatbeltOptional", "allow engaging with seatbelt unbuckled",
      "An unbuckled driver's belt doesn't stop steering or cruise. off = stock check."),
   _b("ForkDoorLocks", "automatic door locks",
-     "Locks the doors at 20 km/h and unlocks them in Park. Turned on, it works from the next start of the car."),
+     "Locks and unlocks the doors the way the lines below say. Turned on, it works from the next start of the car."),
+  Setting("ForkDoorLockBy", "doors lock by",
+          "speed: at the speed below. gear: as you shift out of Park. either: whichever comes first. off: they don't lock by themselves.",
+          doors.BY_SPEED, words=doors.LOCK_BY),
+  Setting("ForkDoorLockSpeed", "door locking speed", "Used with doors lock by speed or either.",
+          doors.LOCK_SPEED_DEFAULT, low=doors.LOCK_SPEED_MIN, high=doors.LOCK_SPEED_MAX, step=doors.LOCK_SPEED_STEP, unit="km/h"),
+  Setting("ForkDoorLockWait", "door lock wait after the shift",
+          "Used with doors lock by gear or either. 0 locks at once, before the car moves.",
+          0, low=0, high=doors.WAIT_MAX, unit="s"),
+  Setting("ForkDoorLockGears", "gears that lock the doors", "any gear: every gear but Park. drive only: not in reverse or neutral.",
+          0, words=doors.LOCK_GEARS),
+  Setting("ForkDoorRelock", "doors lock again",
+          "never: one lock a trip. after a door: once one was opened and closed. after a stop: each time you drive off, even if you unlocked them.",
+          doors.RELOCK_DOOR, words=doors.RELOCK),
+  _b("ForkDoorUnlockPark", "doors unlock in Park", "Once each time you shift into Park."),
+  _b("ForkDoorUnlockBrake", "doors unlock with the parking brake",
+     "When the parking brake goes on at a stop, also when the car sets it by itself.", default=False),
+  _b("ForkDoorUnlockBelt", "doors unlock when you unbuckle", "When the driver's seat belt comes off at a stop.", default=False),
+  _b("ForkDoorUnlockStop", "doors unlock at every stop", "Each time the car stops fully, red lights and traffic included.",
+     default=False),
+  Setting("ForkDoorUnlockDoor", "doors unlock when a door opens",
+          "At a stop, opening the driver's door (driver) or any door (any) unlocks the others, with no wait.",
+          doors.DOOR_OFF, words=doors.UNLOCK_DOOR),
+  Setting("ForkDoorUnlockWait", "door unlock wait",
+          "Seconds at a stop before the doors unlock, 0 = at once. Driving off cancels it.", 0, low=0, high=doors.WAIT_MAX, unit="s"),
   _b("ForkHighCruise", "top speed 180 km/h", "Raises the planning cap from 145 to 180 km/h."),
   _b("ForkCruiseModes", "smart and classic cruise",
      "No Autospeed. Smart slows for the car ahead, classic holds a steady speed. Switch with a 1 s distance button hold."),

@@ -16,7 +16,7 @@ from openpilot.sunnypilot.fork.footage import auth as footage_auth
 from openpilot.sunnypilot.fork.footage.net import page_url
 from openpilot.sunnypilot.fork.cruise_modes import (CLASSIC_MIN_SPEED_DEFAULT, CLASSIC_MIN_SPEED_MAX, CLASSIC_MIN_SPEED_MIN,
                                                     CLASSIC_MIN_SPEED_STEP)
-from openpilot.sunnypilot.fork import comfort, time_settings
+from openpilot.sunnypilot.fork import comfort, door_settings as doors, time_settings
 from openpilot.sunnypilot.fork.time_settings import COAST_LEAD_TIME_DEFAULT, COAST_LEAD_TIME_MAX, COAST_LEAD_TIME_MIN
 from openpilot.sunnypilot.fork.steering import (CURVE_OFFSET_DEFAULT, CURVE_OFFSET_MAX, CURVE_OFFSET_MIN, CURVE_OFFSET_STEP,
                                                 STEER_STRENGTH_DEFAULT, STEER_STRENGTH_MAX, STEER_STRENGTH_MIN, STEER_STRENGTH_STEP)
@@ -204,6 +204,16 @@ class StepParamButton(BigButton):
     value = self._read() + self._step
     if value > self._high:
       value = self._low
+    self._params.put(self._param, value)
+    self.set_value(self._fmt(value))
+
+
+class UpDownParamButton(StepParamButton):
+  """A number setting with one step per tap: the right half raises it, the left half lowers it. It stops at the ends."""
+  def _handle_mouse_release(self, mouse_pos):
+    BigButton._handle_mouse_release(self, mouse_pos)
+    up = (mouse_pos.x - self._rect.x) / max(self._rect.width, 1.0) >= 0.5
+    value = min(max(self._read() + (self._step if up else -self._step), self._low), self._high)
     self._params.put(self._param, value)
     self.set_value(self._fmt(value))
 
@@ -409,8 +419,49 @@ class ForkLayoutMici(NavScroller):
                                    "from engaging or switch them off, and no seatbelt message shows. Off: stock check, which says why it blocks.",
                                    offroad_only=True)
     self._door_toggle = toggle("automatic door locks", "ForkDoorLocks",
-                               "Locks the doors once at 20 km/h and unlocks them when you shift into Park. Your own lock buttons\n" +
-                               "always win. Turned on, it works from the next start of the car.")
+                               "Locks and unlocks the doors the way the next cards say. Your own lock buttons always work.\n" +
+                               "Turned on, it works from the next start of the car. The other door settings work at once.")
+    self._door_lock_by = BigMultiParamToggle("doors lock by", "ForkDoorLockBy", list(doors.LOCK_BY),
+                                             description="speed: at the speed on the next card. gear: as you shift out of Park.\n" +
+                                                         "either: whichever comes first. off: they don't lock by themselves.")
+    self._door_lock_speed = UpDownParamButton("door locking speed", "ForkDoorLockSpeed", doors.LOCK_SPEED_MIN, doors.LOCK_SPEED_MAX,
+                                              doors.LOCK_SPEED_STEP, doors.LOCK_SPEED_DEFAULT, "km/h",
+                                              description="Used with doors lock by speed or either.\nTap right to raise, left to lower: 5 km/h a tap.")
+    self._door_lock_wait = UpDownParamButton("door lock wait after the shift", "ForkDoorLockWait", 0, doors.WAIT_MAX, 1, 0, "s",
+                                             description="Used with doors lock by gear or either. 0 locks at once, before the car moves.\n" +
+                                                         "Tap right to raise, left to lower: 1 s a tap.")
+    self._door_lock_gears = BigMultiParamToggle("gears that lock the doors", "ForkDoorLockGears", list(doors.LOCK_GEARS),
+                                                description="any gear: every gear but Park. drive only: not in reverse or neutral.")
+    self._door_relock = BigMultiParamToggle("doors lock again", "ForkDoorRelock", list(doors.RELOCK),
+                                            description="never: one lock a trip. after a door: once one was opened and closed.\n" +
+                                                        "after a stop: each time you drive off, even if you unlocked them.")
+    self._door_unlock_park = toggle("doors unlock in Park", "ForkDoorUnlockPark", "Once each time you shift into Park.")
+    self._door_unlock_brake = toggle("doors unlock with the parking brake", "ForkDoorUnlockBrake",
+                                     "When the parking brake goes on at a stop, also when the car sets it by itself.")
+    self._door_unlock_belt = toggle("doors unlock when you unbuckle", "ForkDoorUnlockBelt",
+                                    "When the driver's seat belt comes off at a stop.")
+    self._door_unlock_stop = toggle("doors unlock at every stop", "ForkDoorUnlockStop",
+                                    "Each time the car stops fully, red lights and traffic included.")
+    self._door_unlock_door = BigMultiParamToggle("doors unlock when a door opens", "ForkDoorUnlockDoor", list(doors.UNLOCK_DOOR),
+                                                 description="At a stop, opening the driver's door (driver) or any door (any)\n" +
+                                                             "unlocks the others, with no wait.")
+    self._door_unlock_wait = UpDownParamButton("door unlock wait", "ForkDoorUnlockWait", 0, doors.WAIT_MAX, 1, 0, "s",
+                                               description="Seconds at a stop before the doors unlock, 0 = at once. Driving off cancels it.\n" +
+                                                           "Tap right to raise, left to lower: 1 s a tap.")
+    # the cards that do nothing with the other choices are dimmed
+    for card, used in ((self._door_lock_by, lambda: True),
+                       (self._door_lock_speed, lambda: self._doors_lock_by(doors.BY_SPEED, doors.BY_EITHER)),
+                       (self._door_lock_wait, lambda: self._doors_lock_by(doors.BY_GEAR, doors.BY_EITHER)),
+                       (self._door_lock_gears, lambda: not self._doors_lock_by(doors.BY_OFF)),
+                       (self._door_relock, lambda: not self._doors_lock_by(doors.BY_OFF)),
+                       (self._door_unlock_park, lambda: True), (self._door_unlock_brake, lambda: True),
+                       (self._door_unlock_belt, lambda: True), (self._door_unlock_stop, lambda: True),
+                       (self._door_unlock_door, lambda: True),
+                       (self._door_unlock_wait, lambda: any(t._checked for t in self._door_unlock_toggles))):
+      card.set_enabled(lambda used=used: self._door_toggle._checked and used())
+    self._door_unlock_toggles = [self._door_unlock_park, self._door_unlock_brake, self._door_unlock_belt, self._door_unlock_stop]
+    self._door_values = [self._door_lock_by, self._door_lock_speed, self._door_lock_wait, self._door_lock_gears, self._door_relock,
+                         self._door_unlock_door, self._door_unlock_wait]
     self._remote_info = RemoteSettingsInfo()
     self._remote_toggle = toggle("settings from GitHub", "ForkRemoteSettings",
                                  "Checks camry-settings.txt in your GitHub fork every few minutes while the comma has internet.\n" +
@@ -483,7 +534,10 @@ class ForkLayoutMici(NavScroller):
                                                      "outside of the curve, in toward the inside. Tap to step 10 cm, it wraps after 50 out.")
     self._curve_offset.set_enabled(lambda: _unlocked() and self._curve_toggle._checked)
 
-    self._scroller.add_widgets([HeatInfo(), self._toggles[0], self._seatbelt_toggle, self._door_toggle, *self._toggles[1:3],
+    self._scroller.add_widgets([HeatInfo(), self._toggles[0], self._seatbelt_toggle,
+                                self._door_toggle, self._door_lock_by, self._door_lock_speed, self._door_lock_wait,
+                                self._door_lock_gears, self._door_relock, *self._door_unlock_toggles, self._door_unlock_door,
+                                self._door_unlock_wait, *self._toggles[1:3],
                                 self._classic_min_toggle, self._classic_min_speed,
                                 self._toggles[3], self._accel_profile, self._decel_profile, *self._toggles[4:6], self._comfort_level,
                                 self._comfort_info, self._comfort_ttc, self._comfort_learn, self._comfort_reset, self._toggles[6],
@@ -492,6 +546,9 @@ class ForkLayoutMici(NavScroller):
                                 *self._toggles[9:15], self._footage_info, self._toggles[15], self._new_pin,
                                 *self._toggles[16:], self._remote_info, self._remote_toggle,
                                 self._code_info, self._code_toggle])
+
+  def _doors_lock_by(self, *choices: int) -> bool:
+    return doors.LOCK_BY.index(self._door_lock_by.value) in choices
 
   def _comfort_on(self) -> bool:
     """The comfort band slider isn't on auto."""
@@ -525,7 +582,10 @@ class ForkLayoutMici(NavScroller):
     self._coast_lead_time._load_value()
     self._classic_min_toggle.refresh()
     self._seatbelt_toggle.refresh()
-    self._door_toggle.refresh()
+    for control in (self._door_toggle, *self._door_unlock_toggles):
+      control.refresh()
+    for card in self._door_values:
+      card._load_value()
     self._remote_toggle.refresh()
     self._remote_info.refresh()
     self._code_toggle.refresh()

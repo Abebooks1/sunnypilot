@@ -69,8 +69,183 @@ sections:
   - key: ForkDoorLocks
     widget: toggle
     title: Automatic Door Locks
-    description: Locks the doors once when the car reaches 20 km/h and unlocks them when you shift into Park. Your own
-      lock and unlock buttons always win. When turned on, it works from the next start of the car.
+    description: Locks and unlocks the doors the way the settings below say. Your own lock and unlock buttons always
+      work. When turned on, it works from the next start of the car. The other door settings work at once.
+  - key: ForkDoorLockBy
+    widget: multiple_button
+    title: Doors Lock By
+    description: Speed locks at the speed below. Gear locks as you shift out of Park. Either locks at whichever comes first. Off means
+      they don't lock by themselves. An open door is always waited for.
+    options:
+    - value: 0
+      label: 'Off'
+    - value: 1
+      label: Speed
+    - value: 2
+      label: Gear
+    - value: 3
+      label: Either
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+  - key: ForkDoorLockSpeed
+    widget: option
+    title: Door Locking Speed
+    description: Used with Doors Lock By on Speed or Either.
+    min: 5
+    max: 120
+    step: 5
+    unit:
+      metric: km/h
+      imperial: km/h
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+    - type: any
+      conditions:
+      - type: param
+        key: ForkDoorLockBy
+        equals: 1
+      - type: param
+        key: ForkDoorLockBy
+        equals: 3
+  - key: ForkDoorLockWait
+    widget: option
+    title: Door Lock Wait After the Shift
+    description: Seconds between the shift out of Park and the lock. 0 locks at once, before the car moves. Used with Doors Lock By on
+      Gear or Either.
+    min: 0
+    max: 30
+    step: 1
+    unit:
+      metric: s
+      imperial: s
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+    - type: any
+      conditions:
+      - type: param
+        key: ForkDoorLockBy
+        equals: 2
+      - type: param
+        key: ForkDoorLockBy
+        equals: 3
+  - key: ForkDoorLockGears
+    widget: multiple_button
+    title: Gears That Lock the Doors
+    description: Any Gear is every gear but Park. Drive Only leaves out reverse and neutral.
+    options:
+    - value: 0
+      label: Any Gear
+    - value: 1
+      label: Drive Only
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+    - type: param_compare
+      key: ForkDoorLockBy
+      op: '>'
+      value: 0
+  - key: ForkDoorRelock
+    widget: multiple_button
+    title: Doors Lock Again
+    description: In the same trip. After a Door locks again once a door was opened and closed. After a Stop locks again each time you
+      drive off, even if you unlocked them yourself. Doors that the comma unlocked at a stop always lock again.
+    options:
+    - value: 0
+      label: Never
+    - value: 1
+      label: After a Door
+    - value: 2
+      label: After a Stop
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+    - type: param_compare
+      key: ForkDoorLockBy
+      op: '>'
+      value: 0
+  - key: ForkDoorUnlockPark
+    widget: toggle
+    title: Doors Unlock in Park
+    description: Once each time you shift into Park.
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+  - key: ForkDoorUnlockBrake
+    widget: toggle
+    title: Doors Unlock With the Parking Brake
+    description: When the parking brake goes on at a stop, also when the car sets it by itself.
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+  - key: ForkDoorUnlockBelt
+    widget: toggle
+    title: Doors Unlock When You Unbuckle
+    description: When the driver's seat belt comes off at a stop.
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+  - key: ForkDoorUnlockStop
+    widget: toggle
+    title: Doors Unlock at Every Stop
+    description: Each time the car stops fully, red lights and traffic included.
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+  - key: ForkDoorUnlockDoor
+    widget: multiple_button
+    title: Doors Unlock When a Door Opens
+    description: At a stop, opening the driver's door, or any door, unlocks the others with no wait.
+    options:
+    - value: 0
+      label: 'Off'
+    - value: 1
+      label: Driver
+    - value: 2
+      label: Any
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+  - key: ForkDoorUnlockWait
+    widget: option
+    title: Door Unlock Wait
+    description: Seconds at a stop before the doors unlock, 0 is at once. Driving off cancels it. An opened door doesn't wait.
+    min: 0
+    max: 30
+    step: 1
+    unit:
+      metric: s
+      imperial: s
+    enablement:
+    - type: param
+      key: ForkDoorLocks
+      equals: true
+    - type: any
+      conditions:
+      - type: param
+        key: ForkDoorUnlockPark
+        equals: true
+      - type: param
+        key: ForkDoorUnlockBrake
+        equals: true
+      - type: param
+        key: ForkDoorUnlockBelt
+        equals: true
+      - type: param
+        key: ForkDoorUnlockStop
+        equals: true
   - key: ForkHighCruise
     widget: toggle
     title: Top Cruise Speed 180 km/h

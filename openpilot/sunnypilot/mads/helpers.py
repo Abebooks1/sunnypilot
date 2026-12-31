@@ -68,7 +68,7 @@ def set_car_specific_params(CP: structs.CarParams, CP_SP: structs.CarParamsSP, p
   if wants_lane_assist_main_off(CP.brand, CP.flags, params.get_bool("Mads"), params.get_bool("ForkNudgeLaneKeep")):
     CP_SP.safetyParam |= LANE_ASSIST_MAIN_OFF
 
-  # Camry fork: lock the doors at 20 km/h and unlock them in Park, panda flag
+  # Camry fork: automatic door locks, panda flag
   if wants_door_locks(CP.brand, CP.flags, CP.openpilotLongitudinalControl, params.get_bool("ForkDoorLocks")):
     CP_SP.safetyParam |= DOOR_LOCKS
 
