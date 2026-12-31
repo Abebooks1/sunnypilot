@@ -28,3 +28,4 @@ class ToyotaSafetyFlagsSP:
   GAS_INTERCEPTOR = 2
   ENHANCED_BSM = 4
   LANE_ASSIST_MAIN_OFF = 8  # Camry fork: MADS lane keeping also with the cruise main switch off
+  DOOR_LOCKS = 16  # Camry fork: lock the doors while driving, unlock them at standstill (body computer, 0x750 sub 0x40)

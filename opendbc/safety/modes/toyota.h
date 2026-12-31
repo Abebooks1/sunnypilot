@@ -199,6 +199,7 @@ static void toyota_rx_hook(const CANPacket_t *msg) {
       moving = moving || (wheel_speed != 0);
     }
     safety.vehicle_moving = moving;
+    safety.toyota_standstill_seen = !moving;
 
     UPDATE_VEHICLE_SPEED((float)speed / 4.0f * 0.01f * KPH_TO_MS);
   }
@@ -395,6 +396,18 @@ static bool toyota_tx_hook(const CANPacket_t *msg) {
       invalid_uds_msg = safety_setup.toyota_stock_longitudinal ? !bsm_msg : (invalid_uds_msg && !bsm_msg);
     }
 
+    // Camry fork: two exact commands to the body computer (sub-address 0x40), nothing else it understands.
+    // Locking only while the wheels turn, so the doors can't be locked again after a crash has stopped the car.
+    // Unlocking only once the wheels are known to stand still. Neither while the car's messages are missing.
+    if (safety_setup.toyota_door_locks && !safety.safety_rx_checks_invalid) {
+      const uint64_t door_msg = GET_BYTES_64_LE(msg, 0, 8);
+      const bool lock = door_msg == 0x0000800011300540ULL;
+      const bool unlock = door_msg == 0x0000400011300540ULL;
+      if ((lock && safety.vehicle_moving) || (unlock && safety.toyota_standstill_seen)) {
+        invalid_uds_msg = false;
+      }
+    }
+
     if (invalid_uds_msg) {
       tx = false;
     }
@@ -442,6 +455,7 @@ static safety_config toyota_init(uint16_t param) {
   const uint16_t TOYTOA_PARAM_SP_GAS_INTERCEPTOR = 2;
   const uint16_t TOYOTA_PARAM_SP_ENHANCED_BSM = 4;
   const uint16_t TOYOTA_PARAM_SP_LANE_ASSIST_MAIN_OFF = 8;  // Camry fork
+  const uint16_t TOYOTA_PARAM_SP_DOOR_LOCKS = 16;  // Camry fork
 
 #ifdef ALLOW_DEBUG
   const uint32_t TOYOTA_PARAM_SECOC = 8UL << TOYOTA_PARAM_OFFSET;
@@ -459,6 +473,9 @@ static safety_config toyota_init(uint16_t param) {
   safety_setup.toyota_enhanced_bsm = GET_FLAG(safety_setup.current_safety_param_sp, TOYOTA_PARAM_SP_ENHANCED_BSM);
   // Camry fork: OEM-style lane departure assist, lane keeping also runs with the cruise main switch off (MADS only)
   safety.m_mads_state.lateral_without_acc_main = GET_FLAG(safety_setup.current_safety_param_sp, TOYOTA_PARAM_SP_LANE_ASSIST_MAIN_OFF);
+  // Camry fork: 0x750 is only on the openpilot longitudinal list, so the flag does nothing on other configurations
+  safety_setup.toyota_door_locks = GET_FLAG(safety_setup.current_safety_param_sp, TOYOTA_PARAM_SP_DOOR_LOCKS) &&
+                                   !safety_setup.toyota_stock_longitudinal && !safety_setup.toyota_secoc;
 
   // gas interceptor should not be used if openpilot is not controlling longitudinal or is a TSK car
   if (safety_setup.toyota_stock_longitudinal || safety_setup.toyota_secoc) {

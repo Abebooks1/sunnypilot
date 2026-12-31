@@ -348,6 +348,8 @@ typedef struct {
   bool tesla_autopark;
   bool tesla_autopark_prev;
 
+  bool toyota_standstill_seen;  // Camry fork: the last wheel speeds read zero, false until the first ones arrive
+
   bool volkswagen_set_button_prev;
   bool volkswagen_resume_button_prev;
   bool volkswagen_brake_pedal_switch;
@@ -407,6 +409,7 @@ typedef struct {
   bool toyota_stock_longitudinal;
   bool toyota_lta;
   bool toyota_enhanced_bsm;
+  bool toyota_door_locks;  // Camry fork: power door lock and unlock commands
   int toyota_dbc_eps_torque_factor;   // conversion factor for STEER_TORQUE_EPS in %: see dbc file
 
   bool volkswagen_longitudinal;

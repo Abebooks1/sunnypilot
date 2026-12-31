@@ -630,3 +630,81 @@ class TestToyotaLaneAssistMainOff(TestToyotaSafetyBase):
     self.safety.set_rt_torque_last(1500)
     self.safety.set_torque_meas(1500, 1500)
     self.assertFalse(self._tx(self._torque_cmd_msg(1501, steer_req=1)))
+
+
+class TestToyotaDoorLocks(TestToyotaSafetyBase):
+  """Camry fork: DOOR_LOCKS lets exactly two body computer commands through: lock while moving, unlock at standstill."""
+
+  SAFETY_PARAM_SP = ToyotaSafetyFlagsSP.DOOR_LOCKS
+  MAX_TORQUE = 1500
+  LOCK = b"\x40\x05\x30\x11\x00\x80\x00\x00"
+  UNLOCK = b"\x40\x05\x30\x11\x00\x40\x00\x00"
+
+  @property
+  def SAFETY_PARAM(self):
+    return self.EPS_SCALE
+
+  def _hooks(self, param, param_sp):
+    self.safety.set_current_safety_param_sp(param_sp)
+    self.safety.set_safety_hooks(self.SAFETY_MODEL, param)
+    self.safety.init_tests()
+
+  def _door(self, dat, bus=0):
+    return self._tx(libsafety_py.make_CANPacket(0x750, bus, dat))
+
+  def test_lock_only_moving_unlock_only_stopped(self):
+    # before any wheel speed neither is known
+    self.assertFalse(self._door(self.LOCK))
+    self.assertFalse(self._door(self.UNLOCK))
+    for speed in (0, 0.1, 5.6, 30, 0):
+      self._rx(self._speed_msg(speed))
+      self.assertEqual(speed > 0, self._door(self.LOCK), speed)
+      self.assertEqual(speed == 0, self._door(self.UNLOCK), speed)
+
+  def test_one_wheel_turning_blocks_unlock(self):
+    values = {f"WHEEL_SPEED_{n}": 0 for n in ("FR", "FL", "RR", "RL")} | {"WHEEL_SPEED_RL": 1}
+    self._rx(self._speed_msg(0))
+    self._rx(self.packer.make_can_msg_safety("WHEEL_SPEEDS", 0, values))
+    self.assertFalse(self._door(self.UNLOCK))
+
+  def test_independent_of_engagement(self):
+    for allowed in (True, False):
+      self.safety.set_controls_allowed(allowed)
+      self._rx(self._speed_msg(10))
+      self.assertTrue(self._door(self.LOCK))
+
+  def test_nothing_else_gets_through(self):
+    for speed in (0, 10):
+      self._rx(self._speed_msg(speed))
+      good = self.LOCK if speed else self.UNLOCK
+      self.assertTrue(self._door(good))
+      for i in range(8):
+        for bit in range(8):
+          bad = bytearray(good)
+          bad[i] ^= 1 << bit
+          self.assertFalse(self._door(bytes(bad)), bytes(bad).hex())
+      self.assertFalse(self._door(self.LOCK[:4] + b"\x00\xc0\x00\x00"))   # both at once
+      self.assertFalse(self._door(good[:7]))
+      for bus in (1, 2):
+        self.assertFalse(self._door(good, bus))
+
+  def test_blocked_when_car_messages_are_missing(self):
+    self._rx(self._speed_msg(0))
+    self.assertTrue(self._door(self.UNLOCK))
+    self.safety.set_timer(3_000_000)
+    self.safety.safety_tick()
+    self.assertFalse(self._door(self.UNLOCK))
+
+  def test_blocked_without_the_flag_or_openpilot_longitudinal(self):
+    try:
+      for param, param_sp in ((self.EPS_SCALE, 0), (self.EPS_SCALE, ToyotaSafetyFlagsSP.LANE_ASSIST_MAIN_OFF),
+                              (self.EPS_SCALE | ToyotaSafetyFlags.STOCK_LONGITUDINAL, ToyotaSafetyFlagsSP.DOOR_LOCKS),
+                              (self.EPS_SCALE | ToyotaSafetyFlags.STOCK_LONGITUDINAL,
+                               ToyotaSafetyFlagsSP.DOOR_LOCKS | ToyotaSafetyFlagsSP.ENHANCED_BSM),
+                              (self.EPS_SCALE | ToyotaSafetyFlags.SECOC, ToyotaSafetyFlagsSP.DOOR_LOCKS)):
+        self._hooks(param, param_sp)
+        for speed, dat in ((0, self.UNLOCK), (10, self.LOCK)):
+          self._rx(self._speed_msg(speed))
+          self.assertFalse(self._door(dat), (param, param_sp))
+    finally:
+      self._hooks(self.SAFETY_PARAM, self._safety_param_sp)
