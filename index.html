@@ -98,6 +98,10 @@ header.scrolled { border-bottom-color: var(--line); }
 .tag.err { color: var(--red); border-color: var(--red); background: transparent; }
 .tag.btn { cursor: pointer; color: var(--accent); }
 .dep { font-size: 12.5px; color: var(--text2); margin-top: 6px; font-style: italic; }
+.now { padding: 0 14px 13px; font-size: 14px; color: var(--text); }
+.now span { display: block; padding: 9px 11px; border-radius: 10px; background: var(--card2); border: .5px solid var(--line); }
+.subh { padding: 14px 14px 2px; border-top: .5px solid var(--line); font-size: 15px; font-weight: 700; }
+.subh + .row { padding-top: 8px; }
 .ctl { margin-top: 11px; }
 
 /* switch */
@@ -364,7 +368,11 @@ function pretty(s, v) {
 // ---------- presentation ----------
 const GROUPS = [
   { id: "safety", title: "Driver and safety", icon: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
-    keys: ["ForkStagedDM", "ForkSeatbeltOptional", "ForkDoorLocks"] },
+    keys: ["ForkStagedDM", "ForkSeatbeltOptional"] },
+  { id: "doors", title: "Door locks", icon: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    keys: ["ForkDoorLocks", "ForkDoorLockBy", "ForkDoorLockSpeed", "ForkDoorLockWait", "ForkDoorLockGears", "ForkDoorRelock",
+           "ForkDoorUnlockPark", "ForkDoorUnlockBrake", "ForkDoorUnlockBelt", "ForkDoorUnlockStop", "ForkDoorUnlockDoor", "ForkDoorUnlockWait"],
+    main: "ForkDoorLocks", summary: doorSummary, heads: { Locking: "ForkDoorLockBy", Unlocking: "ForkDoorUnlockPark" } },
   { id: "cruise", title: "Cruise", icon: '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M8 5.5L6.5 4M16 5.5L17.5 4"/>',
     keys: ["ForkHighCruise", "ForkCruiseModes", "ForkClassicMinSpeedOn", "ForkClassicMinSpeed", "ForkRedLightStops", "ForkAccelProfile", "ForkDecelProfile"] },
   { id: "follow", title: "Following and coasting", icon: '<rect x="3" y="11" width="7" height="6" rx="2"/><rect x="14" y="11" width="7" height="6" rx="2"/><path d="M10 14h4"/>',
@@ -389,6 +397,44 @@ const DEPENDS = {
   ForkClassicMinSpeed: "ForkClassicMinSpeedOn", ForkCoastLeadTime: "ForkTrafficCoast",
   ForkNudgePoint: "ForkNudgeLaneKeep", ForkNudgeStrength: "ForkNudgeLaneKeep", ForkCurveOffset: "ForkCurveCentring",
 };
+
+// door locks: which choices are used with the others. The numbers are the places in the file's word lists:
+// doors lock by: 0 off, 1 speed, 2 gear, 3 either
+const doorValue = key => { const s = st.byKey[key]; return s ? current(s) ?? s.def : undefined; };
+const DOOR_UNLOCKS = ["ForkDoorUnlockPark", "ForkDoorUnlockBrake", "ForkDoorUnlockBelt", "ForkDoorUnlockStop"];
+const NO_LOCK = "Not used while \"doors lock by\" is off.";
+// key -> why it isn't used right now, or ""
+const IDLE = {
+  ForkDoorLockSpeed: () => [1, 3].includes(doorValue("ForkDoorLockBy")) ? "" : "Used only while \"doors lock by\" is speed or either.",
+  ForkDoorLockWait: () => [2, 3].includes(doorValue("ForkDoorLockBy")) ? "" : "Used only while \"doors lock by\" is gear or either.",
+  ForkDoorLockGears: () => doorValue("ForkDoorLockBy") === 0 ? NO_LOCK : "",
+  ForkDoorRelock: () => doorValue("ForkDoorLockBy") === 0 ? NO_LOCK : "",
+  ForkDoorUnlockWait: () => DOOR_UNLOCKS.some(k => doorValue(k) === true) ? "" : "Used only while Park, parking brake, unbuckle, or every stop is on.",
+};
+function orList(items) {
+  return items.length < 3 ? items.join(" or ") : items.slice(0, -1).join(", ") + ", or " + items[items.length - 1];
+}
+// what the door settings add up to, in words
+function doorSummary() {
+  if (!st.byKey.ForkDoorLockBy || doorValue("ForkDoorLocks") === false) return "";
+  const by = doorValue("ForkDoorLockBy"), wait = doorValue("ForkDoorLockWait"), again = doorValue("ForkDoorRelock");
+  const speed = `at ${doorValue("ForkDoorLockSpeed")} km/h`;
+  const gear = wait ? `${wait} s after you shift out of Park` : "as you shift out of Park";
+  let lock = "The doors don't lock by themselves.";
+  if (by) {
+    lock = "Locks " + (by === 1 ? speed : by === 2 ? gear : `${gear} or ${speed}, whichever comes first`);
+    if (doorValue("ForkDoorLockGears") === 1) lock += ", not in reverse or neutral";
+    lock += again === 0 ? ", once per trip." : again === 1 ? ", and again after a door was opened." : ", and again after every stop.";
+  }
+  const door = doorValue("ForkDoorUnlockDoor");
+  const on = [["ForkDoorUnlockPark", "in Park"], ["ForkDoorUnlockBrake", "when the parking brake goes on"],
+              ["ForkDoorUnlockBelt", "when you unbuckle"], ["ForkDoorUnlockStop", "at every stop"]].filter(([k]) => doorValue(k) === true).map(x => x[1]);
+  const all = door ? [...on, door === 1 ? "when the driver's door opens" : "when any door opens"] : on;
+  let unlock = all.length ? `Unlocks ${orList(all)}.` : "The doors don't unlock by themselves.";
+  const hold = doorValue("ForkDoorUnlockWait");
+  if (hold && on.length) unlock += ` Waits ${hold} s before unlocking${door ? ", except when a door opens" : ""}.`;
+  return `${lock} ${unlock}`;
+}
 
 // ---------- state ----------
 const st = { text: null, sha: null, settings: [], byKey: {}, sync: null, syncLine: -1, rejected: [], edits: new Map(),
@@ -613,7 +659,8 @@ function rowHtml(s) {
   const dimBool = parent && current(parent) === false;
   const dimAuto = autoParent && current(autoParent) !== 0;
   const dimOn = onParent && current(onParent) === 0;
-  const dim = dimBool || dimAuto || dimOn;
+  const idle = IDLE[s.key] ? IDLE[s.key]() : "";
+  const dim = dimBool || dimAuto || dimOn || !!idle;
   const tags = [];
   if (s.driving) tags.push(`<span class="tag drive">applies after disengage</span>`);
   if (changed) tags.push(`<span class="tag was">was ${esc(s.value === null ? s.raw : pretty(s, s.value))}</span><span class="tag btn" data-undo="${esc(s.key)}">Undo</span>`);
@@ -627,6 +674,7 @@ function rowHtml(s) {
     ${dimBool ? `<div class="dep">Used only while "${esc(parent.label)}" is on.</div>` : ""}
     ${dimAuto && !dimBool ? `<div class="dep">Used only while "${esc(autoParent.label)}" is auto; with the band on, it decides.</div>` : ""}
     ${dimOn ? `<div class="dep">Used only while "${esc(onParent.label)}" isn't auto.</div>` : ""}
+    ${idle ? `<div class="dep">${esc(idle)}</div>` : ""}
     ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
   </div>`;
 }
@@ -635,6 +683,23 @@ function matches(s) {
   const q = st.query.toLowerCase();
   return (s.label + " " + s.note + " " + s.key).toLowerCase().includes(q);
 }
+// a group with a main switch: the rest shows only while the switch is on (or while searching, or with an unsaved change)
+function inUse(g, s) {
+  return !g.main || s.key === g.main || !!st.query || st.edits.has(s.key) || !st.byKey[g.main] || current(st.byKey[g.main]) !== false;
+}
+function groupHtml(g, items) {
+  const heads = Object.entries(g.heads || {}).map(([title, key]) => [title, g.keys.indexOf(key)]);
+  let html = "", last = -1;
+  for (const s of items) {
+    const at = heads.findLastIndex(([, from]) => g.keys.indexOf(s.key) >= from);
+    if (at !== last && at >= 0) html += `<div class="subh">${esc(heads[at][0])}</div>`;
+    last = at;
+    html += rowHtml(s);
+    if (s.key === g.main && g.summary && !st.query) html += `<div class="now" id="sum-${g.id}">${summaryHtml(g)}</div>`;
+  }
+  return html;
+}
+function summaryHtml(g) { const text = g.summary(); return text ? `<span>${esc(text)}</span>` : ""; }
 function render() {
   if (!st.text) return;
   const used = new Set(); let html = "";
@@ -643,8 +708,8 @@ function render() {
   const rest = st.settings.filter(s => !used.has(s.key));
   if (rest.length) groups.push({ id: "other", title: "More", icon: OTHER_ICON, items: rest });
   for (const g of groups) {
-    const items = g.items.filter(matches); if (!items.length) continue;
-    html += `<div class="gtitle"><svg viewBox="0 0 24 24">${g.icon}</svg>${esc(g.title)}</div><div class="card">${items.map(rowHtml).join("")}</div>`;
+    const items = g.items.filter(matches).filter(s => inUse(g, s)); if (!items.length) continue;
+    html += `<div class="gtitle"><svg viewBox="0 0 24 24">${g.icon}</svg>${esc(g.title)}</div><div class="card">${groupHtml(g, items)}</div>`;
   }
   $("list").innerHTML = html || `<div class="empty">No setting matches "${esc(st.query)}".</div>`;
   // warnings: what the comma can't use right now
@@ -658,6 +723,12 @@ function render() {
   refreshStatus();
 }
 function rerenderRow(key) {
+  const g = GROUPS.find(x => x.summary && x.keys.includes(key));
+  if (g) {                              // these rows depend on each other
+    if (key === g.main) return render();
+    for (const k of g.keys) if (k !== key && IDLE[k] && $("row-" + k)) $("row-" + k).outerHTML = rowHtml(st.byKey[k]);
+    if ($("sum-" + g.id)) $("sum-" + g.id).innerHTML = summaryHtml(g);
+  }
   for (const deps of [DEPENDS_AUTO, DEPENDS_ON]) for (const [k, parent] of Object.entries(deps)) if (parent === key && $("row-" + k)) $("row-" + k).outerHTML = rowHtml(st.byKey[k]);
   const s = st.byKey[key]; const el = $("row-" + key); if (!s || !el) return render();
   el.outerHTML = rowHtml(s);
@@ -849,7 +920,7 @@ document.addEventListener("visibilitychange", () => {
 // The Home Screen app can keep an old copy of this page open for days. version.txt (next to this page on gh-pages)
 // holds the newest APP_VERSION; when it differs, the page reloads itself. Unsaved changes are kept (saveDraft) and come
 // back after the reload. Never while a sheet (review, saving, token) is open, and at most once per new version.
-const APP_VERSION = "2026-12-31.1";
+const APP_VERSION = "2026-12-31.2";
 async function checkAppVersion() {
   try {
     const res = await fetch(`version.txt?t=${Date.now()}`, { cache: "no-store" });
