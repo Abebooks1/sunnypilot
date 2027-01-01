@@ -22,7 +22,7 @@ ForkSeatbeltOptional = on
 
 # automatic door locks: on or off. Default on.
 # Locks and unlocks the doors the way the lines below say. Turned on, it works from the next start of the car.
-ForkDoorLocks = on
+ForkDoorLocks = off
 
 # doors lock by: off, speed, gear, either. Default speed.
 # speed: at the speed below. gear: as you shift out of Park. either: whichever comes first. off: they don't lock by themselves.
